@@ -4,9 +4,9 @@
 
 React components and state managers for reading the Bible with the [Free Use Bible API](https://bible.helloao.org/docs/). They are the reading core of [Seed Bible](https://seedbible.org), packaged so any React app can use them.
 
--   **`BibleReader`** — a ready-made reader: the chapter text (headings, poetry, footnotes, words of Jesus in red), verse highlights, previous/next buttons, and loading, error, and "book not found" states.
--   **`BibleReadingState`** — where the reader is and how to move them: select a translation, book, or chapter; go to the next or previous chapter (crossing book boundaries); select verses; decorate verses.
--   **`BibleDataManager`** — loads and caches translations, book lists, and chapters, from the public API or your own endpoint.
+-   **`BibleReader`**: a ready-made reader with chapter text (headings, poetry, footnotes, and words of Jesus in red), verse highlights, previous and next buttons, and loading, error, and "book not found" states.
+-   **`BibleReadingState`**: tracks where the reader is and moves them across translations, books, and chapters (crossing book boundaries), verse selections, and verse decorations.
+-   **`BibleDataManager`**: loads and caches translations, book lists, and chapters from the public API or your own endpoint.
 
 ## Installation
 

@@ -29,7 +29,7 @@ const ogImage = `${hostname}${base}og-image.png`;
 // does not set its own `description` in frontmatter.
 const description =
     'An easy-to-use and fully featured JSON API for Scripture. ' +
-    'No API key, no usage limits, no copyright restrictions.';
+    'No API key, no account, no usage limits.';
 
 /** Turns a page path into an absolute URL, including the `/docs/` base. */
 const absolute = (path: string) =>
@@ -157,6 +157,9 @@ const customLayouts = [
     'FreeUseFundLayout',
     'OpenEcosystemLayout',
     'FlywheelLayout',
+    'CompareLayout',
+    'PrivacyLayout',
+    'TermsLayout',
 ];
 
 const navbar = (prefix: string, labels: Labels): NavbarOptions => [
@@ -321,7 +324,14 @@ const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
             // Translated docs only list the SDK pages that have been translated so far.
             children: [
                 '',
-                ...['javascript', 'kotlin', 'swift'].filter((page) =>
+                ...[
+                    'javascript',
+                    'react',
+                    'kotlin',
+                    'swift',
+                    'mcp',
+                    'cli-and-tools',
+                ].filter((page) =>
                     existsSync(path.join(docsDir, prefix, 'sdks', `${page}.md`))
                 ),
             ],
@@ -488,8 +498,17 @@ export default defineUserConfig({
                 !customLayouts.includes(page.frontmatter.layout as string),
         }),
         shikiPlugin({
-            // options
-            langs: ['ts', 'tsx', 'json', 'bash'],
+            langs: [
+                'ts',
+                'tsx',
+                'js',
+                'json',
+                'bash',
+                'kotlin',
+                'swift',
+                'html',
+                'css',
+            ],
             theme: 'dark-plus',
         }),
         seoPlugin({

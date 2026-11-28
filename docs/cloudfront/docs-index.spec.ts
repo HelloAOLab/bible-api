@@ -31,6 +31,7 @@ describe('docs-index', () => {
         '/docs/assets/app-abc123.js',
         '/docs/404.html',
         '/robots.txt',
+        '/llms.txt',
         '/api/available_translations.json',
         '/documents/',
     ])('should leave %s alone', (uri) => {

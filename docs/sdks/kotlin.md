@@ -4,7 +4,7 @@ description: 'Kotlin client for the Free Use Bible API. Works on the JVM and And
 
 # Kotlin
 
-The Kotlin SDK lives in [`packages/free-use-bible-api-kotlin`](https://github.com/HelloAOLab/bible-api/tree/main/packages/free-use-bible-api-kotlin).
+The Kotlin SDK is published on Maven Central as [`org.helloao:free-use-bible-api`](https://central.sonatype.com/artifact/org.helloao/free-use-bible-api) (source in [`packages/free-use-bible-api-kotlin`](https://github.com/HelloAOLab/bible-api/tree/main/packages/free-use-bible-api-kotlin)).
 
 <!-- Only the `docs` region, so the package README's own `# Free Use Bible API for Kotlin`
      heading does not become a second H1 on this page. -->

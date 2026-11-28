@@ -1,26 +1,26 @@
 # Free Use Bible MCP Server
 
-An [MCP](https://modelcontextprotocol.io) server that exposes the [Free Use Bible API](https://bible.helloao.org) (BSB, WEB, Hebrew WLC, SBL Greek NT) through six tools:
+An [MCP](https://modelcontextprotocol.io) server that exposes the [Free Use Bible API](https://bible.helloao.org) (1,500+ translations, defaulting to BSB, WEB, Hebrew WLC, or SBL Greek NT) through six tools:
 
-- `getBibleReference` — turns a reference such as `John 3:16` or `Gen 1:1-3 WEB` into a passage result id.
-- `fetchChapter` — returns the passage text for a result id from `getBibleReference`.
-- `fetchVerse` — returns the text of a verse or verse range within one chapter, for a reference such as `John 3:16` or `Gen 1:1-3 WEB`.
-- `getSeedBibleLink` — returns a link to the chapter on [Seed Bible](https://seedbible.org) (`https://seedbible.org/{translationId}/{bookId}/{chapter}`) for a reference such as `John 3:16` or `Ps 23 WEB`.
-- `getVerseOfTheDay` — returns the verse of the day for a date (`YYYY-MM-DD`, defaulting to today in UTC), with its text, categories, and a Seed Bible link. On Christian holidays (such as Christmas and Resurrection Sunday), the verse is one of the holiday's verses, and the result names the holiday. It follows the same [convention](https://bible.helloao.org/docs/reference/datasets/#picking-a-verse-of-the-day) as the SDKs, so it picks the same verse on the same day, and takes an optional `category` and `seed`.
-- `listTranslations` — lists the available translations, optionally filtered by language (e.g. `spa` or `Spanish`) and by name.
+- `getBibleReference`: turns a reference such as `John 3:16` or `Gen 1:1-3 WEB` into a passage result ID.
+- `fetchChapter`: returns the passage text for a result ID from `getBibleReference`.
+- `fetchVerse`: returns the text of a verse or verse range within one chapter, for a reference such as `John 3:16` or `Gen 1:1-3 WEB`.
+- `getSeedBibleLink`: returns a link to the chapter on [Seed Bible](https://seedbible.org) (`https://seedbible.org/{translationId}/{bookId}/{chapter}`) for a reference such as `John 3:16` or `Ps 23 WEB`.
+- `getVerseOfTheDay`: returns the verse of the day for a date (`YYYY-MM-DD`, defaulting to today in UTC), with its text, categories, and a Seed Bible link. On Christian holidays (such as Christmas and Resurrection Sunday), the verse is one of the holiday's verses, and the result names the holiday. It follows the same [convention](https://bible.helloao.org/docs/reference/datasets/#picking-a-verse-of-the-day) as the SDKs, so it picks the same verse on the same day, and takes an optional `category` and `seed`.
+- `listTranslations`: lists the available translations, optionally filtered by language (for example, `spa` or `Spanish`) and by name.
 
-`getBibleReference`, `fetchVerse`, `getSeedBibleLink`, and `getVerseOfTheDay` take an optional `translation` parameter that accepts any translation id from `listTranslations` (e.g. `spa_rv1909`). Without it, the translation is picked from the reference (BSB, WEB, WLC, or SBL), defaulting to BSB.
+`getBibleReference`, `fetchVerse`, `getSeedBibleLink`, and `getVerseOfTheDay` take an optional `translation` parameter that accepts any translation ID from `listTranslations` (for example, `spa_rv1909` or `AAB`). Without it, the translation is picked from the reference (`BSB`, `WEB`, `WLC`, or `SBL`), defaulting to `BSB`.
 
-The server speaks the Streamable HTTP transport at `/mcp` and runs statelessly, so the same code runs on Node.js and on Cloudflare Workers.
+A public hosted instance runs at `https://free-use-bible-mcp.ao-lab.workers.dev/mcp` (open [`https://free-use-bible-mcp.ao-lab.workers.dev/`](https://free-use-bible-mcp.ao-lab.workers.dev/) in a browser for client setup instructions). The server speaks the Streamable HTTP transport at `/mcp` and runs statelessly, so the same code runs on Node.js and on Cloudflare Workers.
 
 ## Layout
 
 | File                      | Purpose                                                          |
 | ------------------------- | ---------------------------------------------------------------- |
 | `src/bible.ts`            | Reference parsing and Bible API helpers (web-standard APIs only) |
-| `src/mcp.ts`              | `createBibleMcpServer()` — registers the MCP tools               |
+| `src/mcp.ts`              | `createBibleMcpServer()`: registers the MCP tools                |
 | `src/verse-of-the-day.ts` | Picks the verse of the day from the `verse-of-the-day` dataset   |
-| `src/handler.ts`          | `handleRequest(Request): Response` — routing, CORS, transport    |
+| `src/handler.ts`          | `handleRequest(Request): Response`: routing, CORS, transport     |
 | `src/website.ts`          | The setup page served to browsers                                |
 | `src/worker.ts`           | Cloudflare Workers entrypoint                                    |
 | `src/node.ts`             | Node.js entrypoint                                               |
@@ -48,15 +48,15 @@ Configuration lives in `wrangler.jsonc`.
 
 The workflow needs two repository secrets:
 
-- `CLOUDFLARE_API_TOKEN` — an API token with the **Edit Cloudflare Workers** permission
-- `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account to deploy to
+- `CLOUDFLARE_API_TOKEN`: an API token with the **Edit Cloudflare Workers** permission
+- `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account to deploy to
 
 ## Configuration
 
 | Variable         | Default                         | Description                   |
 | ---------------- | ------------------------------- | ----------------------------- |
 | `BIBLE_API_BASE` | `https://bible.helloao.org/api` | Upstream Free Use Bible API   |
-| `PORT`           | `8000`                          | Node.js only — listening port |
+| `PORT`           | `8000`                          | Node.js only: listening port  |
 
 On Workers, set `BIBLE_API_BASE` under `vars` in `wrangler.jsonc` (or with `--var` for `wrangler dev`).
 

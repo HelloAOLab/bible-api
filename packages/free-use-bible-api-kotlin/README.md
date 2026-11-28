@@ -10,27 +10,20 @@ It works on the JVM (Java 8+) and Android, uses [kotlinx.serialization](https://
 
 ## Installation
 
-The library isn't published to Maven Central yet. To use it, build it from source and install it into your local Maven repository:
-
-```bash
-git clone https://github.com/HelloAOLab/bible-api.git
-cd bible-api/packages/free-use-bible-api-kotlin
-./gradlew publishToMavenLocal
-```
-
-Then add it to your project:
+Add `org.helloao:free-use-bible-api` from Maven Central to your Gradle build:
 
 ```kotlin
 // build.gradle.kts
 repositories {
-    mavenLocal()
     mavenCentral()
 }
 
 dependencies {
-    implementation("org.helloao:free-use-bible-api:1.15.0")
+    implementation("org.helloao:free-use-bible-api:1.16.0")
 }
 ```
+
+To test unreleased changes from source, install the library into your local Maven repository with `./gradlew publishToMavenLocal` inside `packages/free-use-bible-api-kotlin` and add `mavenLocal()` to `repositories`.
 
 ## Quick Start
 
