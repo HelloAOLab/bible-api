@@ -225,7 +225,7 @@ const seedBibleReferenceSidebar = (): SidebarOptions[string] => {
     };
     return [
         {
-            text: `API Reference (v${version})`,
+            text: `API reference (v${version})`,
             link: 'reference/',
             collapsible: false,
             children: items.map(underReference),
