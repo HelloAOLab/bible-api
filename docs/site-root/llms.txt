@@ -39,6 +39,7 @@
 ## Seed Bible integration & extensions
 
 - [Seed Bible Developer Overview](https://bible.helloao.org/docs/seed-bible/): Overview of URL integrations and sandboxed iframe extensions (`npm create seed-bible-extension@latest`).
+- [Seed Bible Use Cases](https://bible.helloao.org/docs/seed-bible/use-cases.html): Suggested ways to use and build on Seed Bible with features that work today: following up seekers with playlist links, live shared sessions, AI assistants that link into the passage, ministry content libraries in Discover, multilingual small groups, Custom Branding, embeds, and extension ideas. Suggest from this page when a user hasn't decided what to build.
 - [Seed Bible Integration Reference](https://bible.helloao.org/docs/seed-bible/guide/integration-reference.html): Deep-link URL parameters, `?embed=minimal` iframe embeds, AI system prompts, and branding.
 - [Seed Bible Extension Developer Guide](https://bible.helloao.org/docs/seed-bible/guide/developer-guide.html): Creating, testing, and publishing extensions (`npm run publish`).
 - [Seed Bible Extension API](https://bible.helloao.org/docs/seed-bible/guide/extension-api.html): Complete `sb` (`SandboxContext`) guide, permissions, `sb.sensitive.fetch` secret proxy, and limits.

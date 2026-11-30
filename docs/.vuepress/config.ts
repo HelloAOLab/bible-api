@@ -347,6 +347,7 @@ const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
                       collapsible: false,
                   },
                   ...seedBibleGuidesSidebar(),
+                  { text: 'Use cases', link: 'use-cases.md' },
                   ...seedBibleReferenceSidebar(),
               ],
           }
