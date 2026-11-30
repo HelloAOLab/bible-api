@@ -240,10 +240,10 @@ const seedBibleReferenceSidebar = (): SidebarOptions[string] => {
  */
 const seedBibleGuidesSidebar = (): SidebarOptions[string] => {
     const guides = [
-        { file: 'developer-guide', text: 'Developer Guide' },
+        { file: 'developer-guide', text: 'Developer guide' },
         { file: 'extension-api', text: 'Extension API' },
-        { file: 'extension-security', text: 'Security Model' },
-        { file: 'integration-reference', text: 'Integration Reference' },
+        { file: 'extension-security', text: 'Security model' },
+        { file: 'integration-reference', text: 'Integration reference' },
     ].filter(({ file }) =>
         existsSync(path.join(docsDir, 'seed-bible', 'guide', `${file}.md`))
     );

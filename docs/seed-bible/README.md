@@ -3,7 +3,7 @@ title: Seed Bible
 description: 'Link to passages, embed a compact Bible reader, configure AI assistants, or build and publish sandboxed extensions for Seed Bible.'
 ---
 
-# Seed Bible Developer Docs
+# Seed Bible developer docs
 
 <AgentBootstrap>
 
@@ -46,7 +46,7 @@ Seed Bible (https://seedbible.org) is an open Bible reader. An extension adds so
    npm run check
    npm run lint
    npm test
-7. Tell me how to try it: `npm run dev` runs it in a real copy of Seed Bible at http://localhost:3002. It needs git, pnpm, and Bun, takes a few minutes the first time, and keeps running, so start it in the background or ask me to run it.
+7. Tell me how to try it: `npm run dev` runs it in a real copy of Seed Bible at http://localhost:3002. It needs Node.js 24.15 or newer, git, pnpm 11 or newer, and Bun 1.3.14 or newer, takes a few minutes the first time, and keeps running, so start it in the background or ask me to run it.
 8. When it's done, summarize what you built and the permissions it asks for. To share it, `npm run publish` prints a link anyone can install it from, and `npm run package` writes the files to host it yourself (see the project's README.md).
 ```
 
@@ -68,7 +68,7 @@ Every passage, translation, interface language, and theme in Seed Bible can be o
 ></iframe>
 ```
 
-Read the [Integration Reference](./guide/integration-reference.md) for all URL parameters, language defaults, `<iframe>` options, copy-paste AI system prompts, and white-label customization.
+Read the [integration reference](./guide/integration-reference.md) for all URL parameters, language defaults, `<iframe>` options, copy-paste AI system prompts, and white-label customization.
 
 ## Build and publish an extension
 
@@ -81,10 +81,10 @@ npm create seed-bible-extension@latest my-extension
 What the extension platform includes out of the box:
 
 - **Free hosting and link sharing (`npm run publish`):** publish your bundle to Seed Bible's hosting with no app store review or server to maintain, and share a single consent link (`?extensionSet=<url>&autoinstall-<id>=true`) that syncs across a signed-in user's devices.
-- **Server-brokered secret proxy (`sb.sensitive.fetch`):** let users supply their own third-party API key without your extension or browser ever seeing the raw secret after entry.
-- **Reader integration:** read and navigate chapters (`sb.reading`), search verses (`sb.bible.search`), query translations, commentaries, and datasets (`sb.bible`), manage notes and highlights (`sb.notes`, `sb.highlights`), store up to 256 KB of synced state (`sb.storage`), and coordinate live group study sessions (`sb.session`, `sb.friends`, `sb.identity`).
+- **Server-brokered secret proxy (`sb.sensitive.fetch`):** let users supply their own third-party API key. Seed Bible sends requests with it for your extension, and your extension never sees the key.
+- **Reader integration:** read and navigate chapters (`sb.reading`), search verses (`sb.bible.search`), query translations, commentaries, and datasets (`sb.bible`), manage notes and highlights (`sb.notes`, `sb.highlights`), store up to 256 KB of synced state (`sb.storage`), see who's in a shared reading session or on the user's friends list (`sb.session`, `sb.friends`), and tell users apart with a pseudonymous ID (`sb.identity`).
 
-The [Developer Guide](./guide/developer-guide.md) walks through project setup, local testing, and publishing. Keep the [Extension API Guide](./guide/extension-api.md) open while coding for every `sb` call, `extension.json` field, error code, and rate limit, and see the [Security Model](./guide/extension-security.md) for how iframe isolation and permissions work.
+The [developer guide](./guide/developer-guide.md) walks through project setup, local testing, and publishing. Keep the [extension API reference](./guide/extension-api.md) open while coding for every `sb` call, `extension.json` field, error code, and limit, and see the [security model](./guide/extension-security.md) for how iframe isolation and permissions work.
 
 ## Extension packages
 
@@ -104,7 +104,7 @@ import { createTestHost } from 'seed-bible/extensions/testing'; // tests only
 
 - **Most of the API lives on `sb`.** Every `sb.*` namespace (`sb.tools`, `sb.reading`, `sb.notes`, `sb.bible`, `sb.sensitive`) is a property of [`SandboxContext`](./reference/extensions/interfaces/SandboxContext.md). Each method entry lists its arguments, return value, and required permission.
 - **Calls across the sandbox return promises.** Refused calls reject with a [`SandboxError`](./reference/extensions/classes/SandboxError.md) whose `code` explains why (such as `"permission_denied"` or `"unavailable"`).
-- **Reactive state uses Preact signals.** Properties like `sb.reading.current` are [Preact signals](https://preactjs.com/guide/v10/signals/): read `.value` for the current state.
+- **Reactive state uses Preact signals.** Properties like `sb.reading.position` are [Preact signals](https://preactjs.com/guide/v10/signals/): read `.value` for the current state.
 - **Unexported types.** Each package reference includes an "Unexported types" page for structural types referenced by public signatures (such as `SandboxError["code"]`). Derive those types from exported symbols rather than importing them directly.
 
 <!--
