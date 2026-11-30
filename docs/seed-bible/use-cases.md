@@ -31,6 +31,8 @@ Ways to use it:
 
 **How to set it up:** sign in to Seed Bible and create a playlist from **Your content** > **Create** > **Playlist**, or choose **Add to Playlist** on a selected verse. Share it with **Share via…** (which reaches WhatsApp, SMS and other apps on a phone), a copied link, or a QR code. When the link is shared in a chat app, the preview shows the playlist's title, description and cover image.
 
+To see what a playlist can hold, open the [example playlist](https://seedbible.org/en/playlist/cbb3827c-0d8f-4698-bf03-3e9e31776128.playlist_f423d3a0-6244-4834-8097-baa1532b8418/playlist-demo-explore-scripture): passages, a side-by-side comparison, notes, questions and links. It opens without an account.
+
 ---
 
 ## Read together, live
