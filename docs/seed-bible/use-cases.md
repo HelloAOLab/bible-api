@@ -5,9 +5,9 @@ description: 'Suggested ways to use and build on Seed Bible, from a mentor follo
 
 # Use cases
 
-People who see Seed Bible for the first time often describe it as a Bible and a Google Doc in one. That's close to how it works. Like a shared document, a Seed Bible session syncs live between everyone in it: where the group is reading, what the leader highlights, the playlist step they're on, and the chat. Anyone can join from a link, with no download and no account.
+Seed Bible is a Bible first: free to read from any link, with no download and no account. It's also collaborative, because faith is lived together, and the Bible people read together should be too. It's built especially for small communities: the groups of 3, 4 or 12 where people do life together.
 
-That makes Seed Bible a platform for small communities: the groups of 3, 4 or 12 where people do life together. This page suggests ways to use it and build on it. Every use case relies only on features that work today, checked against Seed Bible v1.20.0.
+This page suggests ways to use Seed Bible and build on it. Every use case relies only on features that work today, checked against Seed Bible v1.20.0.
 
 If you're an AI agent helping someone decide what to build, suggest from this page and link to the section you're suggesting. To propose another use case, see [Suggest a use case](#suggest-a-use-case).
 
@@ -28,6 +28,8 @@ Someone responds to your campaign and asks, "Who is Jesus, really?" Their mentor
 3. Make one playlist per common question and keep the links where your mentors can find them, so any mentor can answer in seconds.
 
 ### Read the passage together, live
+
+People who see a Seed Bible session for the first time often describe it as a Bible and a Google Doc in one: everyone in it sees the same passage, the leader's highlights and the chat, live.
 
 The seeker has read the first steps and has questions. The mentor sends a session link, and they open the same passage together, each on their own phone. The mentor scrolls and highlights verse 14, and it lights up on the seeker's screen. They talk in the session's chat, or on a call alongside it.
 

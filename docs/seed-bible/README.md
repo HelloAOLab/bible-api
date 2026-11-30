@@ -14,7 +14,7 @@ What I want it to do: <describe your idea here, or leave this line and ask me>
 
 ## Background
 
-Seed Bible (https://seedbible.org) is a free, open-source, extensible platform for Scripture in small communities, such as house churches and small groups. An extension adds something to it: a toolbar button, a pane, a source of study content, or a chat assistant. It runs in its own sandboxed iframe, and reaches the app only through the `sb` object, using only the permissions declared in its extension.json and approved by the user.
+Seed Bible (https://seedbible.org) is a free, open-source Bible. Because faith is lived together, it's also collaborative and extensible, and it's built especially for small communities such as house churches and small groups. An extension adds something to it: a toolbar button, a pane, a source of study content, or a chat assistant. It runs in its own sandboxed iframe, and reaches the app only through the `sb` object, using only the permissions declared in its extension.json and approved by the user.
 
 (If I only want to deep-link to Bible passages, embed a compact reader with `<iframe>`, or add Seed Bible links to an AI system prompt, no extension is needed: read https://raw.githubusercontent.com/HelloAOLab/seed-bible/v1.19.0/docs/integration-reference.md instead.)
 
@@ -52,7 +52,7 @@ Seed Bible (https://seedbible.org) is a free, open-source, extensible platform f
 
 </AgentBootstrap>
 
-[Seed Bible](https://seedbible.org) is AO Lab's free, open-source, extensible platform for Scripture in small communities: the groups of 3, 4 or 12 where people do life together, such as house churches and small groups. Developers build on it together, ministries run it as their own Bible, and creators use it to make playlists and other content for their communities. You can integrate with it in two ways: link to or embed the reader with plain URLs (zero code or accounts), or build a sandboxed extension that adds new study tools, panes, content providers, or AI assistants inside the app.
+[Seed Bible](https://seedbible.org) is AO Lab's free, open-source Bible. Because faith is lived together, it's also collaborative and extensible, and it's built especially for small communities: the groups of 3, 4 or 12 where people do life together, such as house churches and small groups. Developers build on it together, ministries run it as their own Bible, and creators use it to make playlists and other content for their communities. You can integrate with it in two ways: link to or embed the reader with plain URLs (zero code or accounts), or build a sandboxed extension that adds new study tools, panes, content providers, or AI assistants inside the app.
 
 ## Link, embed, or connect an AI assistant (no code)
 
