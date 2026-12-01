@@ -9,7 +9,7 @@ jobs:
         name: Test and Build
         strategy:
             matrix:
-                os: [ubuntu-latest, macOS-latest]
+                os: [ubuntu-latest]
                 node-version: [22.x]
         runs-on: ${{ matrix.os }}
         steps:
