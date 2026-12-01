@@ -1,0 +1,86 @@
+---
+title: AI & MCP Server
+description: 'Connect Claude, ChatGPT, Cursor, VS Code, Claude Code, and Codex to 1,500+ Bible translations, deterministic verse of the day, and Seed Bible links over MCP.'
+---
+
+# AI & MCP Server
+
+The Free Use Bible MCP server gives AI assistants and coding agents direct, word-for-word access to 1,500+ Bible translations, deterministic verses of the day, and [Seed Bible](https://seedbible.org) reading links over the [Model Context Protocol](https://modelcontextprotocol.io). Instead of quoting Scripture from model memory or guessing chapter numbers, connected models fetch exact verses from the Free Use Bible API with no API key or account.
+
+- **Hosted MCP endpoint:** `https://free-use-bible-mcp.ao-lab.workers.dev/mcp` (Streamable HTTP, stateless, free to use)
+- **Interactive setup page:** [`https://free-use-bible-mcp.ao-lab.workers.dev/`](https://free-use-bible-mcp.ao-lab.workers.dev/)
+- **Source package:** [`packages/seed-bible-mcp`](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp)
+
+## Connect your AI tool
+
+Choose your client to add the hosted server:
+
+### Claude Code
+
+Run this command in your terminal:
+
+```bash
+claude mcp add --transport http bible https://free-use-bible-mcp.ao-lab.workers.dev/mcp
+```
+
+### OpenAI Codex CLI
+
+Run this command in your terminal:
+
+```bash
+codex mcp add bible --url https://free-use-bible-mcp.ao-lab.workers.dev/mcp
+```
+
+### Cursor, VS Code, Windsurf, and `mcp.json` clients
+
+Add the server URL to your MCP configuration file (`.cursor/mcp.json`, `.vscode/mcp.json`, or equivalent):
+
+```json
+{
+    "mcpServers": {
+        "bible": {
+            "url": "https://free-use-bible-mcp.ao-lab.workers.dev/mcp"
+        }
+    }
+}
+```
+
+### Claude Desktop, claude.ai, and ChatGPT
+
+In **Settings -> Connectors** (or **Integrations**), add a custom remote MCP connector pointing to `https://free-use-bible-mcp.ao-lab.workers.dev/mcp`. No authentication token is required.
+
+## Available MCP tools
+
+The server registers six tools:
+
+| Tool | Parameters | What it returns |
+|---|---|---|
+| `listTranslations` | Optional `language` (such as `spa` or `Spanish`) and `query` | Matching translations from the 1,500+ translation catalog with their `id`, language, and names |
+| `fetchVerse` | `reference` (such as `John 3:16` or `Gen 1:1-3 WEB`), optional `translation` | Exact text for a single verse or verse range within one chapter (such as [John 3:16](https://seedbible.org/?translation=BSB&book=JHN&chapter=3&verse=16)) |
+| `getBibleReference` | `reference`, optional `translation` | Parses a natural reference and returns a normalized passage result ID for full-chapter retrieval |
+| `fetchChapter` | `id` (from `getBibleReference`) | Full chapter text for the resolved passage ID |
+| `getSeedBibleLink` | `reference`, optional `translation` | Direct reading URL on [Seed Bible](https://seedbible.org) (for example, [Psalm 23](https://seedbible.org/?translation=BSB&book=PSA&chapter=23)) |
+| `getVerseOfTheDay` | Optional `date` (`YYYY-MM-DD`), `category`, `seed`, `translation` | Deterministic [verse of the day](../reference/datasets/verse-of-the-day-convention.md) with text, categories, holiday name (when applicable), and Seed Bible link |
+
+When `translation` is omitted, the server honors translation codes written in the reference (`BSB`, `WEB`, Hebrew `WLC`, or Greek `SBL`) and defaults to `BSB`. Pass any `id` returned by `listTranslations` (such as `AAB` or `spa_onbv`) to read from that translation.
+
+## Self-hosting
+
+The server runs statelessly on web-standard `Request`/`Response` APIs, so the same code runs on Node.js and Cloudflare Workers.
+
+To run locally on Node.js from the [`HelloAOLab/bible-api`](https://github.com/HelloAOLab/bible-api) repository:
+
+```bash
+npm run start:mcp
+# Listens on http://localhost:8000/mcp (override port with PORT=3000)
+```
+
+To run or deploy on Cloudflare Workers:
+
+```bash
+cd packages/seed-bible-mcp
+pnpm dev:worker   # http://localhost:8787/mcp
+pnpm deploy       # deploys to your Cloudflare account
+```
+
+Set `BIBLE_API_BASE` if you want your MCP instance to read from a self-hosted mirror of the Free Use Bible API instead of `https://bible.helloao.org/api`.

@@ -114,6 +114,11 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             }}</RouteLink>
                         </li>
                         <li>
+                            <RouteLink :to="localePath('/sdks/mcp.html')">{{
+                                labels.footer.mcp
+                            }}</RouteLink>
+                        </li>
+                        <li>
                             <RouteLink
                                 :to="localePath('/guide/downloads.html')"
                                 >{{ labels.footer.downloads }}</RouteLink
@@ -161,6 +166,11 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             <!-- The Seed Bible pages are only in English. -->
                             <RouteLink to="/seed-bible/">{{
                                 labels.footer.seedBible
+                            }}</RouteLink>
+                        </li>
+                        <li>
+                            <RouteLink :to="localePage('/compare.html')">{{
+                                labels.footer.compare
                             }}</RouteLink>
                         </li>
                     </ul>
@@ -213,13 +223,13 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                     <img class="dark-only" :src="aoLabLogoDark" alt="AO Lab" />
                 </a>
                 <span class="foot-terms">
-                    <a href="https://helloao.org/privacy.html">{{
+                    <RouteLink :to="localePage('/privacy.html')">{{
                         labels.footer.privacy
-                    }}</a>
+                    }}</RouteLink>
                     &middot;
-                    <a href="https://helloao.org/terms.html">{{
+                    <RouteLink :to="localePage('/terms.html')">{{
                         labels.footer.terms
-                    }}</a>
+                    }}</RouteLink>
                 </span>
             </div>
         </div>

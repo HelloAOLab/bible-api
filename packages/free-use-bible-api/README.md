@@ -161,7 +161,7 @@ console.log(complete.books.length);
 ### Read a commentary chapter
 
 ```ts
-const comm = await api.getCommentaryBookChapter('matthew_henry', 'GEN', 1);
+const comm = await api.getCommentaryBookChapter('matthew-henry', 'GEN', 1);
 console.log(comm.book.name);
 ```
 
@@ -169,7 +169,7 @@ console.log(comm.book.name);
 
 ```ts
 const dataChapter = await api.getDatasetBookChapter(
-    'cross_references',
+    'open-cross-ref',
     'JHN',
     3
 );
@@ -262,6 +262,11 @@ for (const content of chapter.chapter.content) {
 -   `GET /api/d/{dataset}/events/{event}.json`
 -   `GET /api/d/{dataset}/groups.json`
 -   `GET /api/d/{dataset}/groups/{group}.json`
+-   `GET /api/d/{dataset}/lexicon.json`
+-   `GET /api/d/{dataset}/lexicon/{strongs}.json`
+-   `GET /api/d/{dataset}/verses.json`
+-   `GET /api/d/{dataset}/categories.json`
+-   `GET /api/d/{dataset}/categories/{category}.json`
 
 Example requests:
 

@@ -1,0 +1,751 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { RouteLink, usePageLang, withBase } from 'vuepress/client';
+import SiteFooter from './SiteFooter.vue';
+import { fillLabel, labelHtml } from '../composables/formatLabel';
+import { useCounts } from '../composables/useCounts';
+import { useLabels, useLocalePath } from '../composables/useLocale';
+import type { Labels } from '../labels';
+
+const GITHUB_URL = 'https://github.com/HelloAOLab/bible-api';
+
+const labels = useLabels();
+const localePath = useLocalePath();
+const lang = usePageLang();
+const c = computed(() => labels.value.compare);
+
+const {
+    translationCount,
+    forbidAdaptationsCount,
+    nonCommercialCount,
+} = useCounts();
+
+const fmt = (n: number) => {
+    try {
+        return new Intl.NumberFormat(lang.value).format(n);
+    } catch {
+        return n.toLocaleString('en-US');
+    }
+};
+
+type Mark = 'y' | 'p' | 'n' | 'd';
+const markLabel = computed<Record<Mark, string>>(() => ({
+    y: labels.value.home.markYes,
+    p: labels.value.home.markConditional,
+    n: labels.value.home.markNotGranted,
+    d: c.value.markNotDocumented,
+}));
+
+type ColumnId = keyof Labels['compare']['columns'];
+const COLUMNS: { id: ColumnId; long?: boolean }[] = [
+    { id: 'account' },
+    { id: 'usage' },
+    { id: 'approval', long: true },
+    { id: 'storage' },
+    { id: 'openSource' },
+    { id: 'modify' },
+    { id: 'redistribute' },
+    { id: 'commercial' },
+    { id: 'ai' },
+];
+
+type RowId = keyof Labels['compare']['matrixRows'];
+const MATRIX_ROWS: {
+    id: RowId;
+    name: string;
+    anchor?: string;
+    ours?: boolean;
+    marks: Mark[];
+}[] = [
+    {
+        id: 'ours',
+        name: 'Free Use Bible API',
+        ours: true,
+        marks: ['y', 'y', 'y', 'y', 'y', 'p', 'p', 'p', 'p'],
+    },
+    {
+        id: 'apiBible',
+        name: 'API.Bible',
+        anchor: '#api-bible',
+        marks: ['n', 'n', 'n', 'p', 'p', 'n', 'n', 'p', 'p'],
+    },
+    {
+        id: 'youVersion',
+        name: 'YouVersion Platform',
+        anchor: '#youversion',
+        marks: ['n', 'n', 'n', 'p', 'p', 'n', 'p', 'n', 'p'],
+    },
+    {
+        id: 'bibleBrain',
+        name: 'Bible Brain',
+        anchor: '#bible-brain',
+        marks: ['n', 'd', 'n', 'p', 'y', 'n', 'n', 'p', 'd'],
+    },
+    {
+        id: 'fetchBible',
+        name: 'fetch(bible)',
+        anchor: '#fetch-bible',
+        marks: ['y', 'y', 'y', 'y', 'y', 'p', 'p', 'p', 'p'],
+    },
+];
+
+const matrixRows = computed(() => {
+    const counts = {
+        total: fmt(translationCount.value),
+        forbid: fmt(forbidAdaptationsCount.value),
+        nc: fmt(nonCommercialCount.value),
+    };
+    return MATRIX_ROWS.map((row) => ({
+        ...row,
+        cells: COLUMNS.map(({ id }, i) => {
+            const raw = c.value.matrixRows[row.id][id];
+            const note = row.ours ? fillLabel(raw, counts) : raw;
+            return [row.marks[i], note] as [Mark, string];
+        }),
+    }));
+});
+
+type ProviderId = keyof Labels['compare']['providers'];
+const PROVIDERS: {
+    id: ProviderId;
+    anchor: string;
+    name: string;
+    termsUrl: string;
+}[] = [
+    {
+        id: 'apiBible',
+        anchor: 'api-bible',
+        name: 'API.Bible',
+        termsUrl: 'https://api.bible/terms-and-conditions',
+    },
+    {
+        id: 'youVersion',
+        anchor: 'youversion',
+        name: 'YouVersion Platform',
+        termsUrl: 'https://platform.youversion.com/terms',
+    },
+    {
+        id: 'bibleBrain',
+        anchor: 'bible-brain',
+        name: 'Bible Brain',
+        termsUrl: 'https://www.faithcomesbyhearing.com/bible-brain/license',
+    },
+    {
+        id: 'fetchBible',
+        anchor: 'fetch-bible',
+        name: 'fetch(bible)',
+        termsUrl: 'https://fetch.bible/access/',
+    },
+];
+
+const storageLegend = computed(() =>
+    labelHtml(c.value.storageLegend, {
+        correct: `<a href="mailto:hello@helloao.org?subject=Bible%20API%20comparison%20correction">${labelHtml(c.value.correctUs)}</a>`,
+    })
+);
+
+const mcpHref = computed(() => withBase(localePath('/sdks/mcp.html')));
+const aiBody = computed(() =>
+    labelHtml(c.value.aiBody, {
+        mcp: `<a href="${mcpHref.value}">${labelHtml(c.value.aiMcpLink)}</a>`,
+    })
+);
+
+const startWhenItems = computed(() => c.value.startWhenItems.split('\n'));
+const addOtherItems = computed(() => c.value.addOtherItems.split('\n'));
+
+const WINS: (keyof Labels['compare']['wins'])[] = [
+    'json',
+    'licensed',
+    'audio',
+    'openCdn',
+];
+</script>
+
+<template>
+    <div class="fuba-page fuba-compare">
+        <main>
+            <section class="hero compare-hero">
+                <div class="shell">
+                    <h1>{{ c.title }}</h1>
+                </div>
+            </section>
+
+            <section class="section compare-top">
+                <div class="shell">
+                    <div class="matrix-wrap">
+                        <table class="matrix">
+                            <caption class="vh">
+                                {{
+                                    c.caption
+                                }}
+                            </caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="matrix-corner">
+                                        <span class="vh">{{ c.corner }}</span>
+                                    </th>
+                                    <th
+                                        v-for="col in COLUMNS"
+                                        :key="col.id"
+                                        scope="col"
+                                    >
+                                        <span :class="{ long: col.long }">{{
+                                            c.columns[col.id]
+                                        }}</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="row in matrixRows"
+                                    :key="row.id"
+                                    :class="{ 'ours-row': row.ours }"
+                                >
+                                    <th scope="row">
+                                        <a
+                                            v-if="row.anchor"
+                                            :href="row.anchor"
+                                            >{{ row.name }}</a
+                                        >
+                                        <template v-else>{{
+                                            row.name
+                                        }}</template>
+                                    </th>
+                                    <td
+                                        v-for="([mark, note], i) in row.cells"
+                                        :key="i"
+                                    >
+                                        <span
+                                            class="m"
+                                            :class="mark"
+                                            :title="note"
+                                        ></span>
+                                        <span class="vh">
+                                            {{ markLabel[mark] }}. {{ note }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="scroll-hint">{{ c.scrollHint }}</p>
+                    <div class="matrix-foot">
+                        <p class="legend">
+                            <span
+                                ><span class="m y"></span>
+                                {{ labels.home.markYes }}</span
+                            >
+                            <span
+                                ><span class="m p"></span>
+                                {{ labels.home.markConditional }}</span
+                            >
+                            <span
+                                ><span class="m n"></span>
+                                {{ labels.home.markNotGranted }}</span
+                            >
+                            <span
+                                ><span class="m d"></span>
+                                {{ c.markNotDocumented }}</span
+                            >
+                        </p>
+                        <p class="legend-note" v-html="storageLegend"></p>
+                    </div>
+
+                    <div class="head prov-head">
+                        <h2>{{ c.providersTitle }}</h2>
+                        <p>{{ c.providersSub }}</p>
+                    </div>
+
+                    <div class="cmp">
+                        <div
+                            v-for="prov in PROVIDERS"
+                            :key="prov.id"
+                            class="prov"
+                            :id="prov.anchor"
+                        >
+                            <div class="prov-id">
+                                <b>{{ prov.name }}</b>
+                                <span class="verdict">{{
+                                    c.providers[prov.id].verdict
+                                }}</span>
+                                <a
+                                    :href="prov.termsUrl"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >{{ c.providers[prov.id].linkLabel }}
+                                    &#8599;</a
+                                >
+                            </div>
+                            <dl class="prov-meta">
+                                <div>
+                                    <dt>{{ c.metaLabels.catalog }}</dt>
+                                    <dd>{{ c.providers[prov.id].catalog }}</dd>
+                                </div>
+                                <div>
+                                    <dt>{{ c.metaLabels.account }}</dt>
+                                    <dd>{{ c.providers[prov.id].account }}</dd>
+                                </div>
+                                <div>
+                                    <dt>{{ c.metaLabels.limits }}</dt>
+                                    <dd>{{ c.providers[prov.id].limits }}</dd>
+                                </div>
+                            </dl>
+                            <div class="prov-rights">
+                                <p>{{ c.providers[prov.id].rights }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="cmp-note">
+                        {{ c.noteBody }}
+                        <span class="cmp-date">{{ c.noteDate }}</span>
+                    </p>
+                </div>
+            </section>
+
+            <section class="section alt">
+                <div class="shell">
+                    <div class="head compare-ai-head">
+                        <h2>{{ c.aiTitle }}</h2>
+                        <p v-html="aiBody"></p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section">
+                <div class="shell">
+                    <div class="head">
+                        <h2>{{ c.chooseTitle }}</h2>
+                    </div>
+                    <div class="picks">
+                        <div>
+                            <h3>{{ c.startWhenTitle }}</h3>
+                            <ul>
+                                <li
+                                    v-for="(item, i) in startWhenItems"
+                                    :key="i"
+                                >
+                                    {{ item }}
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h3>{{ c.addOtherTitle }}</h3>
+                            <ul>
+                                <li v-for="(item, i) in addOtherItems" :key="i">
+                                    {{ item }}
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="wins">
+                        <h3>{{ c.winsTitle }}</h3>
+                        <ul>
+                            <li v-for="key in WINS" :key="key">
+                                <b>{{ c.wins[key].label }}</b>
+                                <span>{{ c.wins[key].winner }}</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section alt">
+                <div class="shell">
+                    <div class="compare-cta">
+                        <h2>{{ c.ctaTitle }}</h2>
+                        <div class="cta left">
+                            <RouteLink
+                                class="btn primary"
+                                :to="localePath('/guide/getting-started.html')"
+                            >
+                                {{ c.ctaPrimary }}
+                                <span aria-hidden="true">&rarr;</span>
+                            </RouteLink>
+                            <a
+                                class="btn secondary"
+                                :href="GITHUB_URL"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {{ c.ctaSecondary }}
+                                <span aria-hidden="true">&#8599;</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <SiteFooter />
+    </div>
+</template>
+
+<style lang="scss">
+.fuba-page.fuba-compare {
+    .compare-hero {
+        text-align: left;
+        padding-bottom: clamp(24px, 3vw, 36px);
+    }
+    .compare-hero h1 {
+        max-width: 16ch;
+    }
+    .compare-top {
+        padding-top: 0;
+    }
+
+    .matrix-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--bg);
+        -webkit-overflow-scrolling: touch;
+    }
+    .matrix {
+        display: table;
+        width: 100%;
+        margin: 0;
+        border-collapse: collapse;
+        font-size: 14px;
+        min-width: 900px;
+    }
+    .matrix tr {
+        border: 0;
+        background: none;
+    }
+    .matrix th,
+    .matrix td {
+        padding: 0;
+        border: 0;
+        text-align: center;
+        vertical-align: middle;
+    }
+    .matrix thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 14px 8px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--muted);
+        line-height: 1.3;
+    }
+    .matrix thead th span {
+        display: block;
+        max-width: 11ch;
+        margin: 0 auto;
+    }
+    .matrix thead th span.long {
+        max-width: 15ch;
+    }
+    .matrix thead th.matrix-corner {
+        left: 0;
+        z-index: 3;
+        text-align: left;
+        padding-left: 16px;
+        background: var(--surface);
+        border-right: 1px solid var(--line);
+        max-width: none;
+    }
+    .matrix tbody th {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        padding: 13px 16px;
+        text-align: left;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+        font-size: 14.5px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .matrix tbody td {
+        position: relative;
+        padding: 13px 8px;
+        border-bottom: 1px solid var(--line);
+    }
+    .matrix tbody tr:last-child th,
+    .matrix tbody tr:last-child td {
+        border-bottom: 0;
+    }
+    .matrix tbody th a {
+        color: var(--text);
+        text-decoration: underline;
+        text-decoration-color: var(--line);
+        text-underline-offset: 3px;
+    }
+    .matrix tbody th a:hover {
+        text-decoration-color: var(--line-strong);
+    }
+    .matrix .ours-row th,
+    .matrix .ours-row td {
+        background: var(--surface-2);
+        font-weight: 700;
+    }
+
+    // Dashed circle for "Not documented" in the 4-state legend
+    .m.d {
+        background: transparent;
+        border: 1.5px dashed var(--muted);
+    }
+
+    .scroll-hint {
+        display: none;
+        margin: 10px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+    }
+    .matrix-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 10px clamp(18px, 3vw, 40px);
+        margin-top: 16px;
+    }
+    .legend {
+        flex-wrap: wrap;
+        gap: 8px 18px;
+    }
+    .legend-note {
+        margin: 0;
+        flex: 1 1 380px;
+        max-width: 74ch;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--muted);
+    }
+    .legend-note strong {
+        color: var(--text);
+    }
+    .legend-note a {
+        margin-left: 4px;
+        font-weight: 600;
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    .prov-head {
+        margin-top: clamp(44px, 5vw, 72px);
+    }
+    .cmp {
+        border-top: 1px solid var(--line);
+    }
+    .prov {
+        display: grid;
+        grid-template-columns: 210px 260px minmax(0, 1fr);
+        gap: clamp(18px, 3vw, 40px);
+        padding: 26px 0;
+        border-bottom: 1px solid var(--line);
+        align-items: start;
+        scroll-margin-top: 84px;
+    }
+    .prov-id b {
+        display: block;
+        font-size: 18px;
+        letter-spacing: -0.025em;
+    }
+    .prov-id .verdict {
+        display: block;
+        margin-top: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+    }
+    .prov-id a {
+        display: inline-block;
+        margin-top: 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .prov-id a:hover {
+        color: var(--text);
+    }
+    .prov-meta {
+        margin: 0;
+    }
+    .prov-meta div {
+        margin-bottom: 10px;
+    }
+    .prov-meta div:last-child {
+        margin-bottom: 0;
+    }
+    .prov-meta dt {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+    }
+    .prov-meta dd {
+        margin: 3px 0 0;
+        font-size: 14.5px;
+        line-height: 1.45;
+    }
+    .prov-rights p {
+        margin: 0;
+        max-width: 62ch;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: var(--muted);
+    }
+    .cmp-note {
+        margin: 22px 0 0;
+        max-width: 80ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+    }
+    .cmp-note .cmp-date {
+        display: block;
+        margin-top: 8px;
+        font-weight: 600;
+        color: var(--text);
+    }
+
+    .compare-ai-head {
+        margin-bottom: 0;
+    }
+    .compare-ai-head p a {
+        font-weight: 600;
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    .picks {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: clamp(24px, 4vw, 56px);
+        border-top: 1px solid var(--line);
+        padding-top: 28px;
+    }
+    .picks h3 {
+        margin: 0 0 12px;
+        font-size: 19px;
+        letter-spacing: -0.025em;
+    }
+    .picks ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .picks li {
+        position: relative;
+        padding: 0 0 0 20px;
+        margin-top: 9px;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--muted);
+    }
+    .picks li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 10px;
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--line-strong);
+    }
+
+    .wins {
+        margin-top: clamp(34px, 4vw, 54px);
+        border-top: 1px solid var(--line);
+        padding-top: 28px;
+    }
+    .wins h3 {
+        margin: 0 0 6px;
+        font-size: 19px;
+        letter-spacing: -0.025em;
+    }
+    .wins ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 clamp(24px, 4vw, 56px);
+    }
+    .wins li {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 11px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 15px;
+    }
+    .wins b {
+        font-weight: 600;
+        color: var(--muted);
+    }
+    .wins span {
+        text-align: right;
+        font-weight: 600;
+    }
+
+    .compare-cta h2 {
+        font-size: clamp(30px, 4vw, 48px);
+        letter-spacing: -0.04em;
+    }
+
+    @media (max-width: 860px) {
+        .prov {
+            grid-template-columns: 1fr;
+            gap: 12px;
+            padding: 22px 0;
+        }
+        .prov-id a {
+            margin-top: 6px;
+        }
+        .picks {
+            grid-template-columns: 1fr;
+            gap: 26px;
+        }
+        .wins ul {
+            grid-template-columns: 1fr;
+        }
+    }
+    @media (max-width: 720px) {
+        .matrix tbody th {
+            white-space: normal;
+            max-width: 126px;
+            padding: 11px 12px;
+            font-size: 13px;
+        }
+        .matrix thead th.matrix-corner {
+            padding-left: 12px;
+            font-size: 10px;
+        }
+        .matrix tbody td {
+            padding: 11px 6px;
+        }
+        .scroll-hint {
+            display: block;
+        }
+    }
+    @media (max-width: 620px) {
+        .matrix-foot {
+            gap: 12px;
+        }
+        .legend-note {
+            flex-basis: 100%;
+        }
+        .prov-rights p {
+            font-size: 15px;
+        }
+    }
+}
+</style>

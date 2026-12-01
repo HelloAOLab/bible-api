@@ -12,7 +12,7 @@
         "selectLanguage": "Select language"
     },
     "home": {
-        "milestone": "Celebrating 120+ million API calls this year!",
+        "milestone": "Celebrating 128+ million API calls this year!",
         "tagline": "An easy-to-use and fully featured JSON API for Scripture.",
         "quickStart": "Quick Start",
         "more": "Together we can build an open ecosystem for global Christianity.",
@@ -85,6 +85,7 @@
         "markConditional": "Conditional",
         "markNotGranted": "Not granted",
         "storageNote": "*Copy and store on your own hardware, servers, or on a device so it works offline.",
+        "compareFullLink": "Read the full 5-provider comparison (including AI, commercial use, and fetch.bible)",
         "freelyTitle": "We built this because Jesus said:",
         "chargeTitle": "Likewise, Paul charged the churches to pass his letters on.",
         "sinceTitle": "We have Scripture because many generations obeyed these commands.",
@@ -203,7 +204,8 @@
                 "a": "Then at least make exceptions easy. Publish how to reach you, answer quickly, and grant exceptions for faithful uses. Plan who will answer when you no longer can, or release your work into the public domain at your death. If you cannot keep that up, release it now. Every request left unanswered closes a door for the kingdom, and even a quick yes fails the believer who cannot safely ask from a persecuted context."
             },
             "money": {
-                "q": "But how will Bible translators and publishers make money?"
+                "q": "But how will Bible translators and publishers make money?",
+                "a": "Supporting translators and ministries through donations, grants, or selling printed Bibles is good and faithful. What we oppose is using legal control after the work is funded to **forbid** others from copying, translating, adapting, or sharing God’s Word."
             },
             "nonCommercial": {
                 "q": "What’s wrong with requiring noncommercial use?",
@@ -241,6 +243,7 @@
         "guide": "Guide",
         "reference": "Reference",
         "sdks": "SDKs",
+        "mcp": "AI & MCP server",
         "downloads": "Downloads",
         "reportIssue": "Report an issue",
         "resources": "Resources",
@@ -248,7 +251,8 @@
         "audio": "Bible audio",
         "commentaries": "Bible commentaries",
         "datasets": "Bible data sets",
-        "seedBible": "Seed Bible extensions",
+        "seedBible": "Seed Bible & extensions",
+        "compare": "Compare Bible APIs",
         "discordShort": "Discord",
         "newsletterShort": "Newsletter",
         "freeUseFund": "Free Use Fund",
@@ -394,7 +398,7 @@
             "logoBody": "Give at least the minimum for your logo’s shape in the {{ sizes }}, then send an SVG, or a PNG at least 600 pixels on its long side with a transparent background. Logos sit on white in both light and dark mode.",
             "logoSizesLink": "sizes below"
         },
-        "sizesOpen": "Click here to expand for logo sizes",
+        "sizesOpen": "Show logo sizes",
         "sizesClose": "Hide logo sizes",
         "sizesIntro": "A square is about 16 pixels wide on a laptop and about 9 on a phone. A logo needs about 48 pixels on a laptop to read clearly, so the smallest rectangle for each shape is the minimum donation for a logo.",
         "sizesColumns": {
@@ -448,8 +452,8 @@
         "whatBody2": "We fund technology, tools, and shared resources that grow the global Christian ecosystem: Bible translations and audio, datasets, maps, charts, assets, software, and platforms. We prioritize projects with the widest potential impact and especially encourage individuals and small teams, since funding will be limited as the fund grows. We favor CC0 content and open-source software under licenses such as MIT or AGPL. Each release gives the next builder more to work with.",
         "overview": "Read the Free Use Fund overview",
         "statusTitle": "Current status",
-        "statusBody": "This is the fund’s first cycle, and AO Lab’s annual support goal of {{ goal }} has not yet been met, so the Free Use Fund currently has no money. You can view the current support status {{ here }}.",
-        "statusHere": "here",
+        "statusBody": "This is the fund’s first cycle, and AO Lab’s annual support goal of {{ goal }} has not yet been met, so the Free Use Fund has no money yet. You can view the {{ here }}.",
+        "statusHere": "2027 support wall",
         "statusInvite": "{{ proposals }} and welcome your {{ feedback }}.",
         "statusProposals": "We encourage proposals anytime",
         "statusFeedback": "feedback",
@@ -673,5 +677,210 @@
         "codeAsk": "Want to build on the code?",
         "codeLink": "The API on GitHub",
         "codeBody": "The Free Use Bible API is MIT licensed."
+    },
+    "privacy": {
+        "title": "Privacy Policy",
+        "sub": "We do not collect your information. The Free Use Bible API needs no account, no login, no API key, and no profile, so there is nothing for us to hold about the people who use it. The one exception is the optional newsletter, where we keep an email address only if you choose to give it.",
+        "collectTitle": "What we collect.",
+        "collectBody1": "AO Lab receives aggregate usage statistics from Amazon S3 and Cloudflare Workers, such as request counts, bandwidth, and errors across the API, documentation site, and hosted MCP server. That is all we receive from using the API.",
+        "collectBody2": "We use those statistics to understand overall usage, keep the service reliable, and plan capacity. They do not identify individual users and we do not build profiles from them.",
+        "collectBody3": "Amazon Web Services and Cloudflare process requests as necessary to deliver the API’s files and documentation, under their own privacy policies.",
+        "notUseTitle": "What we do not use.",
+        "notUseBody1": "The Free Use Bible API uses no accounts or authentication, no analytics or advertising platform, no tracking cookies, no reading history, no personalized advertising, and no cross-site tracking.",
+        "notUseBody2": "We do not sell personal information.",
+        "contactTitle": "If you contact us.",
+        "contactBody": "If you email AO Lab, we receive what you choose to send, such as your name, email address, and message. We use it to reply and to manage the conversation that follows. Contacting us is not required to use the API.",
+        "newsletterTitle": "The newsletter.",
+        "newsletterBody1": "Signing up is optional and is never needed to use the API. The form opens only when you click a link asking to join, and nothing is sent to our email provider until you submit it.",
+        "newsletterBody2": "If you subscribe, we receive the email address you enter and, if you give one, your first name. They are stored by Benchmark Email, who send the newsletter for us under their own privacy policy. We use them only to send AO Lab updates, on the basis of the consent you give by signing up, and we do not sell them. Every email carries an unsubscribe link, or write to {{ email }} and we will remove you.",
+        "separateTitle": "Seed Bible is separate.",
+        "separateBody": "This policy covers the Free Use Bible API, its hosted MCP server, and its documentation only. Seed Bible is a separate service with accounts and stored user data, governed by its own privacy policy and terms at {{ seedBible }}. Using the Free Use Bible API does not create a Seed Bible account or connect your requests to one.",
+        "childrenTitle": "Children.",
+        "childrenBody": "The API is available without an account and is not designed to collect personal information from anyone, children included. If you believe a child has sent personal information directly to AO Lab, contact us and we will remove it.",
+        "changesTitle": "Changes.",
+        "changesBody": "If we begin collecting materially different information, we will update this policy to say what is collected and why, before or when that collection begins.",
+        "metaBody": "Questions about privacy? Write to {{ email }}. The Free Use Bible API is operated by AO Lab, Inc., a 501(c)(3) nonprofit.",
+        "metaDate": "Effective 14 September 2026. Updated 28 November 2026 to cover the Cloudflare documentation site and hosted MCP server."
+    },
+    "terms": {
+        "title": "Terms of Service",
+        "sub": "Use Scripture freely. Do not attack the server. No account, no API key, no approval, no usage reporting, and no new restrictions later.",
+        "buildTitle": "Build whatever you need.",
+        "buildBody1": "You may access, download, cache, store, analyze, modify, combine, publish, redistribute, and commercially use content from the Free Use Bible API, subject only to any license notice included with an individual resource.",
+        "buildBody2": "You may use it in websites, apps, research, ministry tools, datasets, and AI-powered experiences, including retrieval, analysis, generation, and model development. No additional permission from AO Lab is required.",
+        "buildBody3": "If you modify the words of a translation, give your version a different name so readers are not misled about what they are reading.",
+        "noRugPullsTitle": "No rug pulls.",
+        "noRugPullsBody1": "AO Lab will not impose new restrictions on content you have already retrieved. Any rights granted by AO Lab under the terms in effect when you retrieve content are permanent and will not be reduced by a future change to this page. Rights that come from a resource’s public-domain status or its own separate license continue to come from that status or license.",
+        "noRugPullsBody2": "You do not need to keep checking this page to make sure we have not changed the deal.",
+        "noRugPullsBody3": "We may add or remove resources from the hosted API. Changing what we host does not revoke rights already granted for content you previously downloaded.",
+        "noAttackTitle": "Do not attack the service.",
+        "noAttackBody1": "Do not intentionally disable, damage, overwhelm, probe, or interfere with the Free Use Bible API or its hosted MCP server, and do not use them to attack another system.",
+        "noAttackBody2": "Large amounts of legitimate Scripture traffic are welcome. High usage on its own is not abuse.",
+        "noAttackBody3": "We may temporarily block traffic we reasonably believe is malicious or threatens the availability or security of the service. Blocking abusive traffic does not revoke anyone’s rights to Scripture already received.",
+        "serviceTitle": "The hosted service may change.",
+        "serviceBody1": "We may improve the API, change its infrastructure, update endpoints, correct errors, remove individual resources, or discontinue hosted features.",
+        "serviceBody2": "You are welcome to cache content, {{ downloads }}, or host the open-source API yourself, so your work does not depend entirely on our servers.",
+        "downloadsLink": "download complete translations",
+        "warrantyTitle": "No warranty.",
+        "warrantyBody": "The Free Use Bible API is provided freely and as is. We cannot promise that the hosted service will always be available, uninterrupted, or error-free.",
+        "noticesTitle": "Each resource keeps its own notice.",
+        "noticesBody": "Every resource’s metadata identifies its source and rights status. AO Lab adds no content restrictions of its own. Where a resource carries its own license or notice, that notice continues to apply. See the {{ reference }} for where to find it.",
+        "referenceLink": "API reference",
+        "separateTitle": "Seed Bible is separate.",
+        "separateBody": "These terms cover the Free Use Bible API, its hosted MCP server, and its documentation only. Seed Bible is a separate service with accounts and stored user data, governed by its own terms and privacy policy at {{ seedBible }}. Using the Free Use Bible API does not create or connect to a Seed Bible account.",
+        "closingTitle": "That is it.",
+        "closingBody": "Use Scripture. Build something good. Give freely.",
+        "metaBody": "Questions? Write to {{ email }}. The Free Use Bible API is operated by AO Lab, Inc., a 501(c)(3) nonprofit.",
+        "metaDate": "Effective 14 September 2026."
+    },
+    "compare": {
+        "title": "Compare Bible APIs",
+        "caption": "What each Bible API lets you do with the Scripture it returns",
+        "corner": "Bible API",
+        "markNotDocumented": "Not documented",
+        "scrollHint": "Scroll the table sideways to see every column.",
+        "storageLegend": "**\\*Store & cache:** copy and store on your own hardware, servers, or on a device so it works offline and does not have to fetch it again. {{ correct }}",
+        "correctUs": "Spot an error? Correct us.",
+        "columns": {
+            "account": "No account",
+            "usage": "No usage limit",
+            "approval": "No approval needed",
+            "storage": "Store & cache*",
+            "openSource": "Open source",
+            "modify": "Modify",
+            "redistribute": "Redistribute",
+            "commercial": "Commercial",
+            "ai": "AI & models"
+        },
+        "matrixRows": {
+            "ours": {
+                "account": "No account, key, or approval",
+                "usage": "No published request quota",
+                "approval": "No use-case approval; each translation keeps its own licence",
+                "storage": "Download and store without expiry; each text’s own conditions still apply",
+                "openSource": "MIT licensed software; text licences are separate",
+                "modify": "Each translation’s licence decides: {{ forbid }} of {{ total }} forbid adaptations",
+                "redistribute": "Each translation’s licence decides, including attribution, non-commercial, and no-derivatives conditions",
+                "commercial": "Each translation’s licence decides: {{ nc }} of {{ total }} are non-commercial",
+                "ai": "Retrieval and display with AI need no permission from us; training and generated output follow each translation’s licence"
+            },
+            "apiBible": {
+                "account": "Account and app API key required",
+                "usage": "5,000 calls a month on Starter; 150,000 included on Pro, with optional overages at $1 per 1,000",
+                "approval": "App declaration and licence acceptance; commercial copyrighted texts need eligible licences",
+                "storage": "Cache allowed, but must refresh at least every 30 days",
+                "openSource": "Apache-2.0 client SDKs; no open server implementation found",
+                "modify": "Service terms prohibit changing supplied content",
+                "redistribute": "Sublicensing prohibited, with narrow exceptions for correspondence",
+                "commercial": "Pro plan plus eligible content rights; commercial NIV licensing unavailable",
+                "ai": "Training on copyrighted or Creative Commons content needs written consent from API.Bible and the rights holder"
+            },
+            "youVersion": {
+                "account": "Developer account, app registration, and key required",
+                "usage": "200 requests an hour; higher limits on request",
+                "approval": "App registration, then a publisher agreement for each set of translations",
+                "storage": "Set by each publisher agreement; some allow in-app offline use",
+                "openSource": "Apache-2.0 client SDKs; no open server implementation found",
+                "modify": "The publisher agreements reviewed forbid changing the text; public-domain and CC texts differ",
+                "redistribute": "Licensed in-app use only; several agreements also allow direct API calls, none allow republishing outside the app",
+                "commercial": "Non-commercial apps only",
+                "ai": "Verbatim retrieval with AI allowed; training restricted; publisher agreements exclude personalized AI content"
+            },
+            "bibleBrain": {
+                "account": "Key required, approved at their discretion",
+                "usage": "No numeric quota published; access can be limited or revoked at any time",
+                "approval": "Describe your intended use; keys approved at their discretion",
+                "storage": "Offline use through the download endpoint, or an approved sharing addendum",
+                "openSource": "The published API repository is MIT licensed; content rights are separate",
+                "modify": "No general right to adapt the text",
+                "redistribute": "Proxy distribution prohibited, except under an approved sharing addendum",
+                "commercial": "End users must receive access free of charge",
+                "ai": "Not addressed in the licence"
+            },
+            "fetchBible": {
+                "account": "No account or key",
+                "usage": "No provider-imposed usage limits stated",
+                "approval": "No approval for the public CDN; each text keeps its licence",
+                "storage": "Cache and use offline indefinitely",
+                "openSource": "MIT-0 licensed",
+                "modify": "Each translation’s licence decides; many are no-derivatives",
+                "redistribute": "Each translation’s licence decides",
+                "commercial": "Each translation’s licence decides; many are non-commercial",
+                "ai": "Each translation’s licence decides"
+            }
+        },
+        "providersTitle": "What each provider lets you do.",
+        "providersSub": "The NIV, the NLT, and other copyrighted translations live with the providers licensed to supply them.",
+        "metaLabels": {
+            "catalog": "Catalog",
+            "account": "Account",
+            "limits": "Limits"
+        },
+        "providers": {
+            "apiBible": {
+                "verdict": "Licensed display",
+                "linkLabel": "Terms",
+                "catalog": "Hundreds of versions including the NIV, NLT, NASB, NKJV, and CSB",
+                "account": "Required",
+                "limits": "5,000 calls a month on Starter. Pro includes 150,000 a month, with optional overages at $1 per 1,000 calls. Enterprise plans are custom",
+                "rights": "Content may not be altered or sublicensed. Cached content must be refreshed at least every 30 days, and their FAQ recommends every 14 days and under 500 consecutive verses. Web apps must run FUMS usage tracking. Starter is non-commercial, and copyrighted translations need their own commercial licence. Training generative AI or LLMs on content from the service is prohibited without written consent from both API.Bible and the rights holder, and that rule covers Creative Commons content too. Converting the text to audio is restricted, with narrow temporary text-to-speech allowances. Sublicensing is prohibited, with narrow exceptions for correspondence."
+            },
+            "youVersion": {
+                "verdict": "Licensing gateway",
+                "linkLabel": "Terms",
+                "catalog": "More than a thousand versions, including the NIV",
+                "account": "App registration and key required",
+                "limits": "200 requests an hour, higher on request",
+                "rights": "One place to license many translations. Accept a publisher’s agreement and that publisher’s translations unlock on that agreement’s terms; accept more and more unlock. Each agreement carries its own conditions. The ones we have read forbid changing the text, allow use only inside your own app (several also allow direct API calls, not only the SDK), bar producing personalized content with AI, and variously require encryption, attribution links, usage reports, and limits on how much is shown at once. The platform itself requires non-commercial apps: no ads, paywalls, or subscriptions."
+            },
+            "bibleBrain": {
+                "verdict": "Hosted audio and video",
+                "linkLabel": "Licence",
+                "catalog": "Text in 1,477 languages, plus a large audio and video library",
+                "account": "Key required, granted or refused at their discretion",
+                "limits": "None published, and access “may be revoked or limited by us at any time”",
+                "rights": "The developer licence is limited and revocable, and it can be terminated at any time for any reason. Your end users must receive access free of charge. Proxy or relay distribution is prohibited, so you cannot serve their content through your own API. Offline use runs through their download endpoint or an approved sharing addendum. The licence says nothing about AI, which is not the same as allowing it."
+            },
+            "fetchBible": {
+                "verdict": "Open service, rights vary",
+                "linkLabel": "Access",
+                "catalog": "Over a thousand translations. The ESV and NIV are not among them",
+                "account": "None",
+                "limits": "None. Their words: no limits from us",
+                "rights": "The closest thing here to an open alternative, delivered from a CDN with an embeddable reader, and caching, offline use, and self-hosting are all welcome. The catch is per text: every translation keeps its own licence, many of them NonCommercial or NoDerivatives, and the service tells you plainly to check each one yourself rather than trust its detection. We count it as an ally, not a rival: its 563 openly licensed texts and ours can be carried into each other’s catalogs, so a text freed in one reaches developers in both."
+            }
+        },
+        "noteBody": "Catalogs are not counted the same way twice. Totals can include partial Bibles, multiple editions, original-language texts, and separate text and audio versions, so treat every number here as a rough shape rather than a like-for-like score. Where a provider publishes no total, we say so instead of estimating one. Limits, catalogs, pricing, and terms change, sometimes quietly. This is an informational summary and not legal advice: before you rely on any of it, read the provider’s own terms, which each row links to.",
+        "noteDate": "Research checked 15 October 2026.",
+        "aiTitle": "Use it with AI.",
+        "aiBody": "Retrieval, analysis, personalization, generated study material, and model training need no application or permission from AO Lab on every public-domain and openly licensed text, and our {{ mcp }} connects Claude, ChatGPT, Cursor, VS Code, Claude Code, and Codex in one command. Other texts keep their own conditions.",
+        "aiMcpLink": "hosted MCP server",
+        "chooseTitle": "Start open. Add licensed content when you need it.",
+        "startWhenTitle": "Start here when",
+        "startWhenItems": "Scripture is the foundation of the product\nYou want to build today, with no account or approval\nYou need to cache, download, transform, or self-host the text\nThe product will earn money from openly licensed text\nAI is part of how it works\nYou need rights in what you download that will not be taken back",
+        "addOtherTitle": "Add another provider when",
+        "addOtherItems": "Your readers need the NIV, NLT, or another copyrighted translation\nYou need licensed audio or video at Bible Brain’s scale\nYour product fits that provider’s display, tracking, caching, commercial, and AI rules",
+        "winsTitle": "What each does best",
+        "wins": {
+            "json": {
+                "label": "Modern JSON, study datasets, and AI/MCP tooling",
+                "winner": "Free Use Bible API"
+            },
+            "licensed": {
+                "label": "Popular licensed catalog",
+                "winner": "API.Bible and YouVersion"
+            },
+            "audio": {
+                "label": "Audio and video reach",
+                "winner": "Bible Brain"
+            },
+            "openCdn": {
+                "label": "Open CDN and embeddable reader",
+                "winner": "fetch(bible)"
+            }
+        },
+        "ctaTitle": "Build on an open foundation.",
+        "ctaPrimary": "Start building",
+        "ctaSecondary": "View on GitHub"
     }
 }

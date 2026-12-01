@@ -427,6 +427,66 @@
     }
 }
 
+/* ---------- legal pages (Privacy Policy & Terms of Service) ---------- */
+.fuba-page.fuba-legal {
+    .legal-hero {
+        text-align: left;
+        padding-bottom: clamp(20px, 3vw, 32px);
+    }
+    .legal-hero h1 {
+        max-width: 16ch;
+    }
+    .legal-hero .sub {
+        margin-left: 0;
+        max-width: 60ch;
+    }
+    .legal {
+        padding-top: clamp(20px, 3vw, 32px);
+    }
+    .legal h2 {
+        margin: clamp(30px, 3.4vw, 44px) 0 0;
+        font-size: clamp(21px, 2.4vw, 27px);
+        letter-spacing: -0.03em;
+    }
+    .legal h2:first-child {
+        margin-top: 0;
+    }
+    .legal p {
+        margin: 12px 0 0;
+        max-width: 70ch;
+        font-size: 17px;
+        line-height: 1.62;
+        color: var(--text-2);
+    }
+    .legal a:not(.verse) {
+        font-weight: 600;
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .legal .verse {
+        margin-top: clamp(30px, 3.4vw, 42px);
+    }
+    .legal-meta {
+        margin-top: clamp(30px, 3.4vw, 44px);
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        font-size: 14.5px;
+        color: var(--muted);
+    }
+    .legal-meta-date {
+        display: block;
+        margin-top: 6px;
+        font-weight: 600;
+        color: var(--text);
+    }
+    @media (max-width: 620px) {
+        .legal p {
+            font-size: 16px;
+        }
+    }
+}
+
 [data-theme='dark'] .fuba-page {
     .light-only {
         display: none !important;

@@ -199,12 +199,13 @@ const FLYWHEEL: (keyof Labels['home']['flywheel'])[] = [
     'next',
 ];
 
-type FaqId = Exclude<keyof Labels['home']['faq'], 'money'>;
+type FaqId = keyof Labels['home']['faq'];
 const FAQ_ANSWERS: Record<FaqId, true> = {
     problem: true,
     attribution: true,
     shareAlike: true,
     conditions: true,
+    money: true,
     nonCommercial: true,
 };
 
@@ -589,6 +590,11 @@ onBeforeUnmount(() => {
                             {{ labels.home.storageNote }}
                         </p>
                     </div>
+                    <p class="tiny-link">
+                        <RouteLink :to="localePage('/compare.html')">
+                            {{ labels.home.compareFullLink }} &rarr;
+                        </RouteLink>
+                    </p>
                 </div>
             </section>
 
@@ -858,6 +864,9 @@ onBeforeUnmount(() => {
                             <summary>{{ labels.home.faq.money.q }}</summary>
                             <div class="faq-a">
                                 <VerseQuote :verse="verses.doNotWorry" />
+                                <p
+                                    v-html="labelHtml(labels.home.faq.money.a)"
+                                ></p>
                             </div>
                         </details>
                         <details class="faq-q">

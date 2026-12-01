@@ -2,7 +2,7 @@
 //
 // VuePress builds the site with a `/docs/` base into build/docs, so the files
 // must be served from under /docs/. This copies them to
-// build/cloudflare-docs/docs, adds the site-root files (robots.txt), and writes
+// build/cloudflare-docs/docs, adds the site-root files (robots.txt, llms.txt), and writes
 // a `_redirects` file that sends the site root to the docs, as the CloudFront
 // function in ../cloudfront/docs-index.js does.
 //

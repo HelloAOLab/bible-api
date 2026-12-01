@@ -103,13 +103,23 @@ function description(markdown) {
     const paragraph = markdown
         .split(/\n\s*\n/)
         .map((block) => block.trim())
-        .find((block) => block && !/^(#|---|```|[-*|>]|\d+\.)/.test(block));
+        .find(
+            (block) =>
+                block &&
+                !/^(#|---|```|(?:[-*+]\s)|[|>]|\d+\.\s|\*\*Status:\*\*)/.test(
+                    block
+                )
+        );
     const text = (paragraph ?? '')
+        .replace(/^\*\*Short version:\*\*\s*/i, '')
         .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/[`*_]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
-    return text.length > 200 ? `${text.slice(0, 197).trimEnd()}…` : text;
+    if (text.length <= 200) {
+        return text;
+    }
+    return `${text.slice(0, 197).replace(/\s+\S*$/, '')}…`;
 }
 
 const sources = new Map();

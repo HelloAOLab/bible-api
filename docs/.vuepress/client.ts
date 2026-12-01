@@ -7,12 +7,15 @@ import {
 import AgentBootstrap from './components/AgentBootstrap.vue';
 import NewsletterDialog from './components/NewsletterDialog.vue';
 import ScrollCue from './components/ScrollCue.vue';
+import CompareLayout from './layouts/CompareLayout.vue';
 import FlywheelLayout from './layouts/FlywheelLayout.vue';
 import FreeUseFundLayout from './layouts/FreeUseFundLayout.vue';
 import HomeLayout from './layouts/HomeLayout.vue';
 import NotFound from './layouts/NotFound.vue';
 import OpenEcosystemLayout from './layouts/OpenEcosystemLayout.vue';
+import PrivacyLayout from './layouts/PrivacyLayout.vue';
 import SupportLayout from './layouts/SupportLayout.vue';
+import TermsLayout from './layouts/TermsLayout.vue';
 
 // Let a page set its full <title> through a `headTitle` frontmatter field,
 // instead of the default "<page title> | <site title>".
@@ -42,12 +45,15 @@ function textDirection(lang: string): 'ltr' | 'rtl' {
 
 export default defineClientConfig({
     layouts: {
+        CompareLayout,
         FlywheelLayout,
         FreeUseFundLayout,
         HomeLayout,
         NotFound,
         OpenEcosystemLayout,
+        PrivacyLayout,
         SupportLayout,
+        TermsLayout,
     },
 
     // The newsletter dialog opens from any link with the class
