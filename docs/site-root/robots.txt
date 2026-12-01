@@ -1,5 +1,5 @@
 # Served from the ROOT of the bible.helloao.org bucket, not from /docs/.
-# Deployed by the `s3:sync:docs` script in the root package.json.
+# Deployed by .github/workflows/deploy-docs-s3.yml (or the `s3:sync:docs` script).
 #
 # This is the only robots.txt crawlers actually read. VuePress's SEO plugin
 # also emits a permissive build/docs/robots.txt that lands at /docs/robots.txt;

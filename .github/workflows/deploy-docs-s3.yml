@@ -1,0 +1,134 @@
+name: Deploy Docs to S3
+
+# Builds the docs site (docs/) and deploys it to S3 behind CloudFront on every
+# push to main (and on manual runs from main). This is the CI version of the
+# `s3:sync:docs` script in the root package.json.
+#
+# 1. Builds the docs into build/docs.
+# 2. Authenticates to AWS with GitHub's OIDC token (no long-lived AWS keys).
+# 3. Syncs build/docs to s3://$AWS_S3_BUCKET/docs (deleting removed files) and
+#    copies docs/site-root/robots.txt to the root of the bucket.
+# 4. Invalidates /docs/* (and /robots.txt) on $AWS_CLOUDFRONT_DISTRIBUTION.
+#
+# Configure these as repository (or `docs-s3` environment) variables or secrets:
+#   - AWS_ROLE_ARN:                ARN of the IAM role to assume through OIDC
+#   - AWS_S3_BUCKET:               bucket name, e.g. `ao-bible-api` (no `s3://`)
+#   - AWS_CLOUDFRONT_DISTRIBUTION: CloudFront distribution ID, e.g. `E1234567890ABC`
+#   - AWS_REGION (optional):       region for the AWS CLI, defaults to us-east-1
+#
+# The role's trust policy must allow `sts:AssumeRoleWithWebIdentity` from
+# `token.actions.githubusercontent.com` with audience `sts.amazonaws.com` and a
+# subject of `repo:HelloAOLab/bible-api:environment:docs-s3` (the job runs in
+# the `docs-s3` environment). Its permissions policy needs:
+#   - s3:ListBucket on arn:aws:s3:::<bucket> (conditioned to the `docs/*` prefix if desired)
+#   - s3:PutObject and s3:DeleteObject on arn:aws:s3:::<bucket>/docs/*
+#   - s3:PutObject on arn:aws:s3:::<bucket>/robots.txt
+#   - cloudfront:CreateInvalidation and cloudfront:GetInvalidation on the distribution
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+concurrency:
+    group: deploy-docs-s3
+    cancel-in-progress: false
+
+jobs:
+    deploy:
+        name: Deploy docs
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write
+        environment:
+            name: docs-s3
+            url: https://bible.helloao.org/docs/
+        env:
+            CI: true
+            AWS_S3_BUCKET: ${{ vars.AWS_S3_BUCKET || secrets.AWS_S3_BUCKET }}
+            AWS_CLOUDFRONT_DISTRIBUTION: ${{ vars.AWS_CLOUDFRONT_DISTRIBUTION || secrets.AWS_CLOUDFRONT_DISTRIBUTION }}
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Check configuration
+              env:
+                  AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+              run: |
+                  missing=0
+                  for name in AWS_ROLE_ARN AWS_S3_BUCKET AWS_CLOUDFRONT_DISTRIBUTION; do
+                      if [ -z "${!name}" ]; then
+                          echo "::error::$name is not configured as a repository variable or secret."
+                          missing=1
+                      fi
+                  done
+                  exit $missing
+
+            - name: Install pnpm
+              uses: pnpm/action-setup@v4
+
+            - name: Use Node.js 24.x
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24.x
+                  cache: pnpm
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile --filter @helloao/bible-api-docs --ignore-scripts
+
+            - name: Build docs
+              working-directory: docs
+              run: pnpm build
+
+            - name: Configure AWS credentials (OIDC)
+              uses: aws-actions/configure-aws-credentials@v4
+              with:
+                  role-to-assume: ${{ vars.AWS_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+                  role-session-name: deploy-docs-${{ github.run_id }}
+                  aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+            - name: Upload to S3
+              run: |
+                  set -euo pipefail
+                  dest="s3://$AWS_S3_BUCKET/docs"
+
+                  # Hashed, immutable bundles first, so the new HTML never
+                  # references an asset that is not uploaded yet. Old bundles
+                  # are kept until the HTML is replaced (pruned below) so
+                  # visitors mid-load on the previous version don't break.
+                  aws s3 sync ./build/docs/assets "$dest/assets" \
+                      --no-progress \
+                      --cache-control "public, max-age=31536000, immutable"
+
+                  # Everything else (HTML, sitemap, search index, images, ...)
+                  # must be revalidated so new deploys show up right away.
+                  aws s3 sync ./build/docs "$dest" \
+                      --no-progress \
+                      --delete \
+                      --exclude "assets/*" \
+                      --cache-control "public, max-age=0, must-revalidate"
+
+                  # Prune bundles the new build no longer references.
+                  aws s3 sync ./build/docs/assets "$dest/assets" \
+                      --no-progress \
+                      --delete \
+                      --cache-control "public, max-age=31536000, immutable"
+
+                  aws s3 cp ./docs/site-root/robots.txt "s3://$AWS_S3_BUCKET/robots.txt" \
+                      --no-progress \
+                      --cache-control "public, max-age=3600"
+
+            - name: Invalidate CloudFront
+              run: |
+                  set -euo pipefail
+                  id=$(aws cloudfront create-invalidation \
+                      --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION" \
+                      --paths "/docs/*" "/robots.txt" \
+                      --query 'Invalidation.Id' \
+                      --output text)
+                  echo "Created invalidation $id"
+                  aws cloudfront wait invalidation-completed \
+                      --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION" \
+                      --id "$id"
+                  echo "Deployed ${GITHUB_SHA:0:7} to s3://$AWS_S3_BUCKET/docs and invalidated /docs/* on $AWS_CLOUDFRONT_DISTRIBUTION (invalidation $id)." >> "$GITHUB_STEP_SUMMARY"
