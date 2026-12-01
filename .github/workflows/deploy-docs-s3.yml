@@ -1,8 +1,12 @@
 name: Deploy Docs to S3
 
-# Builds the docs site (docs/) and deploys it to S3 behind CloudFront on every
-# push to main (and on manual runs from main). This is the CI version of the
-# `s3:sync:docs` script in the root package.json.
+# Builds the docs site (docs/) and deploys it to S3 behind CloudFront once the
+# Continuous Integration workflow has passed for a push to main (and on manual
+# runs from main). This is the CI version of the `s3:sync:docs` script in the
+# root package.json.
+#
+# The deploy checks out the exact commit CI tested, so a newer push to main
+# can't sneak untested docs out. A failed or cancelled CI run deploys nothing.
 #
 # 1. Builds the docs into build/docs.
 # 2. Authenticates to AWS with GitHub's OIDC token (no long-lived AWS keys).
@@ -26,7 +30,9 @@ name: Deploy Docs to S3
 #   - cloudfront:CreateInvalidation and cloudfront:GetInvalidation on the distribution
 
 on:
-    push:
+    workflow_run:
+        workflows: [Continuous Integration]
+        types: [completed]
         branches: [main]
     workflow_dispatch:
 
@@ -37,7 +43,17 @@ concurrency:
 jobs:
     deploy:
         name: Deploy docs
-        if: github.ref == 'refs/heads/main'
+        # Manual runs: only from main. CI-triggered runs: only when CI passed for
+        # a push to main (not, say, a fork's pull request from a branch named main).
+        if: >-
+            github.ref == 'refs/heads/main' && (
+                github.event_name == 'workflow_dispatch' || (
+                    github.event.workflow_run.conclusion == 'success' &&
+                    github.event.workflow_run.event == 'push' &&
+                    github.event.workflow_run.head_branch == 'main' &&
+                    github.event.workflow_run.head_repository.full_name == github.repository
+                )
+            )
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -49,8 +65,12 @@ jobs:
             CI: true
             AWS_S3_BUCKET: ${{ vars.AWS_S3_BUCKET || secrets.AWS_S3_BUCKET }}
             AWS_CLOUDFRONT_DISTRIBUTION: ${{ vars.AWS_CLOUDFRONT_DISTRIBUTION || secrets.AWS_CLOUDFRONT_DISTRIBUTION }}
+            # The commit CI tested (workflow_run), or the dispatched commit.
+            DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         steps:
             - uses: actions/checkout@v4
+              with:
+                  ref: ${{ env.DEPLOY_SHA }}
 
             - name: Check configuration
               env:
@@ -131,4 +151,4 @@ jobs:
                   aws cloudfront wait invalidation-completed \
                       --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION" \
                       --id "$id"
-                  echo "Deployed ${GITHUB_SHA:0:7} to s3://$AWS_S3_BUCKET/docs and invalidated /docs/* on $AWS_CLOUDFRONT_DISTRIBUTION (invalidation $id)." >> "$GITHUB_STEP_SUMMARY"
+                  echo "Deployed ${DEPLOY_SHA:0:7} to s3://$AWS_S3_BUCKET/docs and invalidated /docs/* on $AWS_CLOUDFRONT_DISTRIBUTION (invalidation $id)." >> "$GITHUB_STEP_SUMMARY"
