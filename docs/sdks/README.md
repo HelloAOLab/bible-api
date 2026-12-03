@@ -16,7 +16,7 @@ Use an official client library, drop in Seed Bible's React reader components, co
 
 ## AI assistants & agents
 
-- **[AI & MCP Server](./mcp.md)** (`https://free-use-bible-mcp.ao-lab.workers.dev/mcp`): connect Claude, ChatGPT, Cursor, VS Code, Claude Code, or Codex to fetch exact verses, chapters, verse of the day, and Seed Bible links across 1,500+ translations.
+- **[AI & MCP Server](./mcp.md)** (`https://mcp.seedbible.io/mcp`): connect Claude, ChatGPT, Cursor, VS Code, Claude Code, or Codex to fetch exact verses, chapters, verse of the day, and Seed Bible links across 1,500+ translations.
 - **[`llms.txt`](https://bible.helloao.org/llms.txt)** and **[`openapi.json`](../openapi.json)**: machine-readable index and OpenAPI 3.1 specification for coding agents.
 
 ## CLI & static build pipeline
