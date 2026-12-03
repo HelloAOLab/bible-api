@@ -1,6 +1,6 @@
 {
     "name": "free-use-bible-mcp-server",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "MCP server exposing the Free Use Bible API (BSB/WEB/WLC/SBL). Runs on Node.js or Cloudflare Workers.",
     "private": true,
     "type": "module",
@@ -9,7 +9,8 @@
         "dev": "tsx watch src/node.ts",
         "dev:worker": "wrangler dev",
         "deploy": "wrangler deploy",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "typecheck:tests": "tsc --noEmit -p tsconfig.spec.json"
     },
     "dependencies": {
         "@cfworker/json-schema": "^4.1.1",

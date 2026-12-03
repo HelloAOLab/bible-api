@@ -9,4 +9,9 @@
     },
     // Optionally override the upstream API:
     // "vars": { "BIBLE_API_BASE": "https://bible.helloao.org/api" }
+    //
+    // The account endpoint (/account/mcp: Seed Bible sign-in and the Custom
+    // Branding tools) needs a secret that seals sign-in tokens. Set it once with
+    //   wrangler secret put AUTH_SECRET
+    // Without it, that endpoint is off and /mcp works as before.
 }

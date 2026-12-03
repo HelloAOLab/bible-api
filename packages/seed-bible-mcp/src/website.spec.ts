@@ -61,4 +61,17 @@ describe('renderWebsite()', () => {
         expect(html).not.toContain('<script>alert(1)</script>');
         expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     });
+
+    it('shows the Custom Brandings endpoint only when it is turned on', () => {
+        const off = renderWebsite({ endpointUrl: 'https://x.example/mcp' });
+        expect(off).not.toContain('Manage your Custom Brandings');
+
+        const on = renderWebsite({
+            endpointUrl: 'https://x.example/mcp',
+            accountEndpointUrl: 'https://x.example/account/mcp',
+        });
+        expect(on).toContain('Manage your Custom Brandings');
+        expect(on).toContain('data-copy="https://x.example/account/mcp"');
+        expect(on).toContain('<code>updateCustomBrandingTheme</code>');
+    });
 });

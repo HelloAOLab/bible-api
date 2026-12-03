@@ -17,11 +17,41 @@ import {
     seedBibleUrl,
 } from './bible.js';
 import { getVerseOfTheDay } from './verse-of-the-day.js';
+import { registerBrandingTools } from './branding-tools.js';
+import { BrandingService } from './branding-service.js';
+import { RecordsClient } from './seed-bible-records.js';
 
 export interface BibleMcpOptions {
     /** Base URL of the Free Use Bible API. Defaults to https://bible.helloao.org/api */
     apiBase?: string;
+    /** Seed Bible's accounts and records server. Defaults to https://auth.seedbible.org */
+    recordsEndpoint?: string;
+    /** The fetch used to reach Seed Bible's records server and download images. Defaults to the global fetch. */
+    fetch?: typeof fetch;
 }
+
+export interface SignedInAccount {
+    userId: string;
+    sessionKey: string;
+}
+
+const BIBLE_INSTRUCTIONS =
+    'Use getBibleReference() to interpret a user query into a Bible passage result. ' +
+    'Then use fetchChapter() to retrieve the full passage text. ' +
+    'To get the text of a verse or verse range directly, use fetchVerse(). ' +
+    'To link a reader to a chapter on Seed Bible (seedbible.org), use getSeedBibleLink(). ' +
+    'For the verse of the day (or the verse for a given date), use getVerseOfTheDay(). ' +
+    'Use listTranslations() to find available translations by language or name, then pass a translation id as the translation parameter. ' +
+    'References can name BSB, WEB (ENGWEBP), Hebrew WLC (heb_wlc), or SBL Greek NT (grc_sbl) directly; other translations need the translation parameter.';
+
+const ACCOUNT_INSTRUCTIONS =
+    ' This connection is signed in to the user’s Seed Bible account. ' +
+    'A Custom Branding gives a ministry or church its own Seed Bible: its name, logo, navigation icons, theme colors and fonts, and default translation. ' +
+    'Use listCustomBrandings() to find the user’s brandings and their ids, and getCustomBranding() for one’s details. ' +
+    'createCustomBranding() makes a new one; updateCustomBranding() changes its name and default translation; setCustomBrandingLogo() and setCustomBrandingIcon() set its images. ' +
+    'Before changing colors or fonts, call getThemeOptions() for the keys and the base themes’ values, then use updateCustomBrandingTheme(), addCustomBrandingTheme() or deleteCustomBrandingTheme(). ' +
+    'Changes are saved right away and seen by everyone using the branding, so confirm what the user wants before changing a branding that’s in use. ' +
+    'Share a branding’s link (from listCustomBrandings) so people can open Seed Bible with it applied.';
 
 function json(value: unknown) {
     return {
@@ -55,7 +85,10 @@ function unknownTranslation(translation: string) {
  * The server holds no per-connection state, so it is safe to create one per
  * request (as the Workers entrypoint does) or share one across requests.
  */
-export function createBibleMcpServer(options: BibleMcpOptions = {}): McpServer {
+export function createBibleMcpServer(
+    options: BibleMcpOptions = {},
+    account?: SignedInAccount
+): McpServer {
     const apiBase = (options.apiBase || DEFAULT_BIBLE_API_BASE).replace(
         /\/+$/,
         ''
@@ -67,14 +100,9 @@ export function createBibleMcpServer(options: BibleMcpOptions = {}): McpServer {
             version: '1.0.0',
         },
         {
-            instructions:
-                'Use getBibleReference() to interpret a user query into a Bible passage result. ' +
-                'Then use fetchChapter() to retrieve the full passage text. ' +
-                'To get the text of a verse or verse range directly, use fetchVerse(). ' +
-                'To link a reader to a chapter on Seed Bible (seedbible.org), use getSeedBibleLink(). ' +
-                'For the verse of the day (or the verse for a given date), use getVerseOfTheDay(). ' +
-                'Use listTranslations() to find available translations by language or name, then pass a translation id as the translation parameter. ' +
-                'References can name BSB, WEB (ENGWEBP), Hebrew WLC (heb_wlc), or SBL Greek NT (grc_sbl) directly; other translations need the translation parameter.',
+            instructions: account
+                ? BIBLE_INSTRUCTIONS + ACCOUNT_INSTRUCTIONS
+                : BIBLE_INSTRUCTIONS,
             // The default Ajv validator compiles schemas with `new Function`,
             // which Cloudflare Workers forbids. The cfworker validator is pure JS
             // and works on every runtime.
@@ -338,6 +366,21 @@ export function createBibleMcpServer(options: BibleMcpOptions = {}): McpServer {
             });
         }
     );
+
+    if (account) {
+        registerBrandingTools(server, {
+            apiBase,
+            service: new BrandingService({
+                client: new RecordsClient(
+                    options.recordsEndpoint,
+                    account.sessionKey,
+                    options.fetch
+                ),
+                userId: account.userId,
+            }),
+            fetchImpl: options.fetch,
+        });
+    }
 
     return server;
 }

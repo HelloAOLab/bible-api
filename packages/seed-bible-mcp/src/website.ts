@@ -3,6 +3,11 @@
 export interface WebsiteOptions {
     /** Full URL of the MCP endpoint, e.g. https://example.com/mcp */
     endpointUrl: string;
+    /**
+     * Full URL of the endpoint that signs in with a Seed Bible account, e.g.
+     * https://example.com/account/mcp. Leave it out when it's turned off.
+     */
+    accountEndpointUrl?: string;
 }
 
 const SERVER_KEY = 'seed-bible';
@@ -37,6 +42,70 @@ const TOOLS: { name: string; description: string }[] = [
             'Searches the 1,000+ available translations by language or name.',
     },
 ];
+
+const ACCOUNT_TOOLS: { name: string; description: string }[] = [
+    {
+        name: 'listCustomBrandings',
+        description:
+            'Lists your Custom Brandings, and the ones shared with you, with their links.',
+    },
+    {
+        name: 'getCustomBranding',
+        description:
+            'Shows one branding’s details: logo, icons, default translation and themes.',
+    },
+    {
+        name: 'createCustomBranding',
+        description: 'Makes a new Custom Branding.',
+    },
+    {
+        name: 'updateCustomBranding',
+        description: 'Changes a branding’s name and default translation.',
+    },
+    {
+        name: 'setCustomBrandingLogo',
+        description: 'Uploads a logo from a link or a file, or removes it.',
+    },
+    {
+        name: 'setCustomBrandingIcon',
+        description: 'Replaces a navigation icon with your own SVG.',
+    },
+    {
+        name: 'getThemeOptions',
+        description: 'Lists the colors, fonts and highlights a theme can set.',
+    },
+    {
+        name: 'updateCustomBrandingTheme',
+        description:
+            'Sets a theme’s colors, fonts and highlight colors, or makes it the default.',
+    },
+    {
+        name: 'addCustomBrandingTheme',
+        description: 'Adds a theme, such as a dark version of your colors.',
+    },
+    {
+        name: 'deleteCustomBrandingTheme',
+        description: 'Deletes a theme.',
+    },
+];
+
+function accountSection(accountEndpointUrl: string): string {
+    const tools = ACCOUNT_TOOLS.map(
+        (t) =>
+            `<li><code>${t.name}</code><span>${escapeHtml(
+                t.description
+            )}</span></li>`
+    ).join('');
+    return `
+  <h2 id="custom-brandings">Manage your Custom Brandings</h2>
+  <p>A <a href="https://bible.helloao.org/docs/seed-bible/use-cases.html#give-your-ministry-or-church-its-own-bible">Custom Branding</a> gives your ministry or church its own Seed Bible, with your name, logo, colors, fonts and default translation. To let your assistant set them up for you, connect this address instead of the one above, the same way. It has every Bible tool too, and your app asks you to sign in with your Seed Bible account (we email you a code).</p>
+  <div class="endpoint">
+    <code id="account-endpoint-url">${escapeHtml(accountEndpointUrl)}</code>
+    <button type="button" class="copy" data-copy="${escapeHtml(accountEndpointUrl)}">Copy URL</button>
+  </div>
+  <p>Then try: “Make my church a Custom Branding called Grace Fellowship, with our logo from https://example.org/logo.png and navy and gold colors.”</p>
+  <ul class="tools">${tools}</ul>`;
+}
 
 const EXAMPLE_PROMPTS = [
     'What does Psalm 23 say in the World English Bible?',
@@ -198,7 +267,10 @@ function guideBody(guide: SetupGuide): string {
     return `${gui}<h4 class="method">Or with a config file</h4>${guide.config}`;
 }
 
-export function renderWebsite({ endpointUrl }: WebsiteOptions): string {
+export function renderWebsite({
+    endpointUrl,
+    accountEndpointUrl,
+}: WebsiteOptions): string {
     const guides = setupGuides(endpointUrl);
     const tabs = guides
         .map(
@@ -352,6 +424,7 @@ footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border
 
   <h2>What your assistant can do</h2>
   <ul class="tools">${tools}</ul>
+${accountEndpointUrl ? accountSection(accountEndpointUrl) : ''}
 
   <h2>Translations</h2>
   <p>References can name four translations directly: the <strong>Berean Standard Bible</strong> (BSB, the default), the <strong>World English Bible</strong> (WEB), the <strong>Westminster Leningrad Codex</strong> (Hebrew Old Testament), and the <strong>SBL Greek New Testament</strong>. Your assistant can also search more than 1,000 other translations in hundreds of languages and read from any of them.</p>

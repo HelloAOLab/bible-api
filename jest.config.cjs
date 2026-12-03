@@ -16,6 +16,17 @@ module.exports = {
                 useESM: true,
             },
         ],
+        // The MCP server's imports need moduleResolution "bundler", which the
+        // shared test tsconfig doesn't use, so its files are only transpiled
+        // here. `pnpm typecheck` in the package type-checks them.
+        'packages/seed-bible-mcp/.+\\.tsx?$': [
+            '<rootDir>/tools/tsJestTransformer.cjs',
+            {
+                tsconfig: 'tsconfig.test.json',
+                useESM: true,
+                isolatedModules: true,
+            },
+        ],
         '^.+\\.tsx?$': [
             '<rootDir>/tools/tsJestTransformer.cjs',
             {
