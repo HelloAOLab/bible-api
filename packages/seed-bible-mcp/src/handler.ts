@@ -81,6 +81,7 @@ export async function handleRequest(
               secret: options.authSecret,
               accountEndpoint,
               recordsEndpoint: options.recordsEndpoint,
+              seedBibleOrigin: options.seedBibleOrigin,
               fetchImpl: options.fetch,
           }
         : null;

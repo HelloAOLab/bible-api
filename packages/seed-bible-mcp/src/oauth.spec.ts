@@ -187,6 +187,8 @@ describe('OAuth sign-in', () => {
                 'fetchVerse',
                 'listCustomBrandings',
                 'updateCustomBrandingTheme',
+                'listContent',
+                'publishContent',
             ])
         );
 

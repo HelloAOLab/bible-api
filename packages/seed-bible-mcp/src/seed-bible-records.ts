@@ -6,6 +6,12 @@
 
 export const DEFAULT_SEED_BIBLE_RECORDS_ENDPOINT = 'https://auth.seedbible.org';
 
+/**
+ * The web origin calls are sent from. CasualOS only answers requests from
+ * the origins allowed for the comId, so calls name Seed Bible's own.
+ */
+export const DEFAULT_SEED_BIBLE_ORIGIN = 'https://seedbible.org';
+
 /** The CasualOS "comId" Seed Bible signs people in under. */
 export const SEED_BIBLE_COM_ID = 'seed-bible';
 
@@ -49,6 +55,15 @@ export interface ListedStudio {
     role: 'admin' | 'member';
 }
 
+export interface LinkPreviewResponse {
+    title?: string;
+    description?: string;
+    imageUrl?: string;
+    siteName?: string;
+    /** YouTube's oEmbed fields (`author_name`), or the page's meta tags (`author`). */
+    meta?: Record<string, string>;
+}
+
 export interface UserInfo {
     name: string | null;
     email: string | null;
@@ -60,12 +75,18 @@ export class RecordsClient {
         private readonly endpoint: string = DEFAULT_SEED_BIBLE_RECORDS_ENDPOINT,
         private readonly sessionKey: string | null = null,
         private readonly fetchImpl: typeof fetch = (input, init) =>
-            fetch(input, init)
+            fetch(input, init),
+        private readonly origin: string = DEFAULT_SEED_BIBLE_ORIGIN
     ) {}
 
     /** A client that sends `sessionKey` with every call. */
     withSession(sessionKey: string): RecordsClient {
-        return new RecordsClient(this.endpoint, sessionKey, this.fetchImpl);
+        return new RecordsClient(
+            this.endpoint,
+            sessionKey,
+            this.fetchImpl,
+            this.origin
+        );
     }
 
     async call<T extends object = {}>(
@@ -75,6 +96,7 @@ export class RecordsClient {
         const headers: Record<string, string> = {
             'Content-Type': 'application/json;charset=UTF-8',
             Accept: 'application/json',
+            Origin: this.origin,
         };
         if (this.sessionKey) {
             headers.Authorization = `Bearer ${this.sessionKey}`;
@@ -172,6 +194,29 @@ export class RecordsClient {
             'recordData',
             { recordKey, address, data, markers }
         );
+    }
+
+    eraseData(recordKey: string, address: string) {
+        return this.call('eraseData', { recordKey, address });
+    }
+
+    /**
+     * Creates a record owned by a studio, or by a person when `studioId`
+     * isn't given.
+     */
+    createRecord(
+        recordName: string,
+        owner: { studioId: string } | { ownerId: string }
+    ) {
+        return this.call('createRecord', { recordName, ...owner });
+    }
+
+    /** The page's Open Graph preview, fetched by Seed Bible's server. */
+    getLinkPreview(url: string, locale?: string) {
+        return this.call<LinkPreviewResponse>('getLinkPreview', {
+            url,
+            ...(locale ? { locale } : {}),
+        });
     }
 
     /** Every item in a record with `marker`, following the server's pages. */

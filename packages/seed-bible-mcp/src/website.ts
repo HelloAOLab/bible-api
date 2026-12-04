@@ -89,8 +89,50 @@ const ACCOUNT_TOOLS: { name: string; description: string }[] = [
     },
 ];
 
+const CONTENT_TOOLS: { name: string; description: string }[] = [
+    {
+        name: 'getContentLibrary',
+        description:
+            'Shows a branding’s content library: its categories, what’s waiting for review, and how much of the Bible it covers.',
+    },
+    {
+        name: 'listContent',
+        description:
+            'Lists the library’s items, by status, category, passage or search.',
+    },
+    {
+        name: 'addContent',
+        description:
+            'Adds a sermon, video or article, tied to the passages it’s about.',
+    },
+    {
+        name: 'addContentFromLinks',
+        description: 'Adds many links at once, reading each page’s preview.',
+    },
+    {
+        name: 'importYouTubePlaylist',
+        description:
+            'Adds a playlist’s videos, matching each to the passage its title names.',
+    },
+    {
+        name: 'updateContent',
+        description: 'Changes an item’s details, passages or categories.',
+    },
+    {
+        name: 'publishContent',
+        description:
+            'Publishes items, so readers find them beside their passages.',
+    },
+];
+
 function accountSection(accountEndpointUrl: string): string {
     const tools = ACCOUNT_TOOLS.map(
+        (t) =>
+            `<li><code>${t.name}</code><span>${escapeHtml(
+                t.description
+            )}</span></li>`
+    ).join('');
+    const contentTools = CONTENT_TOOLS.map(
         (t) =>
             `<li><code>${t.name}</code><span>${escapeHtml(
                 t.description
@@ -104,7 +146,11 @@ function accountSection(accountEndpointUrl: string): string {
     <button type="button" class="copy" data-copy="${escapeHtml(accountEndpointUrl)}">Copy URL</button>
   </div>
   <p>Then try: “Make my church a Custom Branding called Grace Fellowship, with our logo from https://example.org/logo.png and navy and gold colors.”</p>
-  <ul class="tools">${tools}</ul>`;
+  <ul class="tools">${tools}</ul>
+  <h3 id="content-library">Share your sermons and videos</h3>
+  <p>A branding’s content library puts your sermons, videos and articles beside the passages they’re about, so readers find them as they read. Your assistant can fill it from links or a YouTube playlist, and you check and publish what it adds.</p>
+  <p>Try: “Add the videos from our Gospel of Mark playlist (https://www.youtube.com/playlist?list=…) to Grace Fellowship’s library, show me which passages you matched, then publish them.”</p>
+  <ul class="tools">${contentTools}</ul>`;
 }
 
 const EXAMPLE_PROMPTS = [

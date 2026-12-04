@@ -41,6 +41,8 @@ export interface OAuthOptions {
     accountEndpoint: string;
     /** Seed Bible's accounts and records server. */
     recordsEndpoint?: string;
+    /** The web origin calls to the records server are sent from. */
+    seedBibleOrigin?: string;
     fetchImpl?: typeof fetch;
     now?: () => number;
 }
@@ -462,7 +464,8 @@ async function continueAuthorize(
     const records = new RecordsClient(
         options.recordsEndpoint ?? DEFAULT_SEED_BIBLE_RECORDS_ENDPOINT,
         null,
-        options.fetchImpl
+        options.fetchImpl,
+        options.seedBibleOrigin
     );
     const expired = () =>
         page(
@@ -742,7 +745,8 @@ async function token(
             const renewed = await new RecordsClient(
                 options.recordsEndpoint ?? DEFAULT_SEED_BIBLE_RECORDS_ENDPOINT,
                 sessionKey,
-                options.fetchImpl
+                options.fetchImpl,
+                options.seedBibleOrigin
             ).replaceSession();
             if (renewed.success) {
                 sessionKey = renewed.sessionKey;
@@ -784,6 +788,7 @@ function consentIntro(request: AuthorizeRequest): string {
 <ul class="perms">
   <li>See your Custom Brandings and the ones shared with you</li>
   <li>Create Custom Brandings, and change their names, logos, icons, themes and default translations</li>
+  <li>See, add, change, publish and delete content in your brandings’ content libraries</li>
 </ul>
 <p class="muted">After you sign in, you’ll go back to <strong>${escapeHtml(returnHost(request))}</strong>. Only continue if you started connecting Seed Bible there.</p>`;
 }

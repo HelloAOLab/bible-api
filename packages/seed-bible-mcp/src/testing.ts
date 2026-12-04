@@ -8,6 +8,9 @@ export interface FakeRecordsServerOptions {
     loginCode?: string;
 }
 
+/** The Origin header the fake answers, like CasualOS's allowed origins. */
+export const FAKE_ALLOWED_ORIGIN = 'https://seedbible.org';
+
 interface StoredItem {
     data: unknown;
     markers: string[];
@@ -26,6 +29,10 @@ export class FakeRecordsServer {
         { userId: string; expireTimeMs: number | null }
     >();
     readonly users = new Map<string, string>();
+    /** recordName -> the user or studio that owns it, for records made with createRecord. */
+    readonly recordOwners = new Map<string, string>();
+    /** url -> the preview getLinkPreview answers with. */
+    readonly linkPreviews = new Map<string, Record<string, unknown>>();
     readonly calls: { procedure: string; input: any }[] = [];
     /** Page size for listData, small so paging gets exercised. */
     pageSize = 2;
@@ -89,7 +96,19 @@ export class FakeRecordsServer {
         }
         const { procedure, input: args } = JSON.parse(String(init?.body));
         this.calls.push({ procedure, input: args });
-        const auth = (init?.headers as Record<string, string>)?.Authorization;
+        const headers = init?.headers as Record<string, string> | undefined;
+        if (headers?.Origin !== FAKE_ALLOWED_ORIGIN) {
+            return Response.json(
+                {
+                    success: false,
+                    errorCode: 'invalid_origin',
+                    errorMessage:
+                        'The request must be made from an authorized origin.',
+                },
+                { status: 403 }
+            );
+        }
+        const auth = headers?.Authorization;
         const key = auth?.replace(/^Bearer /, '');
         const session = key ? this.sessions.get(key) : undefined;
         if (key && !session) {
@@ -105,8 +124,9 @@ export class FakeRecordsServer {
 
     private canWrite(recordName: string, userId: string | undefined) {
         if (!userId) return false;
-        if (recordName === userId) return true;
-        return this.studios.get(recordName)?.has(userId) ?? false;
+        const owner = this.recordOwners.get(recordName) ?? recordName;
+        if (owner === userId) return true;
+        return this.studios.get(owner)?.has(userId) ?? false;
     }
 
     private handle(
@@ -294,6 +314,57 @@ export class FakeRecordsServer {
                     address: input.address,
                 };
             }
+            case 'eraseData': {
+                if (!userId) return notLoggedIn;
+                if (!this.canWrite(input.recordKey, userId)) {
+                    return notAuthorized;
+                }
+                const record = this.records.get(input.recordKey);
+                if (!record?.has(input.address)) {
+                    return {
+                        success: false,
+                        errorCode: 'data_not_found',
+                        errorMessage: 'The data was not found.',
+                    };
+                }
+                record.delete(input.address);
+                return { success: true };
+            }
+            case 'createRecord': {
+                if (!userId) return notLoggedIn;
+                if (this.recordOwners.has(input.recordName)) {
+                    return {
+                        success: false,
+                        errorCode: 'record_already_exists',
+                        errorMessage: 'The record already exists.',
+                    };
+                }
+                if (input.studioId) {
+                    if (
+                        this.studios.get(input.studioId)?.get(userId) !==
+                        'admin'
+                    ) {
+                        return notAuthorized;
+                    }
+                    this.recordOwners.set(input.recordName, input.studioId);
+                } else {
+                    if (input.ownerId !== userId) return notAuthorized;
+                    this.recordOwners.set(input.recordName, userId);
+                }
+                this.records.set(input.recordName, new Map());
+                return { success: true };
+            }
+            case 'getLinkPreview': {
+                const preview = this.linkPreviews.get(input.url);
+                if (!preview) {
+                    return {
+                        success: false,
+                        errorCode: 'not_found',
+                        errorMessage: 'No preview.',
+                    };
+                }
+                return { success: true, url: input.url, ...preview };
+            }
             case 'recordFile': {
                 if (!userId) return notLoggedIn;
                 if (!this.canWrite(input.recordKey, userId)) {
@@ -329,4 +400,163 @@ export class FakeRecordsServer {
                 };
         }
     }
+}
+
+/**
+ * Test-only: a stand-in for Seed Bible's content import service, which
+ * checks sign-ins against a {@link FakeRecordsServer} and publishes
+ * through it.
+ */
+export class FakeImportService {
+    readonly url = 'https://import.test';
+    readonly jobs: {
+        id: string;
+        contentRecordName: string;
+        status: string;
+        items: any[];
+    }[] = [];
+    readonly publishCalls: {
+        contentRecordName: string;
+        keys?: string[];
+        full?: boolean;
+    }[] = [];
+    readonly playlists = new Map<string, unknown>();
+    private nextId = 1;
+
+    constructor(private readonly records: FakeRecordsServer) {}
+
+    private progress(job: FakeImportService['jobs'][number]) {
+        return {
+            id: job.id,
+            contentRecordName: job.contentRecordName,
+            kind: 'links',
+            status: job.status,
+            total: job.items.length,
+            queued: job.status === 'running' ? job.items.length : 0,
+            running: 0,
+            done: 0,
+            failed: 0,
+            skipped: 0,
+            createdAt: 1,
+            updatedAt: 2,
+        };
+    }
+
+    readonly fetch: typeof fetch = async (input, init) => {
+        const url = new URL(
+            typeof input === 'string'
+                ? input
+                : input instanceof URL
+                  ? input.toString()
+                  : input.url
+        );
+        if (url.origin !== this.url) return this.records.fetch(input, init);
+        const key = (
+            init?.headers as Record<string, string>
+        )?.Authorization?.replace(/^Bearer /, '');
+        if (!key || !this.records.sessions.has(key)) {
+            return Response.json({ error: 'not_logged_in' }, { status: 401 });
+        }
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        const method = init?.method ?? 'GET';
+        const path = url.pathname;
+        if (method === 'POST' && path === '/imports') {
+            if (
+                this.jobs.some(
+                    (j) =>
+                        j.contentRecordName === body.contentRecordName &&
+                        j.status === 'running'
+                )
+            ) {
+                return Response.json(
+                    {
+                        error: 'import_running',
+                        message: 'An import is running.',
+                    },
+                    { status: 409 }
+                );
+            }
+            const job = {
+                id: `job_${this.nextId++}`,
+                contentRecordName: body.contentRecordName,
+                status: 'running',
+                items: body.items,
+            };
+            this.jobs.push(job);
+            return Response.json(this.progress(job));
+        }
+        if (method === 'GET' && path === '/imports') {
+            const job = this.jobs.find(
+                (j) =>
+                    j.contentRecordName ===
+                        url.searchParams.get('contentRecordName') &&
+                    j.status === 'running'
+            );
+            return Response.json(job ? this.progress(job) : null);
+        }
+        const cancel = /^\/imports\/([^/]+)\/cancel$/.exec(path);
+        if (method === 'POST' && cancel) {
+            const job = this.jobs.find((j) => j.id === cancel[1]);
+            if (!job)
+                return Response.json({ error: 'not_found' }, { status: 404 });
+            job.status = 'cancelled';
+            return Response.json(this.progress(job));
+        }
+        if (method === 'POST' && path === '/publish') {
+            this.publishCalls.push(body);
+            const { RecordsClient } = await import('./seed-bible-records.js');
+            const { publishChapters, CONTENT_ITEM_MARKER, contentItemSchema } =
+                await import('./content-library.js');
+            const client = new RecordsClient(
+                this.records.endpoint,
+                key,
+                this.records.fetch
+            );
+            const listed = await client.listAllDataByMarker(
+                body.contentRecordName,
+                CONTENT_ITEM_MARKER
+            );
+            if (!listed.success) {
+                return Response.json(
+                    { error: listed.errorCode },
+                    { status: 403 }
+                );
+            }
+            const index = await publishChapters(
+                {
+                    getData: (r, a) => client.getData(r, a),
+                    recordData: (r, a, d, m) => client.recordData(r, a, d, [m]),
+                    eraseData: (r, a) => client.eraseData(r, a),
+                    listByMarker: async (r, m) => {
+                        const res = await client.listAllDataByMarker(r, m);
+                        return res.success ? res.items : [];
+                    },
+                },
+                body.contentRecordName,
+                {
+                    items: listed.items.map((i) =>
+                        contentItemSchema.parse(i.data)
+                    ),
+                    keys: body.keys,
+                    full: body.full,
+                }
+            );
+            return Response.json(index);
+        }
+        const playlist = /^\/playlists\/([^/]+)$/.exec(path);
+        if (method === 'GET' && playlist) {
+            const found = this.playlists.get(decodeURIComponent(playlist[1]!));
+            return found
+                ? Response.json(found)
+                : Response.json(
+                      {
+                          error: 'playlist_not_found',
+                          message:
+                              "That playlist doesn't exist, or it's private.",
+                      },
+                      { status: 404 }
+                  );
+        }
+        return Response.json({ error: 'not_found' }, { status: 404 });
+    };
 }

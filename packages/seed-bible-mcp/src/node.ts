@@ -6,6 +6,9 @@ import { handleRequest } from './handler.js';
 const port = parseInt(process.env.PORT ?? '8000', 10);
 const apiBase = process.env.BIBLE_API_BASE;
 const recordsEndpoint = process.env.SEED_BIBLE_RECORDS_ENDPOINT;
+const seedBibleOrigin = process.env.SEED_BIBLE_ORIGIN;
+const contentImportUrl = process.env.CONTENT_IMPORT_URL;
+const youtubeApiKey = process.env.YOUTUBE_API_KEY;
 let authSecret = process.env.AUTH_SECRET;
 if (!authSecret) {
     // Fine for trying it out; set AUTH_SECRET so sign-ins survive a restart.
@@ -18,7 +21,14 @@ if (!authSecret) {
 serve(
     {
         fetch: (req) =>
-            handleRequest(req, { apiBase, authSecret, recordsEndpoint }),
+            handleRequest(req, {
+                apiBase,
+                authSecret,
+                recordsEndpoint,
+                seedBibleOrigin,
+                contentImportUrl,
+                youtubeApiKey,
+            }),
         port,
     },
     (info) => {
@@ -26,7 +36,7 @@ serve(
             `Bible MCP server listening on http://localhost:${info.port}/mcp`
         );
         console.log(
-            `Seed Bible account endpoint (sign-in, Custom Brandings): http://localhost:${info.port}/account/mcp`
+            `Seed Bible account endpoint (sign-in, Custom Brandings, content libraries): http://localhost:${info.port}/account/mcp`
         );
     }
 );

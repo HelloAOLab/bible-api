@@ -73,5 +73,6 @@ describe('renderWebsite()', () => {
         expect(on).toContain('Manage your Custom Brandings');
         expect(on).toContain('data-copy="https://x.example/account/mcp"');
         expect(on).toContain('<code>updateCustomBrandingTheme</code>');
+        expect(on).toContain('<code>importYouTubePlaylist</code>');
     });
 });

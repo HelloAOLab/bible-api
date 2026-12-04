@@ -14,4 +14,10 @@
     // Branding tools) needs a secret that seals sign-in tokens. Set it once with
     //   wrangler secret put AUTH_SECRET
     // Without it, that endpoint is off and /mcp works as before.
+    //
+    // Content libraries can use Seed Bible's content import service for
+    // background imports, YouTube playlists and publishing:
+    //   "vars": { "CONTENT_IMPORT_URL": "https://seed-bible-content-import.<account>.workers.dev" }
+    // Without it, playlists need a YouTube Data API key:
+    //   wrangler secret put YOUTUBE_API_KEY
 }

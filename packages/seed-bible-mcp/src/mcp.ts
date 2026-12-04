@@ -20,12 +20,24 @@ import { getVerseOfTheDay } from './verse-of-the-day.js';
 import { registerBrandingTools } from './branding-tools.js';
 import { BrandingService } from './branding-service.js';
 import { RecordsClient } from './seed-bible-records.js';
+import { registerContentTools } from './content-tools.js';
+import { ContentService } from './content-service.js';
+import { ContentImportClient } from './content-import.js';
 
 export interface BibleMcpOptions {
     /** Base URL of the Free Use Bible API. Defaults to https://bible.helloao.org/api */
     apiBase?: string;
     /** Seed Bible's accounts and records server. Defaults to https://auth.seedbible.org */
     recordsEndpoint?: string;
+    /** The web origin sent to the records server. Defaults to https://seedbible.org */
+    seedBibleOrigin?: string;
+    /**
+     * Seed Bible's content import service. Without it, links are added
+     * directly (a few at a time) and publishing rebuilds chapters here.
+     */
+    contentImportUrl?: string;
+    /** A YouTube Data API key, for reading playlists without the import service. */
+    youtubeApiKey?: string;
     /** The fetch used to reach Seed Bible's records server and download images. Defaults to the global fetch. */
     fetch?: typeof fetch;
 }
@@ -51,7 +63,13 @@ const ACCOUNT_INSTRUCTIONS =
     'createCustomBranding() makes a new one; updateCustomBranding() changes its name and default translation; setCustomBrandingLogo() and setCustomBrandingIcon() set its images. ' +
     'Before changing colors or fonts, call getThemeOptions() for the keys and the base themes’ values, then use updateCustomBrandingTheme(), addCustomBrandingTheme() or deleteCustomBrandingTheme(). ' +
     'Changes are saved right away and seen by everyone using the branding, so confirm what the user wants before changing a branding that’s in use. ' +
-    'Share a branding’s link (from listCustomBrandings) so people can open Seed Bible with it applied.';
+    'Share a branding’s link (from listCustomBrandings) so people can open Seed Bible with it applied. ' +
+    'A branding can have a content library: links (sermons, videos, articles) tied to Bible passages, which readers find beside those passages. ' +
+    'Use getContentLibrary() for its settings and categories, and listContent() and getContentItem() to see what’s in it. ' +
+    'createContentLibrary() starts one; updateContentLibrary() changes its settings and categories. ' +
+    'Add content with addContent() (one link), addContentFromLinks() (many) or importYouTubePlaylist() (preview first), giving each item the passages it’s about, e.g. "John 3:16-21". ' +
+    'Items are drafts or waiting for review until published with publishContent() (or updateContent() with status "published"); published items are public. ' +
+    'Change items with updateContent(), and take them down with unpublishContent() or deleteContent().';
 
 function json(value: unknown) {
     return {
@@ -368,17 +386,33 @@ export function createBibleMcpServer(
     );
 
     if (account) {
+        const brandings = new BrandingService({
+            client: new RecordsClient(
+                options.recordsEndpoint,
+                account.sessionKey,
+                options.fetch,
+                options.seedBibleOrigin
+            ),
+            userId: account.userId,
+        });
         registerBrandingTools(server, {
             apiBase,
-            service: new BrandingService({
-                client: new RecordsClient(
-                    options.recordsEndpoint,
-                    account.sessionKey,
-                    options.fetch
-                ),
-                userId: account.userId,
-            }),
+            service: brandings,
             fetchImpl: options.fetch,
+        });
+        registerContentTools(server, {
+            service: new ContentService({
+                brandings,
+                importClient: options.contentImportUrl
+                    ? new ContentImportClient(
+                          options.contentImportUrl,
+                          account.sessionKey,
+                          options.fetch
+                      )
+                    : undefined,
+                youtubeApiKey: options.youtubeApiKey,
+                fetchImpl: options.fetch,
+            }),
         });
     }
 

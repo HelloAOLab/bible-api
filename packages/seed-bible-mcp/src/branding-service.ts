@@ -27,7 +27,7 @@ export class SeedBibleError extends Error {
     }
 }
 
-function fail(
+export function fail(
     result: { errorCode: string; errorMessage: string },
     doing: string
 ): never {
@@ -49,7 +49,7 @@ function fail(
     );
 }
 
-function unwrap<T extends object>(
+export function unwrap<T extends object>(
     result: ProcedureResult<T>,
     doing: string
 ): { success: true } & T {
@@ -246,6 +246,11 @@ export class BrandingService {
 
     generateId(prefix: string): string {
         return `${prefix}_${this.newId()}`;
+    }
+
+    /** A new random id with no prefix. */
+    uuid(): string {
+        return this.newId();
     }
 
     timestamp(): number {
