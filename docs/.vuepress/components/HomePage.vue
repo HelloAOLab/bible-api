@@ -906,18 +906,18 @@ onBeforeUnmount(() => {
     }
     .lights .bulb ellipse {
         fill: var(--bulb);
-        filter: drop-shadow(0 0 3px var(--bulb));
+        filter: drop-shadow(0 0 4px var(--bulb));
         animation: fuba-twinkle var(--dur) ease-in-out var(--delay) infinite;
     }
     /* Red and green bulbs blink in opposite phase, like an old
        two-circuit string. */
     .t0 {
-        --bulb: #ff3b3b;
+        --bulb: #ff1f1f;
         --dur: 2.4s;
         --delay: 0s;
     }
     .t1 {
-        --bulb: #1fc864;
+        --bulb: #00c853;
         --dur: 2.4s;
         --delay: -1.2s;
     }
@@ -1893,22 +1893,23 @@ onBeforeUnmount(() => {
     }
     33%,
     57% {
-        color: #6fe39b;
+        color: #19d45a;
     }
     66%,
     90% {
-        color: #ff8a8a;
+        color: #ff2e2e;
     }
 }
 
+/* Bulbs dim by darkening, not fading, so they stay deep red and green
+   on a white page. */
 @keyframes fuba-twinkle {
     0%,
     100% {
-        opacity: 1;
+        filter: brightness(1) drop-shadow(0 0 4px var(--bulb));
     }
     50% {
-        opacity: 0.25;
-        box-shadow: none;
+        filter: brightness(0.5) drop-shadow(0 0 0 transparent);
     }
 }
 @keyframes fuba-relay-on {
