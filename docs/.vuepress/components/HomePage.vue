@@ -217,9 +217,8 @@ const reducedMotion = () =>
 /* The string of lights hung from the milestone band: a row of swags, each a
    wire that sags between two hooks tucked behind the band, with bulbs
    hanging off it. The swags vary in depth so the strand looks hand hung.
-   CSS does the blinking. Tones: 0 red, 1 green, 2 gold, 3 blue, in a
-   pattern weighted to red and green. */
-const TONES = [0, 1, 2, 0, 1, 3, 0, 1];
+   CSS does the blinking. Tones: 0 red, 1 green, alternating. */
+const TONES = [0, 1];
 const SWAG = 120;
 const swags = Array.from({ length: 28 }, (_, i) => {
     const depth = [15, 19, 13, 17][i % 4];
@@ -244,28 +243,13 @@ const swags = Array.from({ length: 28 }, (_, i) => {
     };
 });
 
-/* The banner text, one piece per letter, each tinted and blinking with the
-   bulbs of its colour. Scripts whose letters join (Arabic, Urdu, Hindi,
-   Bengali) are split by word instead, so their shaping is not broken. */
-const milestoneParts = computed(() => {
-    const text = labels.value.home.milestone;
-    const joined = /[\u0600-\u06ff\u0900-\u09ff]/.test(text);
-    let parts: string[];
-    if (joined) parts = text.split(/(\s+)/);
-    else if (typeof Intl !== 'undefined' && 'Segmenter' in Intl)
-        parts = Array.from(
-            new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-                text
-            ),
-            (g) => g.segment
-        );
-    else parts = Array.from(text);
-    let n = 0;
-    return parts.map((t) => {
-        const space = !t.trim();
-        return { t, tone: space ? -1 : TONES[n++ % TONES.length] };
-    });
-});
+/* The banner text, one piece per word. Each word cycles white, green, red,
+   a beat behind the word before it, so the colours run along the line. */
+const milestoneWords = computed(() =>
+    labels.value.home.milestone
+        .split(/(\s+)/)
+        .map((t) => ({ t, space: !t.trim() }))
+);
 const struck = ref<HTMLElement>();
 const struckArmed = ref(false);
 const struckOn = ref(false);
@@ -325,9 +309,10 @@ onBeforeUnmount(() => {
                 <span class="sr-only">{{ labels.home.milestone }}</span>
                 <span aria-hidden="true"
                     ><span
-                        v-for="(g, i) in milestoneParts"
+                        v-for="(g, i) in milestoneWords"
                         :key="i"
-                        :class="g.tone < 0 ? null : `glyph t${g.tone}`"
+                        :class="g.space ? null : 'word'"
+                        :style="g.space ? null : { animationDelay: `${-i * 0.45}s` }"
                         >{{ g.t }}</span
                     ></span
                 >
@@ -924,36 +909,20 @@ onBeforeUnmount(() => {
         filter: drop-shadow(0 0 3px var(--bulb));
         animation: fuba-twinkle var(--dur) ease-in-out var(--delay) infinite;
     }
-    /* Each tone sets the bulb colour, a softer tint for the banner letters,
-       and the timing, so letters blink with the bulbs of their colour. Red
-       and green run in opposite phase, like an old two-circuit string. */
+    /* Red and green bulbs blink in opposite phase, like an old
+       two-circuit string. */
     .t0 {
         --bulb: #ff3b3b;
-        --tint: #ff9a9a;
         --dur: 2.4s;
         --delay: 0s;
     }
     .t1 {
         --bulb: #1fc864;
-        --tint: #8fe8b2;
         --dur: 2.4s;
         --delay: -1.2s;
     }
-    .t2 {
-        --bulb: #ffc23d;
-        --tint: #ffdc8f;
-        --dur: 3.1s;
-        --delay: -0.5s;
-    }
-    .t3 {
-        --bulb: #4da3ff;
-        --tint: #a6d0ff;
-        --dur: 3.1s;
-        --delay: -1.8s;
-    }
-    .milestone .glyph {
-        color: var(--tint);
-        animation: fuba-glow var(--dur) ease-in-out var(--delay) infinite;
+    .milestone .word {
+        animation: fuba-words 5.4s ease-in-out infinite;
     }
     .sr-only {
         position: absolute;
@@ -1895,7 +1864,7 @@ onBeforeUnmount(() => {
     }
     @media (prefers-reduced-motion: reduce) {
         .lights .bulb ellipse,
-        .milestone .glyph {
+        .milestone .word {
             animation: none;
         }
         .struck.armed strong::after {
@@ -1916,13 +1885,19 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid #2a2a2a;
 }
 
-@keyframes fuba-glow {
+@keyframes fuba-words {
     0%,
+    24%,
     100% {
-        color: var(--tint);
-    }
-    50% {
         color: #ffffff;
+    }
+    33%,
+    57% {
+        color: #6fe39b;
+    }
+    66%,
+    90% {
+        color: #ff8a8a;
     }
 }
 

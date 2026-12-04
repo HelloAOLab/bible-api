@@ -12,7 +12,7 @@
     },
     "home": {
         "milestone": "Comemorando mais de 131.000.000 de requisições à API este ano!",
-        "tagline": "Uma API JSON fácil de usar e completa para as Escrituras.",
+        "tagline": "Acesso gratuito às Escrituras e ferramentas para o cristianismo global.",
         "quickStart": "Início rápido",
         "more": "Juntos podemos construir um ecossistema aberto para o cristianismo global.",
         "learnMore": "Saber mais",
@@ -29,7 +29,7 @@
         "frontierDetail": "Comece imediatamente, sem **burocracia** .",
         "compareLink": "Compare-nos com outras APIs bíblicas.",
         "translationsTitle": "Traduções da Bíblia",
-        "translationsBody": "{{ count }} traduções em JSON estático, com títulos, poesia, quebras de linha e notas de rodapé mantidos intactos.",
+        "translationsBody": "{{ count }} traduções em JSON fácil de usar e completo, com títulos, poesia, quebras de linha e notas de rodapé mantidos intactos.",
         "translationsLink": "Referência da API",
         "audioTitle": "Áudio da Bíblia",
         "audioBody": "As Escrituras são lidas em voz alta de forma clara e dramatizadas, para facilitar a compreensão e o acesso.",

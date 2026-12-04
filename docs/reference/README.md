@@ -4,7 +4,7 @@ description: 'Reference documentation for the Free Use Bible API: endpoints and 
 
 # API
 
-Reference documentation for the Free Use Bible API, organized by category:
+The Free Use Bible API is an easy-to-use and fully featured JSON API for Scripture. This reference documents its endpoints and response types, organized by category:
 
 -   [**Translations, Books, & Chapters**](./translations/README.md) - Bible translations, their books, and chapter content, available in [standard](./translations/standard.md) and [simplified](./translations/simplified.md) formats.
 -   [**Commentaries**](./commentaries/README.md) - Bible commentaries, their books, chapters, and profiles.

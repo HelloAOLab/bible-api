@@ -12,7 +12,7 @@
     },
     "home": {
         "milestone": "Wir feiern über 131.000.000 API-Anfragen in diesem Jahr!",
-        "tagline": "Eine benutzerfreundliche und voll ausgestattete JSON-API für die Heilige Schrift.",
+        "tagline": "Freier Zugang zur Heiligen Schrift und Werkzeuge für die weltweite Christenheit.",
         "quickStart": "Schnellstart",
         "more": "Gemeinsam können wir ein offenes Ökosystem für das globale Christentum aufbauen.",
         "learnMore": "Mehr erfahren",
@@ -29,7 +29,7 @@
         "frontierDetail": "Legen Sie sofort los – ganz ohne **Bürokratie** .",
         "compareLink": "Vergleichen Sie uns mit anderen Bibel-APIs",
         "translationsTitle": "Bibelübersetzungen",
-        "translationsBody": "{{ count }} Übersetzungen als statisches JSON, wobei Überschriften, Gedichte, Zeilenumbrüche und Fußnoten erhalten bleiben.",
+        "translationsBody": "{{ count }} Übersetzungen in benutzerfreundlichem, voll ausgestattetem JSON, wobei Überschriften, Gedichte, Zeilenumbrüche und Fußnoten erhalten bleiben.",
         "translationsLink": "API-Referenz",
         "audioTitle": "Bibel-Audio",
         "audioBody": "Die Heilige Schrift wird klar vorgelesen und dramatisiert, um das Zuhören und die Verständlichkeit zu verbessern.",

@@ -12,7 +12,7 @@
     },
     "home": {
         "milestone": "今年API请求量突破1.31亿！",
-        "tagline": "一个易于使用且功能齐全的圣经 JSON API。",
+        "tagline": "为全球基督教提供免费的圣经访问和工具。",
         "quickStart": "快速入门",
         "more": "我们携手可以构建一个开放的全球基督教生态系统。",
         "learnMore": "了解更多",
@@ -29,7 +29,7 @@
         "frontierDetail": "立即开始**，无需任何繁琐手续**。",
         "compareLink": "将我们与其他圣经API进行比较",
         "translationsTitle": "圣经译本",
-        "translationsBody": "{{ count }}翻译以静态 JSON 格式保存，标题、诗歌、换行符和脚注均保持不变。",
+        "translationsBody": "{{ count }}个译本，采用易于使用且功能齐全的 JSON 格式，标题、诗歌、换行和脚注均完整保留。",
         "translationsLink": "API 参考",
         "audioTitle": "圣经音频",
         "audioBody": "圣经经文以浅显易懂的方式朗读和戏剧化演绎，方便聆听和理解。",
