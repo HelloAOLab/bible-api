@@ -214,8 +214,33 @@ const FAQ_ANSWERS: Record<FaqId, true> = {
 const reducedMotion = () =>
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// The string of lights along the milestone band (CSS does the blinking).
-const bulbs = 48;
+/* The string of lights hung from the milestone band: a row of swags, each a
+   wire that sags between two hooks tucked behind the band, with bulbs
+   hanging off it. The swags vary in depth so the strand looks hand hung.
+   CSS does the blinking. */
+const SWAG = 120;
+const swags = Array.from({ length: 28 }, (_, i) => {
+    const depth = [15, 19, 13, 17][i % 4];
+    // A quadratic from (0, -3) to (SWAG, -3) whose lowest point is `depth`.
+    const cy = 2 * depth + 3;
+    const at = (t: number) => {
+        const u = 1 - t;
+        const x = 2 * u * t * (SWAG / 2) + t * t * SWAG;
+        const y = u * u * -3 + 2 * u * t * cy + t * t * -3;
+        const dy = 2 * u * (cy + 3) + 2 * t * (-3 - cy);
+        const dx = SWAG;
+        // Bulbs hang mostly down, leaning a little with the wire.
+        const lean = (Math.atan2(dy, dx) * 180) / Math.PI;
+        return { x, y, r: lean * 0.55 };
+    };
+    return {
+        wire: `M0 -3 Q${SWAG / 2} ${cy} ${SWAG} -3`,
+        bulbs: [0.2, 0.4, 0.6, 0.8].map((t, k) => ({
+            ...at(t),
+            tone: (i * 4 + k) % 5,
+        })),
+    };
+});
 const struck = ref<HTMLElement>();
 const struckArmed = ref(false);
 const struckOn = ref(false);
@@ -274,9 +299,26 @@ onBeforeUnmount(() => {
             <p>
                 <span>{{ labels.home.milestone }}</span>
             </p>
-            <div class="lights" aria-hidden="true">
-                <i v-for="n in bulbs" :key="n"></i>
-            </div>
+        </div>
+        <div class="lights" aria-hidden="true">
+            <svg
+                v-for="(swag, i) in swags"
+                :key="i"
+                :width="SWAG"
+                height="34"
+                :viewBox="`0 -4 ${SWAG} 34`"
+            >
+                <path :d="swag.wire" class="wire" />
+                <g
+                    v-for="(b, k) in swag.bulbs"
+                    :key="k"
+                    :class="`bulb t${b.tone}`"
+                    :transform="`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.r.toFixed(1)})`"
+                >
+                    <rect x="-1.6" y="0" width="3.2" height="3.4" rx="0.6" />
+                    <ellipse cx="0" cy="7.4" rx="2.9" ry="4.4" />
+                </g>
+            </svg>
         </div>
 
         <main>
@@ -799,15 +841,16 @@ onBeforeUnmount(() => {
 
 .fuba-page.fuba-home {
     /* ---------- the milestone ----------
-       A thin black band under the navbar with a string of Christmas lights
-       along its bottom edge. To retire the lights, remove the .lights element,
-       the bulbs constant and the .lights rules. */
+       A thin black band under the navbar with a strand of Christmas lights
+       hung from it. To retire the lights, remove the .lights element, the
+       swags constant and the .lights rules. */
     .milestone {
         position: relative;
+        z-index: 2;
         background: #0d0d0d;
         color: #ffffff;
         text-align: center;
-        padding: 7px 16px 20px;
+        padding: 7px 16px;
         font-size: 14px;
         line-height: 1.35;
         font-weight: 600;
@@ -817,49 +860,64 @@ onBeforeUnmount(() => {
     .milestone p {
         margin: 0;
     }
-    .milestone .lights {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 5px;
-        height: 9px;
+    /* The strand sits just under the band and behind it, so each hook
+       disappears behind the band's edge and the wire sags out over the page. */
+    .lights {
+        position: relative;
+        z-index: 1;
+        /* 40px tall so the bulbs show, with the space given back below and
+           the overlong strand clipped at the sides */
+        height: 40px;
+        margin-bottom: -40px;
         display: flex;
-        justify-content: space-around;
-        align-items: flex-start;
-        padding: 0 8px;
-        /* the wire */
-        background: linear-gradient(#3a3a3a, #3a3a3a) 0 1px / 100% 1px
-            no-repeat;
+        justify-content: center;
+        overflow: hidden;
+        pointer-events: none;
     }
-    .milestone .lights i {
-        display: block;
-        width: 5px;
-        height: 8px;
-        border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
-        background: var(--bulb);
-        box-shadow: 0 0 6px 1px var(--bulb);
+    .lights svg {
+        flex: none;
+        margin-top: -4px;
+    }
+    .lights .wire {
+        fill: none;
+        stroke: #2b2b2b;
+        stroke-width: 1.2;
+    }
+    .lights .bulb rect {
+        fill: #3a3a3a;
+    }
+    .lights .bulb ellipse {
+        fill: var(--bulb);
+        filter: drop-shadow(0 0 3px var(--bulb));
         animation: fuba-twinkle 2.4s ease-in-out infinite;
     }
-    .milestone .lights i:nth-child(5n + 1) {
+    .lights .t0 {
         --bulb: #ff4d4d;
     }
-    .milestone .lights i:nth-child(5n + 2) {
+    .lights .t1 {
         --bulb: #ffc23d;
+    }
+    .lights .t1 ellipse {
         animation-delay: -0.5s;
     }
-    .milestone .lights i:nth-child(5n + 3) {
-        --bulb: #3ddc84;
-        animation-delay: -1.2s;
+    .lights .t2 {
+        --bulb: #2fcf74;
     }
-    .milestone .lights i:nth-child(5n + 4) {
+    .lights .t2 ellipse {
+        animation-delay: -1.2s;
+        animation-duration: 3.1s;
+    }
+    .lights .t3 {
         --bulb: #4da3ff;
+    }
+    .lights .t3 ellipse {
         animation-delay: -1.8s;
     }
-    .milestone .lights i:nth-child(5n + 5) {
-        --bulb: #fff1c9;
-        animation-delay: -0.9s;
+    .lights .t4 {
+        --bulb: #ff8a3d;
     }
-    .milestone .lights i:nth-child(even) {
+    .lights .t4 ellipse {
+        animation-delay: -0.9s;
         animation-duration: 3.1s;
     }
 
@@ -1708,7 +1766,7 @@ onBeforeUnmount(() => {
     @media (max-width: 620px) {
         .milestone {
             font-size: 13px;
-            padding: 6px 16px 19px;
+            padding: 6px 16px;
         }
         .cards {
             grid-template-columns: 1fr;
@@ -1789,16 +1847,11 @@ onBeforeUnmount(() => {
     @media (max-width: 360px) {
         .milestone {
             font-size: 12px;
-            padding: 6px 12px 19px;
-        }
-    }
-    @media (max-width: 620px) {
-        .milestone .lights i:nth-child(even) {
-            display: none;
+            padding: 6px 12px;
         }
     }
     @media (prefers-reduced-motion: reduce) {
-        .milestone .lights i {
+        .lights .bulb ellipse {
             animation: none;
         }
         .struck.armed strong::after {
@@ -1812,6 +1865,9 @@ onBeforeUnmount(() => {
     }
 }
 
+[data-theme='dark'] .fuba-home .lights .wire {
+    stroke: #5a5a5a;
+}
 [data-theme='dark'] .fuba-home .milestone {
     border-bottom: 1px solid #2a2a2a;
 }
