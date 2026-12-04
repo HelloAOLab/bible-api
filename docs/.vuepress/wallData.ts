@@ -49,6 +49,10 @@ export interface WallSupporter {
     story?: string;
     /** Up to 80 characters, shown on hover. */
     message?: string;
+    /** A website, shown under the name on hover (for example "kenboa.org"). */
+    site?: string;
+    /** true leaves the squares, amount and percent received off the hover card. */
+    hideGift?: boolean;
     /**
      * Drawn inside the rectangle on white, from .vuepress/public (so
      * "/wall/lumen.svg" is .vuepress/public/wall/lumen.svg). Sizing guide:
@@ -85,7 +89,9 @@ export const WALL_DATA: WallData = {
         {
             name: 'Reflections Ministries',
             public: true,
-            kind: 'Nonprofit',
+            site: 'kenboa.org',
+            message: 'Try out the Seed Bible implemented at Bible.Kenboa.org!',
+            hideGift: true,
             w: 7,
             h: 3,
             received: 5000,

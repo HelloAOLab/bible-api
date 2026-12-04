@@ -137,9 +137,10 @@ function gift(p: Placed) {
 function hitLabel(p: Placed) {
     return (
         (p.public ? p.name : w.value.anonymousPartner) +
+        (p.site ? `, ${p.site}` : '') +
         (p.story ? `, ${w.value.hasStory}` : '') +
-        '. ' +
-        gift(p)
+        (p.message ? `. ${p.message}` : '') +
+        (p.hideGift ? '' : '. ' + gift(p))
     );
 }
 
@@ -648,6 +649,9 @@ watch(labels, () => draw());
             >
                 <template v-if="cardFor">
                     <span class="wc-who">{{ who(cardFor) }}</span>
+                    <span v-if="cardFor.site" class="wc-kind">{{
+                        cardFor.site
+                    }}</span>
                     <span v-if="cardFor.kind" class="wc-kind">{{
                         kind(cardFor)
                     }}</span>
@@ -655,7 +659,9 @@ watch(labels, () => draw());
                         cardFor.message
                     }}</span>
                     <q v-if="cardFor.story">{{ cardFor.story }}</q>
-                    <span class="wc-gift">{{ gift(cardFor) }}</span>
+                    <span v-if="!cardFor.hideGift" class="wc-gift">{{
+                        gift(cardFor)
+                    }}</span>
                 </template>
             </div>
         </div>
