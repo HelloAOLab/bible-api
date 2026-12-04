@@ -3,6 +3,19 @@
  * the Support page. Edit WALL_DATA below by hand; nothing in the component
  * needs to change.
  *
+ * Named and branded supporters:
+ *   - A named gift is added on top of existing support. Never move squares
+ *     out of `others` for it unless that exact gift is already counted there.
+ *   - Its rectangle is at least the smallest for the logo's shape
+ *     (support.html#logos) and the nearest to the amount given.
+ *   - Its hover card shows the name, `site` and an optional `message`, never
+ *     the amount (`hideGift: true`). Web addresses become links that open in
+ *     a new tab; clicking the logo pins the card so they can be clicked.
+ *   - The logo is the supporter's own, ideally SVG with width and height set,
+ *     in public/wall/. It sits on white in both themes.
+ *   - Only a supporter's public name goes in this file, never donor contact
+ *     details.
+ *
  * Claimed squares show as outlines and fill with ink as money is received.
  * Claims beyond the goal are reported as going to the Free Use Fund. On the
  * page, "claimed" is labelled "Pledged".
