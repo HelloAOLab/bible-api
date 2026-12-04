@@ -103,7 +103,7 @@ export const WALL_DATA: WallData = {
             name: 'Reflections Ministries',
             public: true,
             site: 'kenboa.org',
-            message: 'Try out the Seed Bible implemented at Bible.Kenboa.org!',
+            message: 'Try out the Boa Study Bible at Bible.Kenboa.org!',
             hideGift: true,
             w: 7,
             h: 3,
