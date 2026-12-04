@@ -11,7 +11,6 @@ import {
     VERSE_OF_THE_DAY_HOLIDAY_IDS,
     VERSE_OF_THE_DAY_HOLIDAYS,
 } from '../../../packages/helloao-tools/generation/verse-of-the-day.js';
-import { pickVerseOfTheDay as mcpPickVerseOfTheDay } from '../../../packages/seed-bible-mcp/src/verse-of-the-day.js';
 
 // Checks the test values on the Verse of the Day Convention page against the implementations,
 // so that the page and the code can't drift apart.
@@ -138,17 +137,6 @@ describe('Verse of the Day Convention page', () => {
                         ...options,
                         holidays: smallHolidays,
                     })
-                )
-            ).toBe(expected);
-            expect(
-                ref(
-                    mcpPickVerseOfTheDay(
-                        smallList,
-                        date,
-                        options.seed,
-                        options.category,
-                        smallHolidays
-                    )
                 )
             ).toBe(expected);
             expect(

@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` آیت کی فہرست کو ڈاؤن لوڈ کرتا ہے اور اس سے چنتا ہے۔ آپ کے پاس پہلے سے موجود فہرست میں سے `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` انتخاب۔
 -   کوٹلن SDK میں `getVerseOfTheDay(date?, seed?, category?)` اور `pickVerseOfTheDay(verses, date?, seed?, category?)` ہیں، جو تاریخ کو `YYYY-MM-DD` تار کے طور پر لیتے ہیں۔
 -   Swift SDK میں `getVerseOfTheDay(date:seed:category:)` اور `pickVerseOfTheDay(_:date:seed:category:holidays:)` ہے، جو تاریخ کو `YYYY-MM-DD` سٹرنگ یا `Date` کے طور پر لیتے ہیں (موجودہ ٹائم زون میں اس کی کیلنڈر کی تاریخ استعمال کی جاتی ہے)۔
--   [MCP سرور](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) کے پاس `getVerseOfTheDay` ٹول ہے جو دن کی آیت کو اس کے متن کے ساتھ لوٹاتا ہے۔
+-   [MCP سرور](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) کے پاس `getVerseOfTheDay` ٹول ہے جو دن کی آیت کو اس کے متن کے ساتھ لوٹاتا ہے۔
 -   `@helloao/tools` پیکیج میں ایک ہی فہرست ہے اور `@helloao/tools/generation/verse-of-the-day.js` میں `getVerseOfTheDay(date?, { seed?, category? }?)` فنکشن ہے۔
 
 ### لائسنس

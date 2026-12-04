@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` laai die verslys af en kies daaruit. `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` kies uit 'n lys wat jy reeds het.
 -   Die Kotlin SDK het `getVerseOfTheDay(date?, seed?, category?)` en `pickVerseOfTheDay(verses, date?, seed?, category?)` , wat die datum as 'n `YYYY-MM-DD` string neem.
 -   Die Swift SDK het `getVerseOfTheDay(date:seed:category:)` en `pickVerseOfTheDay(_:date:seed:category:holidays:)` , wat die datum as 'n `YYYY-MM-DD` string of 'n `Date` neem (die kalenderdatum in die huidige tydsone word gebruik).
--   Die [MCP-bediener](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) het 'n `getVerseOfTheDay` instrument wat die vers van die dag met sy teks teruggee.
+-   Die [MCP-bediener](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) het 'n `getVerseOfTheDay` instrument wat die vers van die dag met sy teks teruggee.
 -   Die `@helloao/tools` pakket het dieselfde lys en 'n `getVerseOfTheDay(date?, { seed?, category? }?)` funksie in `@helloao/tools/generation/verse-of-the-day.js` .
 
 ### Lisensie

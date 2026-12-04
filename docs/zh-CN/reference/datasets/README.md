@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)`下载歌词列表并从中挑选。1 `pickVerseOfTheDay(verses, date?, { seed?, category? }?)`从已有的列表中挑选。
 -   Kotlin SDK 有`getVerseOfTheDay(date?, seed?, category?)`和`pickVerseOfTheDay(verses, date?, seed?, category?)` ，它们将日期作为`YYYY-MM-DD`字符串接收。
 -   Swift SDK 有`getVerseOfTheDay(date:seed:category:)`和`pickVerseOfTheDay(_:date:seed:category:holidays:)` ，分别接受日期作为`YYYY-MM-DD`字符串或`Date` （使用当前时区的日历日期）。
--   [MCP 服务器](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp)有`getVerseOfTheDay`工具，可以返回每日经文及其文本。
+-   [MCP 服务器](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp)有`getVerseOfTheDay`工具，可以返回每日经文及其文本。
 -   `@helloao/tools`包与`@helloao/tools/generation/verse-of-the-day.js`中的列表相同，并且有一个`getVerseOfTheDay(date?, { seed?, category? }?)`函数。
 
 ### 执照

@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` የጥቅሱን ዝርዝር እና ከእሱ የተመረጡትን ያወርዳል። አስቀድመው ካሎት ዝርዝር ውስጥ `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` ምርጫዎች።
 -   የኮትሊን ኤስዲኬ `getVerseOfTheDay(date?, seed?, category?)` እና `pickVerseOfTheDay(verses, date?, seed?, category?)` አለው፣ ይህም ቀኑን እንደ `YYYY-MM-DD` ሕብረቁምፊ ይቆጥረዋል።
 -   የስዊፍት ኤስዲኬ `getVerseOfTheDay(date:seed:category:)` እና `pickVerseOfTheDay(_:date:seed:category:holidays:)` ያሉት ሲሆን ቀኑን እንደ `YYYY-MM-DD` ሕብረቁምፊ ወይም `Date` ይቆጥረዋል (በአሁኑ የጊዜ ሰቅ ውስጥ ያለው የቀን መቁጠሪያ ቀን ጥቅም ላይ ይውላል)።
--   [የኤምሲፒ አገልጋይ](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) የዕለቱን ጥቅስ ከጽሑፉ ጋር የሚመልስ `getVerseOfTheDay` መሳሪያ አለው።
+-   [የኤምሲፒ አገልጋይ](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) የዕለቱን ጥቅስ ከጽሑፉ ጋር የሚመልስ `getVerseOfTheDay` መሳሪያ አለው።
 -   የ `@helloao/tools` ጥቅል ተመሳሳይ ዝርዝር እና በ `@helloao/tools/generation/verse-of-the-day.js` ውስጥ `getVerseOfTheDay(date?, { seed?, category? }?)` ተግባር አለው።
 
 ### ፈቃድ
