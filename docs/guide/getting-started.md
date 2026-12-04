@@ -22,7 +22,7 @@ What I want to build: <describe your app, website, study tool, or workflow here,
   - React reader UI & state: `npm install free-use-bible-api-react` (`BibleReader`, `useBibleDataManager`, `useBibleReadingState`, `'free-use-bible-api-react/styles.css'`)
   - Kotlin (JVM & Android): `org.helloao:free-use-bible-api:1.16.0` on Maven Central
   - Swift (iOS, macOS, Linux): `https://github.com/HelloAOLab/bible-api-swift` (`FreeUseBibleAPI`)
-  - MCP server for AI tools: `https://free-use-bible-mcp.ao-lab.workers.dev/mcp`
+  - MCP server for AI tools: `https://mcp.seedbible.io/mcp`
 - Core endpoints:
   - Translations catalog (1,500+ in 1,100+ languages): `GET /api/available_translations.json`
   - Books in a translation: `GET /api/{translation}/books.json` (USFM 3-letter uppercase book IDs: `GEN`, `PSA`, `MAT`, `JHN`, `ROM`, `REV`)
@@ -63,7 +63,7 @@ Install a typed client or connect your AI environment:
 - **[React](../sdks/react.md)** (`free-use-bible-api-react` on npm): Seed Bible's `<BibleReader />` component, ribbon highlights, and signal-based reading state.
 - **[Kotlin](../sdks/kotlin.md)** (`org.helloao:free-use-bible-api` on Maven Central): `suspend` client and `kotlinx.serialization` models for JVM and Android.
 - **[Swift](../sdks/swift.md)** (`FreeUseBibleAPI` via Swift Package Manager): `async`/`await` client for iOS, macOS, and Linux.
-- **[AI & MCP Server](../sdks/mcp.md)** (`https://free-use-bible-mcp.ao-lab.workers.dev/mcp`): give Claude, ChatGPT, Cursor, VS Code, Claude Code, or Codex word-for-word Scripture lookup and Seed Bible links.
+- **[AI & MCP Server](../sdks/mcp.md)** (`https://mcp.seedbible.io/mcp`): give Claude, ChatGPT, Cursor, VS Code, Claude Code, or Codex word-for-word Scripture lookup and Seed Bible links.
 - **[CLI & Build Tools](../sdks/cli-and-tools.md)** (`@helloao/cli` and `@helloao/tools`): parse USFM/USX/OSIS/SWORD sources and generate or sync your own static API mirror.
 
 ## HTTP endpoints at a glance

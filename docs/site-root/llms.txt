@@ -32,7 +32,7 @@
 - [React Reader Components](https://bible.helloao.org/docs/sdks/react.html): `free-use-bible-api-react` on npm (`<BibleReader />`, continuous verse highlight ribbons, Preact signals state).
 - [Kotlin SDK](https://bible.helloao.org/docs/sdks/kotlin.html): `org.helloao:free-use-bible-api` on Maven Central (JVM and Android).
 - [Swift SDK](https://bible.helloao.org/docs/sdks/swift.html): `FreeUseBibleAPI` Swift Package (`https://github.com/HelloAOLab/bible-api-swift`).
-- [AI & MCP Server](https://bible.helloao.org/docs/sdks/mcp.html): Streamable HTTP MCP server at `https://free-use-bible-mcp.ao-lab.workers.dev/mcp` ([browser setup guide](https://free-use-bible-mcp.ao-lab.workers.dev/)).
+- [AI & MCP Server](https://bible.helloao.org/docs/sdks/mcp.html): Streamable HTTP MCP server at `https://mcp.seedbible.io/mcp` ([browser setup guide](https://mcp.seedbible.io/)).
 - [CLI & Build Tools](https://bible.helloao.org/docs/sdks/cli-and-tools.html): `@helloao/cli` and `@helloao/tools` for USFM/USX/OSIS/SWORD parsing, WhisperX audio timings, and S3/SQLite/Typesense syncing.
 - [Bulk Downloads](https://bible.helloao.org/docs/guide/downloads.html): `https://bible.helloao.org/api.zip` (1.5 GB JSON), `https://bible.helloao.org/bible.db` (11 GB SQLite), and `https://bible.helloao.org/bible.eng.db` (1.5 GB English SQLite).
 

@@ -11,7 +11,7 @@ An [MCP](https://modelcontextprotocol.io) server that exposes the [Free Use Bibl
 
 `getBibleReference`, `fetchVerse`, `getSeedBibleLink`, and `getVerseOfTheDay` take an optional `translation` parameter that accepts any translation ID from `listTranslations` (for example, `spa_rv1909` or `AAB`). Without it, the translation is picked from the reference (`BSB`, `WEB`, `WLC`, or `SBL`), defaulting to `BSB`.
 
-A public hosted instance runs at `https://free-use-bible-mcp.ao-lab.workers.dev/mcp` (open [`https://free-use-bible-mcp.ao-lab.workers.dev/`](https://free-use-bible-mcp.ao-lab.workers.dev/) in a browser for client setup instructions). The server speaks the Streamable HTTP transport at `/mcp` and runs statelessly, so the same code runs on Node.js and on Cloudflare Workers.
+A public hosted instance runs at `https://mcp.seedbible.io/mcp` (open [`https://mcp.seedbible.io/`](https://mcp.seedbible.io/) in a browser for client setup instructions). The server speaks the Streamable HTTP transport at `/mcp` and runs statelessly, so the same code runs on Node.js and on Cloudflare Workers.
 
 ## Layout
 
