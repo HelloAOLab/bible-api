@@ -18,6 +18,11 @@
  *   one-time gifts, received: Oct 31 $2, Nov 15 $20, Nov 25 $70 (CAD 100.00
  *     = USD 70.07), Regent Bank $1,000, Nov 28 $25 = $1,117
  *   others = { claimed: 3332 + 5000 + 1117 = 9449, received: 238 + 5000 + 1117 = 6355 }
+ * The $5,000 annual gift is Reflections Ministries (Ken Boa), named on the
+ * wall with its logo from December 4, 2026: a wide logo at 7 × 3 squares
+ * ($5,040, the nearest rectangle to the gift). Its 21 squares come out of
+ * `others`, so the wall's totals do not change:
+ *   others = { claimed: 9449 - 5040 = 4409, received: 6355 - 5000 = 1355 }
  * Amounts are gross gifts, before processing fees.
  * Shown anonymously until each donor agrees to be named.
  *
@@ -74,6 +79,17 @@ export const WALL_DATA: WallData = {
     year: 2027,
     goal: 500000,
     unit: 240,
-    others: { claimed: 9449, received: 6355 },
-    supporters: [],
+    others: { claimed: 4409, received: 1355 },
+    supporters: [
+        {
+            name: 'Reflections Ministries',
+            public: true,
+            kind: 'Nonprofit',
+            w: 7,
+            h: 3,
+            received: 5000,
+            cadence: 'annual',
+            logo: '/wall/reflections-ministries.svg',
+        },
+    ],
 };

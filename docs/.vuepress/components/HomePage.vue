@@ -217,7 +217,9 @@ const reducedMotion = () =>
 /* The string of lights hung from the milestone band: a row of swags, each a
    wire that sags between two hooks tucked behind the band, with bulbs
    hanging off it. The swags vary in depth so the strand looks hand hung.
-   CSS does the blinking. */
+   CSS does the blinking. Tones: 0 red, 1 green, 2 gold, 3 blue, in a
+   pattern weighted to red and green. */
+const TONES = [0, 1, 2, 0, 1, 3, 0, 1];
 const SWAG = 120;
 const swags = Array.from({ length: 28 }, (_, i) => {
     const depth = [15, 19, 13, 17][i % 4];
@@ -237,9 +239,32 @@ const swags = Array.from({ length: 28 }, (_, i) => {
         wire: `M0 -3 Q${SWAG / 2} ${cy} ${SWAG} -3`,
         bulbs: [0.2, 0.4, 0.6, 0.8].map((t, k) => ({
             ...at(t),
-            tone: (i * 4 + k) % 5,
+            tone: TONES[(i * 4 + k) % TONES.length],
         })),
     };
+});
+
+/* The banner text, one piece per letter, each tinted and blinking with the
+   bulbs of its colour. Scripts whose letters join (Arabic, Urdu, Hindi,
+   Bengali) are split by word instead, so their shaping is not broken. */
+const milestoneParts = computed(() => {
+    const text = labels.value.home.milestone;
+    const joined = /[\u0600-\u06ff\u0900-\u09ff]/.test(text);
+    let parts: string[];
+    if (joined) parts = text.split(/(\s+)/);
+    else if (typeof Intl !== 'undefined' && 'Segmenter' in Intl)
+        parts = Array.from(
+            new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
+                text
+            ),
+            (g) => g.segment
+        );
+    else parts = Array.from(text);
+    let n = 0;
+    return parts.map((t) => {
+        const space = !t.trim();
+        return { t, tone: space ? -1 : TONES[n++ % TONES.length] };
+    });
 });
 const struck = ref<HTMLElement>();
 const struckArmed = ref(false);
@@ -297,7 +322,15 @@ onBeforeUnmount(() => {
     <div class="fuba-page fuba-home">
         <div class="milestone">
             <p>
-                <span>{{ labels.home.milestone }}</span>
+                <span class="sr-only">{{ labels.home.milestone }}</span>
+                <span aria-hidden="true"
+                    ><span
+                        v-for="(g, i) in milestoneParts"
+                        :key="i"
+                        :class="g.tone < 0 ? null : `glyph t${g.tone}`"
+                        >{{ g.t }}</span
+                    ></span
+                >
             </p>
         </div>
         <div class="lights" aria-hidden="true">
@@ -889,36 +922,46 @@ onBeforeUnmount(() => {
     .lights .bulb ellipse {
         fill: var(--bulb);
         filter: drop-shadow(0 0 3px var(--bulb));
-        animation: fuba-twinkle 2.4s ease-in-out infinite;
+        animation: fuba-twinkle var(--dur) ease-in-out var(--delay) infinite;
     }
-    .lights .t0 {
-        --bulb: #ff4d4d;
+    /* Each tone sets the bulb colour, a softer tint for the banner letters,
+       and the timing, so letters blink with the bulbs of their colour. Red
+       and green run in opposite phase, like an old two-circuit string. */
+    .t0 {
+        --bulb: #ff3b3b;
+        --tint: #ff9a9a;
+        --dur: 2.4s;
+        --delay: 0s;
     }
-    .lights .t1 {
+    .t1 {
+        --bulb: #1fc864;
+        --tint: #8fe8b2;
+        --dur: 2.4s;
+        --delay: -1.2s;
+    }
+    .t2 {
         --bulb: #ffc23d;
+        --tint: #ffdc8f;
+        --dur: 3.1s;
+        --delay: -0.5s;
     }
-    .lights .t1 ellipse {
-        animation-delay: -0.5s;
-    }
-    .lights .t2 {
-        --bulb: #2fcf74;
-    }
-    .lights .t2 ellipse {
-        animation-delay: -1.2s;
-        animation-duration: 3.1s;
-    }
-    .lights .t3 {
+    .t3 {
         --bulb: #4da3ff;
+        --tint: #a6d0ff;
+        --dur: 3.1s;
+        --delay: -1.8s;
     }
-    .lights .t3 ellipse {
-        animation-delay: -1.8s;
+    .milestone .glyph {
+        color: var(--tint);
+        animation: fuba-glow var(--dur) ease-in-out var(--delay) infinite;
     }
-    .lights .t4 {
-        --bulb: #ff8a3d;
-    }
-    .lights .t4 ellipse {
-        animation-delay: -0.9s;
-        animation-duration: 3.1s;
+    .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
     }
 
     /* ---------- hero ---------- */
@@ -1851,7 +1894,8 @@ onBeforeUnmount(() => {
         }
     }
     @media (prefers-reduced-motion: reduce) {
-        .lights .bulb ellipse {
+        .lights .bulb ellipse,
+        .milestone .glyph {
             animation: none;
         }
         .struck.armed strong::after {
@@ -1870,6 +1914,16 @@ onBeforeUnmount(() => {
 }
 [data-theme='dark'] .fuba-home .milestone {
     border-bottom: 1px solid #2a2a2a;
+}
+
+@keyframes fuba-glow {
+    0%,
+    100% {
+        color: var(--tint);
+    }
+    50% {
+        color: #ffffff;
+    }
 }
 
 @keyframes fuba-twinkle {
