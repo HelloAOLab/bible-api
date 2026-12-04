@@ -243,13 +243,20 @@ const swags = Array.from({ length: 28 }, (_, i) => {
     };
 });
 
-/* The banner text, one piece per word. Each word cycles white, green, red,
-   a beat behind the word before it, so the colours run along the line. */
-const milestoneWords = computed(() =>
-    labels.value.home.milestone
-        .split(/(\s+)/)
-        .map((t) => ({ t, space: !t.trim() }))
-);
+/* The banner text, split so only the number ("131+ million", or the
+   number in each translation) blinks white, green, red. */
+const NUMBER =
+    /[0-9\u09e6-\u09ef](?:[0-9\u09e6-\u09ef.,\s]*[0-9\u09e6-\u09ef])?\+?(?:\s*million|億[0-9,]*万|亿)?\+?/;
+const milestoneParts = computed(() => {
+    const text = labels.value.home.milestone;
+    const m = text.match(NUMBER);
+    if (!m || m.index === undefined) return [{ t: text, blink: false }];
+    return [
+        { t: text.slice(0, m.index), blink: false },
+        { t: m[0], blink: true },
+        { t: text.slice(m.index + m[0].length), blink: false },
+    ].filter((p) => p.t);
+});
 const struck = ref<HTMLElement>();
 const struckArmed = ref(false);
 const struckOn = ref(false);
@@ -309,10 +316,9 @@ onBeforeUnmount(() => {
                 <span class="sr-only">{{ labels.home.milestone }}</span>
                 <span aria-hidden="true"
                     ><span
-                        v-for="(g, i) in milestoneWords"
+                        v-for="(g, i) in milestoneParts"
                         :key="i"
-                        :class="g.space ? null : 'word'"
-                        :style="g.space ? null : { animationDelay: `${-i * 0.45}s` }"
+                        :class="{ blink: g.blink }"
                         >{{ g.t }}</span
                     ></span
                 >
@@ -921,8 +927,8 @@ onBeforeUnmount(() => {
         --dur: 2.4s;
         --delay: -1.2s;
     }
-    .milestone .word {
-        animation: fuba-words 5.4s ease-in-out infinite;
+    .milestone .blink {
+        animation: fuba-words 3.6s ease-in-out infinite;
     }
     .sr-only {
         position: absolute;
@@ -1864,7 +1870,7 @@ onBeforeUnmount(() => {
     }
     @media (prefers-reduced-motion: reduce) {
         .lights .bulb ellipse,
-        .milestone .word {
+        .milestone .blink {
             animation: none;
         }
         .struck.armed strong::after {
