@@ -219,9 +219,11 @@ const reducedMotion = () =>
    hanging off it. The swags vary in depth so the strand looks hand hung.
    CSS does the blinking. Tones: 0 red, 1 green, alternating. */
 const TONES = [0, 1];
-const SWAG = 120;
-const swags = Array.from({ length: 28 }, (_, i) => {
-    const depth = [15, 19, 13, 17][i % 4];
+// One swag's drawing width. CSS sizes each swag to about an eighth of the
+// screen, so a desktop shows about 8 loops and a phone 2 or 3.
+const SWAG = 210;
+const swags = Array.from({ length: 16 }, (_, i) => {
+    const depth = [26, 31, 23, 29][i % 4];
     // A quadratic from (0, -3) to (SWAG, -3) whose lowest point is `depth`.
     const cy = 2 * depth + 3;
     const at = (t: number) => {
@@ -236,9 +238,9 @@ const swags = Array.from({ length: 28 }, (_, i) => {
     };
     return {
         wire: `M0 -3 Q${SWAG / 2} ${cy} ${SWAG} -3`,
-        bulbs: [0.2, 0.4, 0.6, 0.8].map((t, k) => ({
+        bulbs: [0.17, 0.33, 0.5, 0.67, 0.83].map((t, k) => ({
             ...at(t),
-            tone: TONES[(i * 4 + k) % TONES.length],
+            tone: TONES[(i * 5 + k) % TONES.length],
         })),
     };
 });
@@ -328,9 +330,7 @@ onBeforeUnmount(() => {
             <svg
                 v-for="(swag, i) in swags"
                 :key="i"
-                :width="SWAG"
-                height="34"
-                :viewBox="`0 -4 ${SWAG} 34`"
+                :viewBox="`0 -4 ${SWAG} 52`"
             >
                 <path :d="swag.wire" class="wire" />
                 <g
@@ -339,8 +339,8 @@ onBeforeUnmount(() => {
                     :class="`bulb t${b.tone}`"
                     :transform="`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.r.toFixed(1)})`"
                 >
-                    <rect x="-1.6" y="0" width="3.2" height="3.4" rx="0.6" />
-                    <ellipse cx="0" cy="7.4" rx="2.9" ry="4.4" />
+                    <rect x="-2.4" y="0" width="4.8" height="5.1" rx="0.9" />
+                    <ellipse cx="0" cy="11.1" rx="4.35" ry="6.6" />
                 </g>
             </svg>
         </div>
@@ -889,10 +889,10 @@ onBeforeUnmount(() => {
     .lights {
         position: relative;
         z-index: 1;
-        /* 40px tall so the bulbs show, with the space given back below and
-           the overlong strand clipped at the sides */
-        height: 40px;
-        margin-bottom: -40px;
+        /* tall enough for the deepest loop, with the space given back below
+           and the overlong strand clipped at the sides */
+        height: 64px;
+        margin-bottom: -64px;
         display: flex;
         justify-content: center;
         overflow: hidden;
@@ -900,19 +900,21 @@ onBeforeUnmount(() => {
     }
     .lights svg {
         flex: none;
+        width: clamp(150px, 12.5vw, 240px);
+        height: auto;
         margin-top: -4px;
     }
     .lights .wire {
         fill: none;
         stroke: #2b2b2b;
-        stroke-width: 1.2;
+        stroke-width: 1.6;
     }
     .lights .bulb rect {
         fill: #3a3a3a;
     }
     .lights .bulb ellipse {
         fill: var(--bulb);
-        filter: drop-shadow(0 0 4px var(--bulb));
+        filter: drop-shadow(0 0 6px var(--bulb));
         animation: fuba-twinkle var(--dur) ease-in-out var(--delay) infinite;
     }
     /* Red and green bulbs blink in opposite phase, like an old
@@ -1912,7 +1914,7 @@ onBeforeUnmount(() => {
 @keyframes fuba-twinkle {
     0%,
     100% {
-        filter: brightness(1) drop-shadow(0 0 4px var(--bulb));
+        filter: brightness(1) drop-shadow(0 0 6px var(--bulb));
     }
     50% {
         filter: brightness(0.5) drop-shadow(0 0 0 transparent);
