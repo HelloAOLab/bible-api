@@ -209,119 +209,18 @@ const FAQ_ANSWERS: Record<FaqId, true> = {
     nonCommercial: true,
 };
 
-/* ---------- motion: confetti and the struck words (the relay is RelayTimeline.vue) ---------- */
+/* ---------- motion: the struck words (the relay is RelayTimeline.vue) ---------- */
 
 const reducedMotion = () =>
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-const milestone = ref<'party' | 'settle' | ''>('');
+// The string of lights along the milestone band (CSS does the blinking).
+const bulbs = 48;
 const struck = ref<HTMLElement>();
 const struckArmed = ref(false);
 const struckOn = ref(false);
 
 const cleanups: (() => void)[] = [];
-
-/* A confetti burst on load, in bright colours. The banner text cycles the
-   same colours and is back to white at 2.75s; the confetti runs 30% longer,
-   ending at about 3.6s. Skipped for reduced motion. */
-function confetti() {
-    if (reducedMotion()) return;
-    milestone.value = 'party';
-    const c = document.createElement('canvas');
-    c.className = 'fuba-confetti';
-    c.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(c);
-    const x = c.getContext('2d')!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    let W = 0;
-    let H = 0;
-    const size = () => {
-        W = innerWidth;
-        H = innerHeight;
-        c.width = W * dpr;
-        c.height = H * dpr;
-        x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    size();
-    addEventListener('resize', size);
-    const tones = [
-        '#ff3b5c',
-        '#ffb400',
-        '#2f80ff',
-        '#00c389',
-        '#8b5cf6',
-        '#ff6a00',
-        '#ff2d95',
-        '#00b8d9',
-    ];
-    const N = W < 620 ? 90 : 170;
-    const P = Array.from({ length: N }, (_, i) => {
-        const left = i % 2 === 0;
-        return {
-            x: left ? -10 : W + 10,
-            y: H * (0.35 + Math.random() * 0.35),
-            vx: (left ? 1 : -1) * (4 + Math.random() * 9) * (W / 1280 + 0.4),
-            vy: -(8 + Math.random() * 10),
-            w: 5 + Math.random() * 6,
-            h: 8 + Math.random() * 8,
-            r: Math.random() * 6.3,
-            vr: (Math.random() - 0.5) * 0.35,
-            t: Math.random() * 6.3,
-            term: 1.8 + Math.random() * 1.8,
-            col: tones[i % tones.length],
-            round: Math.random() < 0.3,
-        };
-    });
-    const start = performance.now();
-    const DUR = 3575;
-    let raf = 0;
-    const stop = () => {
-        cancelAnimationFrame(raf);
-        c.remove();
-        removeEventListener('resize', size);
-    };
-    const frame = (now: number) => {
-        const k = now - start;
-        x.clearRect(0, 0, W, H);
-        const fade = k > DUR - 900 ? Math.max(0, (DUR - k) / 900) : 1;
-        if (k > 2000 && milestone.value === 'party') {
-            milestone.value = 'settle';
-            setTimeout(() => {
-                milestone.value = '';
-            }, 800);
-        }
-        x.globalAlpha = fade;
-        P.forEach((p) => {
-            p.vy = Math.min(p.vy + 0.22, p.term);
-            p.vx *= 0.985;
-            p.x += p.vx;
-            p.y += p.vy;
-            p.r += p.vr;
-            p.t += 0.12;
-            x.save();
-            x.translate(p.x + Math.sin(p.t) * 2, p.y);
-            x.rotate(p.r);
-            x.fillStyle = p.col;
-            if (p.round) {
-                x.beginPath();
-                x.arc(0, 0, p.w / 2, 0, 6.283);
-                x.fill();
-            } else {
-                x.fillRect(
-                    -p.w / 2,
-                    (-p.h / 2) * Math.abs(Math.cos(p.t)),
-                    p.w,
-                    p.h * Math.abs(Math.cos(p.t)) + 1
-                );
-            }
-            x.restore();
-        });
-        if (k < DUR) raf = requestAnimationFrame(frame);
-        else stop();
-    };
-    raf = requestAnimationFrame(frame);
-    cleanups.push(stop);
-}
 
 /** Runs `then` once `el` is this far into view. */
 function whenVisible(
@@ -356,7 +255,6 @@ const englishLines = computed(() =>
 );
 
 onMounted(() => {
-    confetti();
     if ('IntersectionObserver' in window) {
         struckArmed.value = true;
         whenVisible(struck.value, 0.25, () => {
@@ -372,10 +270,13 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="fuba-page fuba-home">
-        <div class="milestone" :class="milestone">
+        <div class="milestone">
             <p>
                 <span>{{ labels.home.milestone }}</span>
             </p>
+            <div class="lights" aria-hidden="true">
+                <i v-for="n in bulbs" :key="n"></i>
+            </div>
         </div>
 
         <main>
@@ -896,26 +797,17 @@ onBeforeUnmount(() => {
 // The shared pieces (tokens, buttons, verses, the build card, the FAQ) are in
 // styles/pages.scss.
 
-// The confetti is drawn on a canvas appended to <body>.
-.fuba-confetti {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 70;
-}
-
 .fuba-page.fuba-home {
     /* ---------- the milestone ----------
-       A thin black band under the navbar, plus a one-time confetti burst on
-       load. To retire it, remove the .milestone element, these rules and the
-       confetti() call. */
+       A thin black band under the navbar with a string of Christmas lights
+       along its bottom edge. To retire the lights, remove the .lights element,
+       the bulbs constant and the .lights rules. */
     .milestone {
+        position: relative;
         background: #0d0d0d;
         color: #ffffff;
         text-align: center;
-        padding: 7px 16px;
+        padding: 7px 16px 20px;
         font-size: 14px;
         line-height: 1.35;
         font-weight: 600;
@@ -925,32 +817,50 @@ onBeforeUnmount(() => {
     .milestone p {
         margin: 0;
     }
-    /* while the confetti falls, the banner text runs through the confetti
-       colours, then fades back to white */
-    .milestone span {
-        color: #fff;
-        transition: color 0.75s ease;
+    .milestone .lights {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 5px;
+        height: 9px;
+        display: flex;
+        justify-content: space-around;
+        align-items: flex-start;
+        padding: 0 8px;
+        /* the wire */
+        background: linear-gradient(#3a3a3a, #3a3a3a) 0 1px / 100% 1px
+            no-repeat;
     }
-    .milestone.party span,
-    .milestone.settle span {
-        background: linear-gradient(
-            90deg,
-            #ff3b5c,
-            #ffb400,
-            #00c389,
-            #00b8d9,
-            #2f80ff,
-            #8b5cf6,
-            #ff2d95,
-            #ff3b5c
-        );
-        background-size: 300% 100%;
-        -webkit-background-clip: text;
-        background-clip: text;
+    .milestone .lights i {
+        display: block;
+        width: 5px;
+        height: 8px;
+        border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+        background: var(--bulb);
+        box-shadow: 0 0 6px 1px var(--bulb);
+        animation: fuba-twinkle 2.4s ease-in-out infinite;
     }
-    .milestone.party span {
-        color: transparent;
-        animation: fuba-party-shift 1.4s linear infinite;
+    .milestone .lights i:nth-child(5n + 1) {
+        --bulb: #ff4d4d;
+    }
+    .milestone .lights i:nth-child(5n + 2) {
+        --bulb: #ffc23d;
+        animation-delay: -0.5s;
+    }
+    .milestone .lights i:nth-child(5n + 3) {
+        --bulb: #3ddc84;
+        animation-delay: -1.2s;
+    }
+    .milestone .lights i:nth-child(5n + 4) {
+        --bulb: #4da3ff;
+        animation-delay: -1.8s;
+    }
+    .milestone .lights i:nth-child(5n + 5) {
+        --bulb: #fff1c9;
+        animation-delay: -0.9s;
+    }
+    .milestone .lights i:nth-child(even) {
+        animation-duration: 3.1s;
     }
 
     /* ---------- hero ---------- */
@@ -1798,7 +1708,7 @@ onBeforeUnmount(() => {
     @media (max-width: 620px) {
         .milestone {
             font-size: 13px;
-            padding: 6px 16px;
+            padding: 6px 16px 19px;
         }
         .cards {
             grid-template-columns: 1fr;
@@ -1879,10 +1789,18 @@ onBeforeUnmount(() => {
     @media (max-width: 360px) {
         .milestone {
             font-size: 12px;
-            padding: 6px 12px;
+            padding: 6px 12px 19px;
+        }
+    }
+    @media (max-width: 620px) {
+        .milestone .lights i:nth-child(even) {
+            display: none;
         }
     }
     @media (prefers-reduced-motion: reduce) {
+        .milestone .lights i {
+            animation: none;
+        }
         .struck.armed strong::after {
             transform: none;
             transition: none;
@@ -1898,9 +1816,14 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid #2a2a2a;
 }
 
-@keyframes fuba-party-shift {
-    to {
-        background-position: -300% 0;
+@keyframes fuba-twinkle {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.25;
+        box-shadow: none;
     }
 }
 @keyframes fuba-relay-on {
