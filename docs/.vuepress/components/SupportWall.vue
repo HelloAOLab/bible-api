@@ -526,6 +526,23 @@ function showCard(p: Placed, btn: HTMLElement, ev?: PointerEvent) {
 function hideCard() {
     cardFor.value = null;
     pinned = null;
+    cardPinned.value = false;
+}
+
+/* A pinned card (opened by a click or tap) takes clicks, so its links work.
+   Web addresses in a supporter's message become links, opening in a new
+   tab. Messages are reviewed before they go on the wall. */
+const cardPinned = ref(false);
+const DOMAIN = /\b((?:[a-z0-9-]+\.)+(?:org|com|net|io|app|church|bible))\b/i;
+function msgParts(msg: string) {
+    return msg
+        .split(DOMAIN)
+        .filter((t) => t)
+        .map((t) =>
+            DOMAIN.test(t)
+                ? { t, href: `https://${t.toLowerCase()}` }
+                : { t, href: '' }
+        );
 }
 
 function onEnter(p: Placed, e: PointerEvent) {
@@ -548,6 +565,7 @@ function onClick(p: Placed, e: MouseEvent) {
         return;
     }
     pinned = p;
+    cardPinned.value = true;
     showCard(p, e.currentTarget as HTMLElement);
 }
 
@@ -641,7 +659,8 @@ watch(labels, () => draw());
                 v-show="cardFor"
                 ref="card"
                 class="wall-card"
-                role="tooltip"
+                :class="{ pinned: cardPinned }"
+                :role="cardPinned ? 'dialog' : 'tooltip'"
                 :style="{
                     left: cardPos.left + 'px',
                     top: cardPos.top + 'px',
@@ -649,15 +668,31 @@ watch(labels, () => draw());
             >
                 <template v-if="cardFor">
                     <span class="wc-who">{{ who(cardFor) }}</span>
-                    <span v-if="cardFor.site" class="wc-kind">{{
-                        cardFor.site
-                    }}</span>
+                    <a
+                        v-if="cardFor.site"
+                        class="wc-kind wc-link"
+                        :href="`https://${cardFor.site}`"
+                        target="_blank"
+                        rel="noopener"
+                        >{{ cardFor.site }}</a
+                    >
                     <span v-if="cardFor.kind" class="wc-kind">{{
                         kind(cardFor)
                     }}</span>
-                    <span v-if="cardFor.message" class="wc-msg">{{
-                        cardFor.message
-                    }}</span>
+                    <span v-if="cardFor.message" class="wc-msg"
+                        ><template
+                            v-for="(m, i) in msgParts(cardFor.message)"
+                            :key="i"
+                            ><a
+                                v-if="m.href"
+                                class="wc-link"
+                                :href="m.href"
+                                target="_blank"
+                                rel="noopener"
+                                >{{ m.t }}</a
+                            ><template v-else>{{ m.t }}</template></template
+                        ></span
+                    >
                     <q v-if="cardFor.story">{{ cardFor.story }}</q>
                     <span v-if="!cardFor.hideGift" class="wc-gift">{{
                         gift(cardFor)
@@ -797,6 +832,17 @@ watch(labels, () => draw());
         color: var(--text);
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
         pointer-events: none;
+    }
+    .wall-card.pinned {
+        pointer-events: auto;
+    }
+    .wall-card .wc-link {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    .wall-card a.wc-kind {
+        width: fit-content;
     }
     .wc-who {
         display: block;
