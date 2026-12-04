@@ -7,22 +7,23 @@
  * Claims beyond the goal are reported as going to the Free Use Fund. On the
  * page, "claimed" is labelled "Pledged".
  *
- * Current base (November 28, 2026):
- *   five active monthly donors on better.giving, $125 + $70 + $20 + $20 + $3
- *     = $238 a month (a $20 donor joined Nov 4, another Nov 17, 2026)
- *     pledged: 12 months of 2027 ($2,856) plus Nov and Dec 2026 payments
- *       ($476) = $3,332
+ * Current base (December 4, 2026):
+ *   six active monthly donors on better.giving, $125 + $70 + $20 + $20 +
+ *     $20 + $3 = $258 a month (a $20 donor joined Nov 4, another Nov 17, and
+ *     a third by bank transfer on Nov 24, 2026)
+ *     pledged: 12 months of 2027 ($3,096) plus Nov and Dec 2026 payments
+ *       ($516) = $3,612
  *     received so far: Nov 4 $20, Nov 7 $70, Nov 13 $125, Nov 17 $20,
- *       Nov 24 $3 = $238
+ *       Nov 24 $3, Nov 24 $20 (bank transfer), Dec 4 $20 (the Nov 4
+ *       donor's second payment) = $278
  *   $5,000 annual support, received
  *   one-time gifts, received: Oct 31 $2, Nov 15 $20, Nov 25 $70 (CAD 100.00
  *     = USD 70.07), Regent Bank $1,000, Nov 28 $25 = $1,117
- *   others = { claimed: 3332 + 5000 + 1117 = 9449, received: 238 + 5000 + 1117 = 6355 }
- * The $5,000 annual gift is Reflections Ministries (Ken Boa), named on the
- * wall with its logo from December 4, 2026: a wide logo at 7 × 3 squares
- * ($5,040, the nearest rectangle to the gift). Its 21 squares come out of
- * `others`, so the wall's totals do not change:
- *   others = { claimed: 9449 - 5040 = 4409, received: 6355 - 5000 = 1355 }
+ *   others = { claimed: 3612 + 5000 + 1117 = 9729, received: 278 + 5000 + 1117 = 6395 }
+ * Named on the wall, in addition to the above:
+ *   Reflections Ministries (Ken Boa), $5,000, received, with its logo from
+ *     December 4, 2026: a wide logo at 7 × 3 squares ($5,040, the nearest
+ *     rectangle to the gift).
  * Amounts are gross gifts, before processing fees.
  * Shown anonymously until each donor agrees to be named.
  *
@@ -79,7 +80,7 @@ export const WALL_DATA: WallData = {
     year: 2027,
     goal: 500000,
     unit: 240,
-    others: { claimed: 4409, received: 1355 },
+    others: { claimed: 9729, received: 6395 },
     supporters: [
         {
             name: 'Reflections Ministries',
