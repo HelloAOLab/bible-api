@@ -99,7 +99,7 @@ importers:
                 version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-shiki':
                 specifier: 2.0.0-rc.132
-                version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
+                version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(@vueuse/core@14.3.0(vue@3.5.16(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-sitemap':
                 specifier: 2.0.0-rc.132
                 version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
@@ -288,34 +288,6 @@ importers:
             zod-openapi:
                 specifier: 5.4.6
                 version: 5.4.6(zod@4.4.3)
-
-    packages/seed-bible-mcp:
-        dependencies:
-            '@cfworker/json-schema':
-                specifier: ^4.1.1
-                version: 4.1.1
-            '@hono/node-server':
-                specifier: ^1.19.9
-                version: 1.19.11(hono@4.12.18)
-            '@modelcontextprotocol/sdk':
-                specifier: ^1.32.1
-                version: 1.32.1(@cfworker/json-schema@4.1.1)(zod@3.25.76)
-            zod:
-                specifier: ^3.25.0
-                version: 3.25.76
-        devDependencies:
-            '@types/node':
-                specifier: ^22.0.0
-                version: 22.15.31
-            tsx:
-                specifier: ^4.19.0
-                version: 4.20.3
-            typescript:
-                specifier: ^5.6.0
-                version: 5.8.3
-            wrangler:
-                specifier: ^4.40.0
-                version: 4.148.0(@types/node@22.15.31)
 
 packages:
     '@ampproject/remapping@2.3.0':
@@ -11128,12 +11100,6 @@ packages:
         peerDependencies:
             zod: ^3.25.28 || ^4
 
-    zod@3.25.76:
-        resolution:
-            {
-                integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==,
-            }
-
     zod@4.1.12:
         resolution:
             {
@@ -12064,7 +12030,8 @@ snapshots:
         dependencies:
             rxjs: 8.0.0-alpha.14
 
-    '@cfworker/json-schema@4.1.1': {}
+    '@cfworker/json-schema@4.1.1':
+        optional: true
 
     '@cloudflare/kv-asset-handler@0.5.0': {}
 
@@ -12978,30 +12945,6 @@ snapshots:
             '@types/markdown-it': 14.1.2
         optionalDependencies:
             markdown-it: 14.3.0
-
-    '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@3.25.76)':
-        dependencies:
-            '@hono/node-server': 1.19.11(hono@4.12.18)
-            ajv: 8.20.0
-            ajv-formats: 3.0.1(ajv@8.20.0)
-            content-type: 1.0.5
-            cors: 2.8.6
-            cross-spawn: 7.0.6
-            eventsource: 3.0.7
-            eventsource-parser: 3.1.0
-            express: 5.2.1
-            express-rate-limit: 8.5.2(express@5.2.1)
-            hono: 4.12.18
-            jose: 6.2.3
-            json-schema-typed: 8.0.2
-            pkce-challenge: 5.0.1
-            raw-body: 3.0.2
-            zod: 3.25.76
-            zod-to-json-schema: 3.25.2(zod@3.25.76)
-        optionalDependencies:
-            '@cfworker/json-schema': 4.1.1
-        transitivePeerDependencies:
-            - supports-color
 
     '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.1.12)':
         dependencies:
@@ -14581,12 +14524,12 @@ snapshots:
         transitivePeerDependencies:
             - typescript
 
-    '@vuepress/highlighter-helper@2.0.0-rc.131(367bec44b9bbb92f6710839459f0261e)':
+    '@vuepress/highlighter-helper@2.0.0-rc.131(1eb41457cdc0ba29a9635b53db881aed)':
         dependencies:
             '@vuepress/helper': 2.0.0-rc.131(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
             vuepress: 2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3))
         optionalDependencies:
-            '@vueuse/core': 14.3.0(vue@3.5.16(typescript@5.8.3))
+            '@vueuse/core': 14.3.0(vue@3.5.41(typescript@5.8.3))
 
     '@vuepress/markdown@2.0.0-rc.31':
         dependencies:
@@ -14738,7 +14681,7 @@ snapshots:
     '@vuepress/plugin-prismjs@2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))':
         dependencies:
             '@vuepress/helper': 2.0.0-rc.131(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
-            '@vuepress/highlighter-helper': 2.0.0-rc.131(367bec44b9bbb92f6710839459f0261e)
+            '@vuepress/highlighter-helper': 2.0.0-rc.131(1eb41457cdc0ba29a9635b53db881aed)
             prismjs: 1.30.0
             vuepress: 2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3))
         transitivePeerDependencies:
@@ -14767,11 +14710,11 @@ snapshots:
             - '@vuepress/bundler-webpack'
             - typescript
 
-    '@vuepress/plugin-shiki@2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))':
+    '@vuepress/plugin-shiki@2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(@vueuse/core@14.3.0(vue@3.5.16(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))':
         dependencies:
             '@shikijs/transformers': 4.4.3
             '@vuepress/helper': 2.0.0-rc.131(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
-            '@vuepress/highlighter-helper': 2.0.0-rc.131(367bec44b9bbb92f6710839459f0261e)
+            '@vuepress/highlighter-helper': 2.0.0-rc.131(1eb41457cdc0ba29a9635b53db881aed)
             nanoid: 5.1.16
             shiki: 4.4.3
             synckit: 0.11.13
@@ -14821,7 +14764,7 @@ snapshots:
             '@vuepress/plugin-seo': 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-sitemap': 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-theme-data': 2.0.0-rc.131(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3)))
-            '@vueuse/core': 14.3.0(vue@3.5.16(typescript@5.8.3))
+            '@vueuse/core': 14.3.0(vue@3.5.41(typescript@5.8.3))
             vue: 3.5.41(typescript@5.8.3)
             vuepress: 2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.0))(esbuild@0.28.1)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.0))(vue@3.5.16(typescript@5.8.3))
         optionalDependencies:
@@ -14851,13 +14794,6 @@ snapshots:
         transitivePeerDependencies:
             - supports-color
 
-    '@vueuse/core@14.3.0(vue@3.5.16(typescript@5.8.3))':
-        dependencies:
-            '@types/web-bluetooth': 0.0.21
-            '@vueuse/metadata': 14.3.0
-            '@vueuse/shared': 14.3.0(vue@3.5.16(typescript@5.8.3))
-            vue: 3.5.16(typescript@5.8.3)
-
     '@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3))':
         dependencies:
             '@types/web-bluetooth': 0.0.21
@@ -14866,10 +14802,6 @@ snapshots:
             vue: 3.5.41(typescript@5.8.3)
 
     '@vueuse/metadata@14.3.0': {}
-
-    '@vueuse/shared@14.3.0(vue@3.5.16(typescript@5.8.3))':
-        dependencies:
-            vue: 3.5.16(typescript@5.8.3)
 
     '@vueuse/shared@14.3.0(vue@3.5.41(typescript@5.8.3))':
         dependencies:
@@ -14887,6 +14819,7 @@ snapshots:
         dependencies:
             mime-types: 3.0.2
             negotiator: 1.0.0
+        optional: true
 
     acorn-globals@7.0.1:
         dependencies:
@@ -14921,6 +14854,7 @@ snapshots:
     ajv-formats@3.0.1(ajv@8.20.0):
         optionalDependencies:
             ajv: 8.20.0
+        optional: true
 
     ajv@8.20.0:
         dependencies:
@@ -15123,6 +15057,7 @@ snapshots:
             type-is: 2.1.0
         transitivePeerDependencies:
             - supports-color
+        optional: true
 
     boolbase@1.0.0: {}
 
@@ -15182,7 +15117,8 @@ snapshots:
         dependencies:
             run-applescript: 7.1.0
 
-    bytes@3.1.2: {}
+    bytes@3.1.2:
+        optional: true
 
     c12@3.3.4:
         dependencies:
@@ -15210,6 +15146,7 @@ snapshots:
         dependencies:
             call-bind-apply-helpers: 1.0.2
             get-intrinsic: 1.3.0
+        optional: true
 
     callsites@3.1.0: {}
 
@@ -15340,17 +15277,22 @@ snapshots:
 
     connect-history-api-fallback@2.0.0: {}
 
-    content-disposition@1.1.0: {}
+    content-disposition@1.1.0:
+        optional: true
 
-    content-type@1.0.5: {}
+    content-type@1.0.5:
+        optional: true
 
-    content-type@2.0.0: {}
+    content-type@2.0.0:
+        optional: true
 
     convert-source-map@2.0.0: {}
 
-    cookie-signature@1.2.2: {}
+    cookie-signature@1.2.2:
+        optional: true
 
-    cookie@0.7.2: {}
+    cookie@0.7.2:
+        optional: true
 
     cookie@1.1.1: {}
 
@@ -15358,6 +15300,7 @@ snapshots:
         dependencies:
             object-assign: 4.1.1
             vary: 1.1.2
+        optional: true
 
     create-jest@29.7.0(@types/node@22.15.31)(ts-node@10.9.2(@types/node@22.15.31)(typescript@5.8.3)):
         dependencies:
@@ -15462,7 +15405,8 @@ snapshots:
 
     denque@2.1.0: {}
 
-    depd@2.0.0: {}
+    depd@2.0.0:
+        optional: true
 
     dequal@2.0.3: {}
 
@@ -15532,7 +15476,8 @@ snapshots:
         dependencies:
             safe-buffer: 5.2.1
 
-    ee-first@1.1.1: {}
+    ee-first@1.1.1:
+        optional: true
 
     effect@3.20.0:
         dependencies:
@@ -15553,7 +15498,8 @@ snapshots:
 
     empathic@2.0.0: {}
 
-    encodeurl@2.0.0: {}
+    encodeurl@2.0.0:
+        optional: true
 
     encoding-sniffer@0.2.1:
         dependencies:
@@ -15685,7 +15631,8 @@ snapshots:
 
     escalade@3.2.0: {}
 
-    escape-html@1.0.3: {}
+    escape-html@1.0.3:
+        optional: true
 
     escape-string-regexp@2.0.0: {}
 
@@ -15707,15 +15654,18 @@ snapshots:
 
     esutils@2.0.3: {}
 
-    etag@1.8.1: {}
+    etag@1.8.1:
+        optional: true
 
     event-target-shim@5.0.1: {}
 
-    eventsource-parser@3.1.0: {}
+    eventsource-parser@3.1.0:
+        optional: true
 
     eventsource@3.0.7:
         dependencies:
             eventsource-parser: 3.1.0
+        optional: true
 
     execa@5.1.1:
         dependencies:
@@ -15754,6 +15704,7 @@ snapshots:
         dependencies:
             express: 5.2.1
             ip-address: 10.2.0
+        optional: true
 
     express@5.2.1:
         dependencies:
@@ -15787,6 +15738,7 @@ snapshots:
             vary: 1.1.2
         transitivePeerDependencies:
             - supports-color
+        optional: true
 
     exsolve@1.0.8: {}
 
@@ -15863,6 +15815,7 @@ snapshots:
             statuses: 2.0.2
         transitivePeerDependencies:
             - supports-color
+        optional: true
 
     find-up@4.1.0:
         dependencies:
@@ -15895,13 +15848,15 @@ snapshots:
         dependencies:
             fetch-blob: 3.2.0
 
-    forwarded@0.2.0: {}
+    forwarded@0.2.0:
+        optional: true
 
     fraction.js@5.3.4: {}
 
     free-use-bible-api@0.1.3: {}
 
-    fresh@2.0.0: {}
+    fresh@2.0.0:
+        optional: true
 
     fs-constants@1.0.0: {}
 
@@ -16168,6 +16123,7 @@ snapshots:
             setprototypeof: 1.2.0
             statuses: 2.0.2
             toidentifier: 1.0.1
+        optional: true
 
     http-proxy-agent@5.0.0:
         dependencies:
@@ -16245,9 +16201,11 @@ snapshots:
 
     ini@1.3.8: {}
 
-    ip-address@10.2.0: {}
+    ip-address@10.2.0:
+        optional: true
 
-    ipaddr.js@1.9.1: {}
+    ipaddr.js@1.9.1:
+        optional: true
 
     is-arrayish@0.2.1: {}
 
@@ -16287,7 +16245,8 @@ snapshots:
 
     is-potential-custom-element-name@1.0.1: {}
 
-    is-promise@4.0.0: {}
+    is-promise@4.0.0:
+        optional: true
 
     is-property@1.0.2: {}
 
@@ -16713,7 +16672,8 @@ snapshots:
 
     jose@5.4.0: {}
 
-    jose@6.2.3: {}
+    jose@6.2.3:
+        optional: true
 
     js-base64@3.9.6: {}
 
@@ -16776,7 +16736,8 @@ snapshots:
 
     json-schema-traverse@1.0.0: {}
 
-    json-schema-typed@8.0.2: {}
+    json-schema-typed@8.0.2:
+        optional: true
 
     json5@2.2.3: {}
 
@@ -16996,11 +16957,13 @@ snapshots:
 
     mdurl@2.1.0: {}
 
-    media-typer@1.1.0: {}
+    media-typer@1.1.0:
+        optional: true
 
     medium-zoom@1.1.0: {}
 
-    merge-descriptors@2.0.0: {}
+    merge-descriptors@2.0.0:
+        optional: true
 
     merge-stream@2.0.0: {}
 
@@ -17030,7 +16993,8 @@ snapshots:
 
     mime-db@1.52.0: {}
 
-    mime-db@1.54.0: {}
+    mime-db@1.54.0:
+        optional: true
 
     mime-types@2.1.35:
         dependencies:
@@ -17039,6 +17003,7 @@ snapshots:
     mime-types@3.0.2:
         dependencies:
             mime-db: 1.54.0
+        optional: true
 
     mime@2.4.6: {}
 
@@ -17047,19 +17012,6 @@ snapshots:
     mimic-function@5.0.1: {}
 
     mimic-response@3.1.0: {}
-
-    miniflare@5.20261006.0-alpha(@types/node@22.15.31):
-        dependencies:
-            '@cspotcode/source-map-support': 0.8.1
-            sharp: 0.35.4(@types/node@22.15.31)
-            undici: 7.29.1
-            workerd: 1.20261006.1
-            ws: 8.21.0
-            youch: 4.1.0-beta.10
-        transitivePeerDependencies:
-            - '@types/node'
-            - bufferutil
-            - utf-8-validate
 
     miniflare@5.20261006.0-alpha(@types/node@24.12.4):
         dependencies:
@@ -17131,7 +17083,8 @@ snapshots:
 
     natural-compare@1.4.0: {}
 
-    negotiator@1.0.0: {}
+    negotiator@1.0.0:
+        optional: true
 
     node-abi@3.75.0:
         dependencies:
@@ -17179,11 +17132,13 @@ snapshots:
 
     nwsapi@2.2.28: {}
 
-    object-assign@4.1.1: {}
+    object-assign@4.1.1:
+        optional: true
 
     object-hash@2.2.0: {}
 
-    object-inspect@1.13.4: {}
+    object-inspect@1.13.4:
+        optional: true
 
     ohash@2.0.11: {}
 
@@ -17192,6 +17147,7 @@ snapshots:
     on-finished@2.4.1:
         dependencies:
             ee-first: 1.1.1
+        optional: true
 
     once@1.4.0:
         dependencies:
@@ -17304,7 +17260,8 @@ snapshots:
         dependencies:
             entities: 6.0.1
 
-    parseurl@1.3.3: {}
+    parseurl@1.3.3:
+        optional: true
 
     path-exists@4.0.0: {}
 
@@ -17316,7 +17273,8 @@ snapshots:
 
     path-to-regexp@6.3.0: {}
 
-    path-to-regexp@8.4.2: {}
+    path-to-regexp@8.4.2:
+        optional: true
 
     path-type@4.0.0: {}
 
@@ -17332,7 +17290,8 @@ snapshots:
 
     pirates@4.0.7: {}
 
-    pkce-challenge@5.0.1: {}
+    pkce-challenge@5.0.1:
+        optional: true
 
     pkg-dir@4.2.0:
         dependencies:
@@ -17554,6 +17513,7 @@ snapshots:
         dependencies:
             forwarded: 0.2.0
             ipaddr.js: 1.9.1
+        optional: true
 
     proxy-from-env@1.1.0: {}
 
@@ -17588,6 +17548,7 @@ snapshots:
         dependencies:
             es-define-property: 1.0.1
             side-channel: 1.1.1
+        optional: true
 
     quansync@0.2.11: {}
 
@@ -17597,7 +17558,8 @@ snapshots:
 
     quick-lru@6.1.2: {}
 
-    range-parser@1.3.0: {}
+    range-parser@1.3.0:
+        optional: true
 
     raw-body@3.0.2:
         dependencies:
@@ -17605,6 +17567,7 @@ snapshots:
             http-errors: 2.0.1
             iconv-lite: 0.7.2
             unpipe: 1.0.0
+        optional: true
 
     rc9@3.0.1:
         dependencies:
@@ -17742,6 +17705,7 @@ snapshots:
             path-to-regexp: 8.4.2
         transitivePeerDependencies:
             - supports-color
+        optional: true
 
     run-applescript@7.1.0: {}
 
@@ -17948,6 +17912,7 @@ snapshots:
             statuses: 2.0.2
         transitivePeerDependencies:
             - supports-color
+        optional: true
 
     seq-queue@0.0.5: {}
 
@@ -17959,43 +17924,12 @@ snapshots:
             send: 1.2.1
         transitivePeerDependencies:
             - supports-color
+        optional: true
 
     set-blocking@2.0.0: {}
 
-    setprototypeof@1.2.0: {}
-
-    sharp@0.35.4(@types/node@22.15.31):
-        dependencies:
-            '@img/colour': 1.1.0
-            detect-libc: 2.1.2
-            semver: 7.8.5
-        optionalDependencies:
-            '@img/sharp-darwin-arm64': 0.35.4
-            '@img/sharp-darwin-x64': 0.35.4
-            '@img/sharp-freebsd-wasm32': 0.35.4
-            '@img/sharp-libvips-darwin-arm64': 1.3.3
-            '@img/sharp-libvips-darwin-x64': 1.3.3
-            '@img/sharp-libvips-linux-arm': 1.3.3
-            '@img/sharp-libvips-linux-arm64': 1.3.3
-            '@img/sharp-libvips-linux-ppc64': 1.3.3
-            '@img/sharp-libvips-linux-riscv64': 1.3.3
-            '@img/sharp-libvips-linux-s390x': 1.3.3
-            '@img/sharp-libvips-linux-x64': 1.3.3
-            '@img/sharp-libvips-linuxmusl-arm64': 1.3.3
-            '@img/sharp-libvips-linuxmusl-x64': 1.3.3
-            '@img/sharp-linux-arm': 0.35.4
-            '@img/sharp-linux-arm64': 0.35.4
-            '@img/sharp-linux-ppc64': 0.35.4
-            '@img/sharp-linux-riscv64': 0.35.4
-            '@img/sharp-linux-s390x': 0.35.4
-            '@img/sharp-linux-x64': 0.35.4
-            '@img/sharp-linuxmusl-arm64': 0.35.4
-            '@img/sharp-linuxmusl-x64': 0.35.4
-            '@img/sharp-webcontainers-wasm32': 0.35.4
-            '@img/sharp-win32-arm64': 0.35.4
-            '@img/sharp-win32-ia32': 0.35.4
-            '@img/sharp-win32-x64': 0.35.4
-            '@types/node': 22.15.31
+    setprototypeof@1.2.0:
+        optional: true
 
     sharp@0.35.4(@types/node@24.12.4):
         dependencies:
@@ -18051,6 +17985,7 @@ snapshots:
         dependencies:
             es-errors: 1.3.0
             object-inspect: 1.13.4
+        optional: true
 
     side-channel-map@1.0.1:
         dependencies:
@@ -18058,6 +17993,7 @@ snapshots:
             es-errors: 1.3.0
             get-intrinsic: 1.3.0
             object-inspect: 1.13.4
+        optional: true
 
     side-channel-weakmap@1.0.2:
         dependencies:
@@ -18066,6 +18002,7 @@ snapshots:
             get-intrinsic: 1.3.0
             object-inspect: 1.13.4
             side-channel-map: 1.0.1
+        optional: true
 
     side-channel@1.1.1:
         dependencies:
@@ -18074,6 +18011,7 @@ snapshots:
             side-channel-list: 1.0.1
             side-channel-map: 1.0.1
             side-channel-weakmap: 1.0.2
+        optional: true
 
     signal-exit@3.0.7: {}
 
@@ -18121,7 +18059,8 @@ snapshots:
 
     stackframe@1.3.4: {}
 
-    statuses@2.0.2: {}
+    statuses@2.0.2:
+        optional: true
 
     std-env@3.10.0: {}
 
@@ -18236,7 +18175,8 @@ snapshots:
         dependencies:
             is-number: 7.0.0
 
-    toidentifier@1.0.1: {}
+    toidentifier@1.0.1:
+        optional: true
 
     tough-cookie@4.1.4:
         dependencies:
@@ -18321,6 +18261,7 @@ snapshots:
             content-type: 2.0.0
             media-typer: 1.1.0
             mime-types: 3.0.2
+        optional: true
 
     typedoc-plugin-markdown@4.14.1(typedoc@0.28.20(typescript@5.8.3)):
         dependencies:
@@ -18405,7 +18346,8 @@ snapshots:
 
     universalify@2.0.1: {}
 
-    unpipe@1.0.0: {}
+    unpipe@1.0.0:
+        optional: true
 
     unplugin-utils@0.3.2:
         dependencies:
@@ -18463,7 +18405,8 @@ snapshots:
 
     varint@6.0.0: {}
 
-    vary@1.1.2: {}
+    vary@1.1.2:
+        optional: true
 
     vfile-location@5.0.3:
         dependencies:
@@ -18636,23 +18579,6 @@ snapshots:
             '@cloudflare/workerd-linux-arm64': 1.20261006.1
             '@cloudflare/workerd-windows-64': 1.20261006.1
 
-    wrangler@4.148.0(@types/node@22.15.31):
-        dependencies:
-            '@cloudflare/kv-asset-handler': 0.5.0
-            '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261006.1)
-            blake3-wasm: 2.1.5
-            esbuild: 0.28.1
-            miniflare: 5.20261006.0-alpha(@types/node@22.15.31)
-            path-to-regexp: 6.3.0
-            unenv: 2.0.0-rc.24
-            workerd: 1.20261006.1
-        optionalDependencies:
-            fsevents: 2.3.3
-        transitivePeerDependencies:
-            - '@types/node'
-            - bufferutil
-            - utf-8-validate
-
     wrangler@4.148.0(@types/node@24.12.4):
         dependencies:
             '@cloudflare/kv-asset-handler': 0.5.0
@@ -18775,16 +18701,10 @@ snapshots:
         dependencies:
             zod: 4.4.3
 
-    zod-to-json-schema@3.25.2(zod@3.25.76):
-        dependencies:
-            zod: 3.25.76
-
     zod-to-json-schema@3.25.2(zod@4.1.12):
         dependencies:
             zod: 4.1.12
         optional: true
-
-    zod@3.25.76: {}
 
     zod@4.1.12: {}
 

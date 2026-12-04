@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` ulanda uhlu lwamavesi bese ekhetha kuwo. `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` ukhetha ohlwini osuvele unalo.
 -   I-Kotlin SDK ine `getVerseOfTheDay(date?, seed?, category?)` kanye ne `pickVerseOfTheDay(verses, date?, seed?, category?)` , ezithatha usuku njengentambo `YYYY-MM-DD` .
 -   I-Swift SDK ine `getVerseOfTheDay(date:seed:category:)` kanye ne `pickVerseOfTheDay(_:date:seed:category:holidays:)` , ezithatha usuku njengentambo `YYYY-MM-DD` noma i- `Date` (kusetshenziswa usuku lwayo lwekhalenda endaweni yesikhathi samanje).
--   [Iseva ye-MCP](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) inethuluzi eli `getVerseOfTheDay` elibuyisela ivesi losuku nombhalo walo.
+-   [Iseva ye-MCP](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) inethuluzi eli `getVerseOfTheDay` elibuyisela ivesi losuku nombhalo walo.
 -   Iphakheji `@helloao/tools` inohlu olufanayo kanye nomsebenzi `getVerseOfTheDay(date?, { seed?, category? }?)` ku- `@helloao/tools/generation/verse-of-the-day.js` .
 
 ### Ilayisensi

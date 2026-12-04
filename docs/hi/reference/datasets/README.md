@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` विकल्प में छंदों की सूची डाउनलोड की जाती है और उसमें से छंद चुने जाते हैं। `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` विकल्प में आपके पास पहले से मौजूद सूची में से छंद चुने जाते हैं।
 -   कोटलिन एसडीके में `getVerseOfTheDay(date?, seed?, category?)` और `pickVerseOfTheDay(verses, date?, seed?, category?)` हैं, जो दिनांक को `YYYY-MM-DD` स्ट्रिंग के रूप में लेते हैं।
 -   स्विफ्ट एसडीके में `getVerseOfTheDay(date:seed:category:)` और `pickVerseOfTheDay(_:date:seed:category:holidays:)` हैं, जो दिनांक को `YYYY-MM-DD` स्ट्रिंग या `Date` के रूप में लेते हैं (वर्तमान समय क्षेत्र में इसकी कैलेंडर तिथि का उपयोग किया जाता है)।
--   [एमसीपी सर्वर में](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) एक `getVerseOfTheDay` टूल है जो दिन की कविता को उसके पाठ सहित लौटाता है।
+-   [एमसीपी सर्वर में](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) एक `getVerseOfTheDay` टूल है जो दिन की कविता को उसके पाठ सहित लौटाता है।
 -   `@helloao/tools` पैकेज में वही सूची है और `@helloao/tools/generation/verse-of-the-day.js` में `getVerseOfTheDay(date?, { seed?, category? }?)` फ़ंक्शन है।
 
 ### लाइसेंस

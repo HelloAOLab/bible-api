@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` শ্লোকের তালিকাটি ডাউনলোড করে সেখান থেকে বেছে নেয়। `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` আপনার কাছে আগে থেকে থাকা একটি তালিকা থেকে বেছে নেয়।
 -   Kotlin SDK-তে `getVerseOfTheDay(date?, seed?, category?)` এবং `pickVerseOfTheDay(verses, date?, seed?, category?)` রয়েছে, যেগুলো তারিখকে একটি `YYYY-MM-DD` স্ট্রিং হিসেবে গ্রহণ করে।
 -   সুইফট এসডিকে-তে `getVerseOfTheDay(date:seed:category:)` এবং `pickVerseOfTheDay(_:date:seed:category:holidays:)` রয়েছে, যা তারিখটিকে একটি `YYYY-MM-DD` স্ট্রিং বা একটি `Date` হিসাবে গ্রহণ করে (বর্তমান টাইম জোনের ক্যালেন্ডার তারিখটি ব্যবহৃত হয়)।
--   [এমসিপি সার্ভারে](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) `getVerseOfTheDay` টুল আছে যা দিনের শ্লোকটি তার মূল পাঠসহ ফেরত দেয়।
+-   [এমসিপি সার্ভারে](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) `getVerseOfTheDay` টুল আছে যা দিনের শ্লোকটি তার মূল পাঠসহ ফেরত দেয়।
 -   `@helloao/tools` প্যাকেজে একই তালিকা এবং `@helloao/tools/generation/verse-of-the-day.js` তে একটি `getVerseOfTheDay(date?, { seed?, category? }?)` ফাংশন রয়েছে।
 
 ### লাইসেন্স
