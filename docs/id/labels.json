@@ -11,8 +11,8 @@
         "selectLanguage": "Pilih bahasa"
     },
     "home": {
-        "milestone": "Merayakan lebih dari 128.000.000 permintaan API tahun ini!",
-        "tagline": "API JSON yang mudah digunakan dan berfitur lengkap untuk Kitab Suci.",
+        "milestone": "Merayakan lebih dari 131.000.000 permintaan API tahun ini!",
+        "tagline": "Akses Kitab Suci dan perangkat gratis untuk kekristenan global.",
         "quickStart": "Panduan Singkat",
         "more": "Bersama-sama kita dapat membangun ekosistem terbuka untuk Kekristenan global.",
         "learnMore": "Pelajari selengkapnya",
@@ -29,7 +29,7 @@
         "frontierDetail": "Mulailah segera tanpa **birokrasi yang rumit** .",
         "compareLink": "Bandingkan kami dengan API Alkitab lainnya",
         "translationsTitle": "Terjemahan Alkitab",
-        "translationsBody": "{{ count }} terjemahan sebagai JSON statis, dengan judul, puisi, jeda baris, dan catatan kaki tetap utuh.",
+        "translationsBody": "{{ count }} terjemahan dalam JSON yang mudah digunakan dan berfitur lengkap, dengan judul, puisi, jeda baris, dan catatan kaki tetap utuh.",
         "translationsLink": "Referensi API",
         "audioTitle": "Audio Alkitab",
         "audioBody": "Ayat-ayat Alkitab dibacakan dengan jelas dan didramatisasi, agar mudah didengarkan dan diakses.",

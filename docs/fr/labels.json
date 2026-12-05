@@ -11,8 +11,8 @@
         "selectLanguage": "Sélectionnez la langue"
     },
     "home": {
-        "milestone": "Nous célébrons plus de 128 000 000 de requêtes API cette année !",
-        "tagline": "Une API JSON facile à utiliser et complète pour les Écritures.",
+        "milestone": "Nous célébrons plus de 131 000 000 de requêtes API cette année !",
+        "tagline": "Un accès gratuit aux Écritures et des outils pour le christianisme mondial.",
         "quickStart": "Démarrage rapide",
         "more": "Ensemble, nous pouvons construire un écosystème ouvert pour le christianisme mondial.",
         "learnMore": "Apprendre encore plus",
@@ -29,7 +29,7 @@
         "frontierDetail": "Démarrez immédiatement, sans **aucune bureaucratie** .",
         "compareLink": "Comparez-nous aux autres API bibliques",
         "translationsTitle": "Traductions bibliques",
-        "translationsBody": "{{ count }} traductions au format JSON statique, avec les titres, les poèmes, les sauts de ligne et les notes de bas de page conservés intacts.",
+        "translationsBody": "{{ count }} traductions dans un JSON facile à utiliser et complet, avec les titres, la poésie, les sauts de ligne et les notes de bas de page conservés intacts.",
         "translationsLink": "Référence API",
         "audioTitle": "Bible audio",
         "audioBody": "Lecture à voix haute et mise en scène des Écritures, pour une écoute et une accessibilité facilitées.",

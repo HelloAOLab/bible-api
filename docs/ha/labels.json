@@ -11,8 +11,8 @@
         "selectLanguage": "Zaɓi harshe"
     },
     "home": {
-        "milestone": "Murnar buƙatun API 128,000,000+ a wannan shekarar!",
-        "tagline": "API mai sauƙin amfani kuma cikakke mai fasali na JSON don Littafi Mai Tsarki.",
+        "milestone": "Murnar buƙatun API 131,000,000+ a wannan shekarar!",
+        "tagline": "Samun Littafi Mai Tsarki kyauta da kayan aiki don Kiristanci a duk duniya.",
         "quickStart": "Farawa da Sauri",
         "more": "Tare za mu iya gina tsarin halitta mai bude ga Kiristanci na duniya.",
         "learnMore": "Ƙara koyo",
@@ -29,7 +29,7 @@
         "frontierDetail": "Fara nan take **ba tare da wani jan aiki ba** .",
         "compareLink": "Kwatanta mu da sauran API na Littafi Mai Tsarki",
         "translationsTitle": "Fassarorin Littafi Mai Tsarki",
-        "translationsBody": "Fassara {{ count }} a matsayin JSON mai tsayayye, tare da kanun labarai, waƙoƙi, hutun layi da bayanan ƙasa a ajiye su.",
+        "translationsBody": "Fassara {{ count }} a cikin JSON mai sauƙin amfani kuma cikakke, tare da kanun labarai, waƙoƙi, hutun layi da bayanan ƙasa a ajiye su.",
         "translationsLink": "Nassoshin API",
         "audioTitle": "Sautin Littafi Mai Tsarki",
         "audioBody": "An karanta littafi mai tsarki a sarari kuma an yi shi a cikin wasan kwaikwayo, don sauƙin sauraro da sauƙin fahimta.",

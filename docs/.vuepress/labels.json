@@ -12,8 +12,8 @@
         "selectLanguage": "Select language"
     },
     "home": {
-        "milestone": "Celebrating 128+ million API calls this year!",
-        "tagline": "An easy-to-use and fully featured JSON API for Scripture.",
+        "milestone": "Celebrating 131+ million API calls this year!",
+        "tagline": "Free Scripture access and tools for global Christianity.",
         "quickStart": "Quick Start",
         "more": "Together we can build an open ecosystem for global Christianity.",
         "learnMore": "Learn more",
@@ -30,7 +30,7 @@
         "frontierDetail": "Get started immediately with **no red tape**.",
         "compareLink": "Compare us to other Bible APIs",
         "translationsTitle": "Bible Translations",
-        "translationsBody": "{{ count }} translations as static JSON, with headings, poetry, line breaks and footnotes kept intact.",
+        "translationsBody": "{{ count }} translations in easy-to-use, fully featured JSON, with headings, poetry, line breaks and footnotes kept intact.",
         "translationsLink": "API reference",
         "audioTitle": "Bible Audio",
         "audioBody": "Scripture plainly read aloud and dramatized, for easy listening and accessibility.",

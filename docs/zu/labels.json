@@ -11,8 +11,8 @@
         "selectLanguage": "Khetha ulimi"
     },
     "home": {
-        "milestone": "Sigubha izicelo ze-API ezingaphezu kuka-128,000,000 kulo nyaka!",
-        "tagline": "I-JSON API elula ukuyisebenzisa futhi efakiwe ngokugcwele yemiBhalo.",
+        "milestone": "Sigubha izicelo ze-API ezingaphezu kuka-131,000,000 kulo nyaka!",
+        "tagline": "Ukufinyelela kwemiBhalo mahhala namathuluzi obuKristu emhlabeni wonke.",
         "quickStart": "Ukuqala Okusheshayo",
         "more": "Sisonke singakha uhlelo oluvulekile lobuKristu bomhlaba wonke.",
         "learnMore": "Funda kabanzi",
@@ -29,7 +29,7 @@
         "frontierDetail": "Qala ngokushesha ngaphandle **kwemingcele** .",
         "compareLink": "Qhathanisa nathi namanye ama-API eBhayibheli",
         "translationsTitle": "Izinguqulo ZeBhayibheli",
-        "translationsBody": "{{ count }} izinguqulo njenge-JSON engaguquki, enezihloko, izinkondlo, ukuhlukana kwemigqa kanye nemibhalo yaphansi egcinwe ingashintshi.",
+        "translationsBody": "{{ count }} izinguqulo ku-JSON elula ukuyisebenzisa nephelele, enezihloko, izinkondlo, ukuhlukana kwemigqa kanye nemibhalo yaphansi egcinwe ingashintshi.",
         "translationsLink": "Ireferensi ye-API",
         "audioTitle": "Umsindo weBhayibheli",
         "audioBody": "ImiBhalo ifundwa ngokuzwakalayo nangokuzwakalayo, ukuze kube lula ukuyilalela nokuyifinyelela.",
