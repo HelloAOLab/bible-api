@@ -75,6 +75,12 @@ import {
 } from './conversion.js';
 import { loadMetadataOverride } from './meta.js';
 import { fetchBsbTranslation, BSB_TRANSLATION_ID } from './bsb.js';
+import {
+    OPEN_BIBLE_REPORT_FILE,
+    OpenBibleScanResult,
+    scanOpenBible,
+    ScanOpenBibleOptions,
+} from './open-bible.js';
 import { fetchEBibleMetadata } from './ebible.js';
 import {
     parseVerseNumberedAudioTimingsBook,
@@ -310,6 +316,17 @@ export interface SourceAllTranslationsOptions extends Omit<
      * Defaults to true.
      */
     includeBsb?: boolean;
+
+    /**
+     * The directory that the state, history, and report of the open.bible scan (see scan-open-bible) are kept in.
+     * open.bible is only scanned when this is set. It must not be one of the directories that translations are imported from.
+     */
+    openBibleDir?: string;
+
+    /**
+     * The options for the open.bible scan.
+     */
+    openBibleOptions?: Omit<ScanOpenBibleOptions, 'catalog' | 'date'>;
 }
 
 /**
@@ -325,6 +342,11 @@ export interface SourceTranslationsResult {
      * The IDs of the translations that failed to download or convert.
      */
     failed: string[];
+
+    /**
+     * The result of scanning open.bible, if it was scanned.
+     */
+    openBible?: OpenBibleScanResult;
 
     /**
      * The IDs of the translations that the source does not provide files for.
@@ -2606,6 +2628,8 @@ export async function sourceAllTranslations(
         osisSources = OSIS_TRANSLATIONS,
         bsbDir: ___,
         includeBsb = true,
+        openBibleDir,
+        openBibleOptions,
         ...sourceOptions
     } = options;
     const fetchBibleDir = options.fetchBibleDir ?? outputDir;
@@ -2622,6 +2646,16 @@ export async function sourceAllTranslations(
             all.findIndex((d) => path.resolve(d) === path.resolve(dir)) ===
             index
     );
+    if (
+        openBibleDir &&
+        sourceDirs.some(
+            (dir) => path.resolve(dir) === path.resolve(openBibleDir)
+        )
+    ) {
+        throw new Error(
+            `The open.bible directory (${openBibleDir}) can't be one of the directories that translations are imported from. Use a separate directory.`
+        );
+    }
     const result: SourceTranslationsResult = {
         downloaded: [],
         failed: [],
@@ -2711,6 +2745,11 @@ export async function sourceAllTranslations(
     }
     if (includeBsb) {
         logger.log(`   bereanbible.com: ${BSB_TRANSLATION_ID}`);
+    }
+    if (openBibleDir) {
+        logger.log(
+            '   open.bible: scanned for translations that are new or have more books than the API'
+        );
     }
     logger.log('');
 
@@ -2810,6 +2849,26 @@ export async function sourceAllTranslations(
         }
     }
 
+    if (openBibleDir) {
+        logger.log('');
+        logger.log('=== Scanning open.bible ===');
+        if (requested.size > 0) {
+            logger.log(
+                'Skipping the open.bible scan because only some translations were requested.'
+            );
+        } else {
+            try {
+                result.openBible = await scanOpenBible(
+                    openBibleDir,
+                    openBibleOptions
+                );
+            } catch (err) {
+                // The scan only reports, so it shouldn't stop the translations from being imported.
+                logger.error('Could not scan open.bible:', err);
+            }
+        }
+    }
+
     const fetchBibleDownloaded = new Set(fetchBibleResult.downloaded);
     result.downloaded = [
         ...ebibleResult.downloaded,
@@ -2849,6 +2908,12 @@ export async function sourceAllTranslations(
         );
     }
     logger.log(`   Errored: ${result.failed.length}`);
+    if (result.openBible) {
+        const { changes } = result.openBible;
+        logger.log(
+            `   open.bible: ${changes.added.length} added, ${changes.changed.length} changed, ${changes.newCandidates.length} newly found to be new or expanded (see ${path.join(openBibleDir!, OPEN_BIBLE_REPORT_FILE)})`
+        );
+    }
     if (result.downloaded.length > 0) {
         logger.log('');
         logger.log(

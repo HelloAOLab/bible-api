@@ -76,7 +76,36 @@ describe('source config', () => {
         expect(options.includeFetchBible).toBe(false);
         expect(options.includeOsis).toBe(false);
         expect(options.includeBsb).toBe(false);
+        expect(options.openBibleDir).toBeUndefined();
         expect(options.db).toBeUndefined();
+    });
+
+    it('should resolve the open.bible scan paths', async () => {
+        writeConfig({
+            sources: [
+                { type: 'ebible', path: 'ebible' },
+                {
+                    type: 'open-bible',
+                    path: './scans/open-bible',
+                    pages: './scans/open-bible-pages',
+                    apiUrl: 'https://example.com/api/available_translations.json',
+                },
+            ],
+        });
+
+        const { options } = getSourceAllTranslationsOptions(
+            await loadSourceConfig(configPath)
+        );
+
+        expect(options.openBibleDir).toBe(
+            path.resolve(dir, 'scans/open-bible')
+        );
+        expect(options.openBibleOptions).toEqual({
+            openBiblePagesDir: path.resolve(dir, 'scans/open-bible-pages'),
+            openBibleUrl: undefined,
+            apiTranslationsUrl:
+                'https://example.com/api/available_translations.json',
+        });
     });
 
     it('should let the given options override the config', async () => {
@@ -167,6 +196,13 @@ describe('source config', () => {
         });
         await expect(loadSourceConfig(configPath)).rejects.toThrow(
             /only allowed for fetch-bible sources/
+        );
+
+        writeConfig({
+            sources: [{ type: 'ebible', path: 'ebible', pages: 'pages' }],
+        });
+        await expect(loadSourceConfig(configPath)).rejects.toThrow(
+            /only allowed for open-bible sources/
         );
 
         writeConfig({

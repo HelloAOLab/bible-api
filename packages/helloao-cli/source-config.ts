@@ -10,7 +10,12 @@ import {
 /**
  * The types of sources that source-all-translations can download translations from.
  */
-export type SourceConfigSourceType = 'ebible' | 'fetch-bible' | 'osis' | 'bsb';
+export type SourceConfigSourceType =
+    | 'ebible'
+    | 'fetch-bible'
+    | 'osis'
+    | 'bsb'
+    | 'open-bible';
 
 /**
  * A source of translations in the source config.
@@ -22,13 +27,32 @@ export interface SourceConfigSource {
      * - `fetch-bible`: the translations from the fetch.bible collection that eBible doesn't provide.
      * - `osis`: the pinned OSIS translations (see fetch-osis-translations).
      * - `bsb`: the Berean Standard Bible from bereanbible.com (see fetch-bsb).
+     * - `open-bible`: scans https://open.bible/bibles for translations that are not in the API or that have more books than the API (see scan-open-bible).
+     *   Nothing is imported from it: its path holds the scan state, history, report, and the files that were downloaded to count books.
      */
     type: SourceConfigSourceType;
 
     /**
      * The directory that the translations should be downloaded to, relative to the config file.
+     * For `open-bible` sources, the directory that the scan is kept in. It must not be the directory of another source.
      */
     path: string;
+
+    /**
+     * A directory of pages of https://open.bible/bibles that were saved from a browser, relative to the config file.
+     * When set, the listing is read from them instead of downloaded (e.g. when Cloudflare blocks the download). Only for `open-bible` sources.
+     */
+    pages?: string;
+
+    /**
+     * The URL of the open.bible website. Only for `open-bible` sources.
+     */
+    url?: string;
+
+    /**
+     * The URL of available_translations.json of the API that open.bible is compared with. Only for `open-bible` sources.
+     */
+    apiUrl?: string;
 
     /**
      * The URL of the fetch.bible manifest. Only for `fetch-bible` sources.
@@ -93,7 +117,15 @@ export interface LoadedSourceConfig extends SourceConfig {
     baseDir: string;
 }
 
-const fetchBibleOnlyFields = ['manifestUrl', 'repo', 'ref'] as const;
+// The fields that only some types of sources can have
+const sourceOnlyFields = {
+    manifestUrl: 'fetch-bible',
+    repo: 'fetch-bible',
+    ref: 'fetch-bible',
+    pages: 'open-bible',
+    url: 'open-bible',
+    apiUrl: 'open-bible',
+} as const;
 
 const sourceConfigSchema = z.object({
     db: z.string().optional(),
@@ -105,7 +137,13 @@ const sourceConfigSchema = z.object({
         .array(
             z
                 .object({
-                    type: z.enum(['ebible', 'fetch-bible', 'osis', 'bsb']),
+                    type: z.enum([
+                        'ebible',
+                        'fetch-bible',
+                        'osis',
+                        'bsb',
+                        'open-bible',
+                    ]),
                     path: z.string(),
                     manifestUrl: z.url().optional(),
                     repo: z
@@ -113,16 +151,22 @@ const sourceConfigSchema = z.object({
                         .regex(/^[^/\s]+\/[^/\s]+$/, 'Must be owner/name.')
                         .optional(),
                     ref: z.string().optional(),
+                    pages: z.string().optional(),
+                    url: z.url().optional(),
+                    apiUrl: z.url().optional(),
                 })
                 .superRefine((source, ctx) => {
-                    if (source.type === 'fetch-bible') {
-                        return;
-                    }
-                    for (const field of fetchBibleOnlyFields) {
-                        if (source[field] !== undefined) {
+                    for (const [field, type] of Object.entries(
+                        sourceOnlyFields
+                    )) {
+                        if (
+                            source.type !== type &&
+                            source[field as keyof typeof sourceOnlyFields] !==
+                                undefined
+                        ) {
                             ctx.addIssue({
                                 code: 'custom',
-                                message: `${field} is only allowed for fetch-bible sources.`,
+                                message: `${field} is only allowed for ${type} sources.`,
                                 path: [field],
                             });
                         }
@@ -189,6 +233,7 @@ export function getSourceAllTranslationsOptions(
     const fetchBible = find('fetch-bible');
     const osis = find('osis');
     const bsb = find('bsb');
+    const openBible = find('open-bible');
 
     return {
         outputDir: resolve(ebible.path),
@@ -213,6 +258,21 @@ export function getSourceAllTranslationsOptions(
             osisDir: osis ? resolve(osis.path) : undefined,
             includeBsb: !!bsb,
             bsbDir: bsb ? resolve(bsb.path) : undefined,
+            openBibleDir: openBible ? resolve(openBible.path) : undefined,
+            openBibleOptions: openBible
+                ? {
+                      ...options.openBibleOptions,
+                      openBiblePagesDir: openBible.pages
+                          ? resolve(openBible.pages)
+                          : options.openBibleOptions?.openBiblePagesDir,
+                      openBibleUrl:
+                          openBible.url ??
+                          options.openBibleOptions?.openBibleUrl,
+                      apiTranslationsUrl:
+                          openBible.apiUrl ??
+                          options.openBibleOptions?.apiTranslationsUrl,
+                  }
+                : undefined,
         },
     };
 }
