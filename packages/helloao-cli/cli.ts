@@ -1263,6 +1263,10 @@ async function start() {
             'Skip downloading the Berean Standard Bible from bereanbible.com (it is then sourced from eBible)'
         )
         .option(
+            '--report <path>',
+            'Write the report of which source each translation was downloaded from, and the books each copy is missing, to this file (default: ./source-report.md, or next to the source config)'
+        )
+        .option(
             '--open-bible-dir <dir>',
             'Also scan open.bible for translations that are not in the API or have more books than the API (see scan-open-bible), keeping the scan in this directory. It must not be a directory that translations are imported from.'
         )
@@ -1294,6 +1298,9 @@ async function start() {
             ) => {
                 const sharedOptions = {
                     ...program.opts(),
+                    reportPath: options.report
+                        ? path.resolve(options.report)
+                        : undefined,
                     convertToUsx3: options.convertToUsx3,
                     bibleMultiConverterPath: options.bibleMultiConverterPath,
                     conversionConcurrency: options.conversionConcurrency,

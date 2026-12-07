@@ -101,6 +101,12 @@ export interface SourceConfig {
     conversionConcurrency?: number;
 
     /**
+     * The path of the report of which source each translation was downloaded from (and what each copy is missing), relative to the config file.
+     * Defaults to source-report.md next to the config file.
+     */
+    report?: string;
+
+    /**
      * The sources that translations should be downloaded from, and the directories they are downloaded to.
      * Sources that are left out are not downloaded from (except for eBible, which is required).
      */
@@ -133,6 +139,7 @@ const sourceConfigSchema = z.object({
     convertToUsx3: z.boolean().optional(),
     bibleMultiConverterPath: z.string().optional(),
     conversionConcurrency: z.number().int().positive().optional(),
+    report: z.string().optional(),
     sources: z
         .array(
             z
@@ -245,6 +252,9 @@ export function getSourceAllTranslationsOptions(
             conversionConcurrency: config.conversionConcurrency,
             ...withoutUndefined(options),
             db: options.db ?? (config.db ? resolve(config.db) : undefined),
+            reportPath:
+                options.reportPath ??
+                resolve(config.report ?? 'source-report.md'),
             ignorelist: [
                 ...(config.ignorelist ?? []),
                 ...(options.ignorelist ?? []),

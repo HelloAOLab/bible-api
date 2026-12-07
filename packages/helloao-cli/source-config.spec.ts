@@ -78,6 +78,24 @@ describe('source config', () => {
         expect(options.includeBsb).toBe(false);
         expect(options.openBibleDir).toBeUndefined();
         expect(options.db).toBeUndefined();
+        expect(options.reportPath).toBe(path.resolve(dir, 'source-report.md'));
+    });
+
+    it('should resolve the report path relative to the config file', async () => {
+        writeConfig({
+            report: './reports/sources.md',
+            sources: [{ type: 'ebible', path: 'ebible' }],
+        });
+        const config = await loadSourceConfig(configPath);
+        expect(getSourceAllTranslationsOptions(config).options.reportPath).toBe(
+            path.resolve(dir, 'reports/sources.md')
+        );
+        // The command line overrides the config
+        expect(
+            getSourceAllTranslationsOptions(config, {
+                reportPath: '/other.md',
+            }).options.reportPath
+        ).toBe('/other.md');
     });
 
     it('should resolve the open.bible scan paths', async () => {

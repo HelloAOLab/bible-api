@@ -76,6 +76,19 @@ import {
 import { loadMetadataOverride } from './meta.js';
 import { fetchBsbTranslation, BSB_TRANSLATION_ID } from './bsb.js';
 import {
+    chooseSources,
+    copyBooksFromList,
+    createSourceReport,
+    DuplicateTranslation,
+    findDuplicateTranslations,
+    formatGaps,
+    hasCertainGap,
+    isEBibleCopy,
+    readTranslationBooks,
+    SourceChoice,
+    updateSourceChoiceGaps,
+} from './source-choices.js';
+import {
     OPEN_BIBLE_REPORT_FILE,
     OpenBibleScanResult,
     scanOpenBible,
@@ -269,11 +282,21 @@ export interface SourceFetchBibleTranslationsOptions
      * The fetch.bible translations to use. If omitted, then they will be downloaded from fetch.bible.
      */
     catalog?: FetchBibleCatalogEntry[];
+
+    /**
+     * The fetch.bible IDs of translations that should be downloaded from fetch.bible even though eBible provides them
+     * (because fetch.bible's copy has more books, see chooseSources()).
+     */
+    preferredIds?: string[];
 }
 
 export interface SourceAllTranslationsOptions extends Omit<
     SourceFetchBibleTranslationsOptions,
-    'ebibleDir' | 'includeEBible' | 'ebibleCoverage' | 'catalog'
+    | 'ebibleDir'
+    | 'includeEBible'
+    | 'ebibleCoverage'
+    | 'catalog'
+    | 'preferredIds'
 > {
     /**
      * Whether translations that eBible doesn't provide should be downloaded from fetch.bible.
@@ -327,6 +350,12 @@ export interface SourceAllTranslationsOptions extends Omit<
      * The options for the open.bible scan.
      */
     openBibleOptions?: Omit<ScanOpenBibleOptions, 'catalog' | 'date'>;
+
+    /**
+     * The path that the report of which source each translation was downloaded from is written to.
+     * Defaults to source-report.md in the current directory.
+     */
+    reportPath?: string;
 }
 
 /**
@@ -347,6 +376,16 @@ export interface SourceTranslationsResult {
      * The result of scanning open.bible, if it was scanned.
      */
     openBible?: OpenBibleScanResult;
+
+    /**
+     * The translations that are available from both eBible and fetch.bible, and which copy was used.
+     */
+    sourceChoices?: SourceChoice[];
+
+    /**
+     * The translation IDs that are in more than one of the source directories.
+     */
+    duplicates?: DuplicateTranslation[];
 
     /**
      * The IDs of the translations that the source does not provide files for.
@@ -1588,6 +1627,57 @@ function matchesTranslation(
  * Determines whether the given eBible source is in the given ignore list.
  * The ignore list can contain eBible IDs or API translation IDs.
  */
+/**
+ * Uses the books of eBible's copy of a translation that was downloaded before, if it is in the given directory.
+ * The copy is only used if it has as many books in each part of the Bible as eBible's catalog says, so that an outdated copy isn't used.
+ */
+async function useDownloadedEBibleBooks(
+    choice: SourceChoice,
+    dir: string
+): Promise<void> {
+    if (!isEBibleCopy(dir)) return;
+    const books = await readTranslationBooks(dir);
+    if (!books) return;
+    const copy = copyBooksFromList(books);
+    if (
+        copy.OT === choice.ebible.OT &&
+        copy.NT === choice.ebible.NT &&
+        copy.DC === choice.ebible.DC
+    ) {
+        choice.ebible.books = copy.books;
+    }
+}
+
+/**
+ * Clears the download records of the given eBible and fetch.bible translations, so that they are downloaded again when they are next chosen.
+ */
+async function clearDownloadRecords(
+    options: { useDatabase?: boolean; db?: string | null },
+    ids: { EBibleSource: string[]; FetchBibleSource: string[] }
+): Promise<void> {
+    if (
+        options.useDatabase === false ||
+        (ids.EBibleSource.length === 0 && ids.FetchBibleSource.length === 0)
+    ) {
+        return;
+    }
+    const db = await database.getDb(options.db);
+    try {
+        const clearEBible = db.prepare(
+            'UPDATE EBibleSource SET usfmDownloadDate = NULL, usfmDownloadPath = NULL WHERE id = @id;'
+        );
+        const clearFetchBible = db.prepare(
+            'UPDATE FetchBibleSource SET downloadDate = NULL, downloadPath = NULL WHERE id = @id;'
+        );
+        db.transaction(() => {
+            for (const id of ids.EBibleSource) clearEBible.run({ id });
+            for (const id of ids.FetchBibleSource) clearFetchBible.run({ id });
+        })();
+    } finally {
+        db.close();
+    }
+}
+
 function isEBibleSourceIgnored(
     source: EBibleSource,
     ignorelist: string[]
@@ -2310,8 +2400,14 @@ export async function sourceFetchBibleTranslations(
             );
             let removed = 0;
 
+            const preferred = new Set(
+                (options.preferredIds ?? []).map((id) => id.toLowerCase())
+            );
             let providedByEBible = 0;
             selected = selected.filter((entry) => {
+                if (preferred.has(entry.source.id.toLowerCase())) {
+                    return true;
+                }
                 if (isCoveredByEBible(entry.source, coverage)) {
                     providedByEBible++;
                     const fetchBiblePath = path.resolve(
@@ -2358,6 +2454,9 @@ export async function sourceFetchBibleTranslations(
         }
 
         let sourceUpsert: Sql.Statement | null = null;
+        const preferredIds = new Set(
+            (options.preferredIds ?? []).map((id) => id.toLowerCase())
+        );
         if (db) {
             const sourceExists = db.prepare(
                 'SELECT sha256, gitTreeSha, downloadDate, downloadPath, usfmPreprocessingVersion FROM FetchBibleSource WHERE id = @id;'
@@ -2386,7 +2485,10 @@ export async function sourceFetchBibleTranslations(
                     !existing ||
                     !existing.downloadDate ||
                     existing.downloadPath !== outputPath ||
-                    !existsSync(outputPath)
+                    !existsSync(outputPath) ||
+                    // The directory holds eBible's copy, which this one replaces
+                    (preferredIds.has(entry.source.id.toLowerCase()) &&
+                        !isFetchBibleTranslationDir(outputPath))
                 ) {
                     newSources++;
                     return true;
@@ -2441,12 +2543,20 @@ export async function sourceFetchBibleTranslations(
             `);
         } else if (!overwrite) {
             const before = selected.length;
-            selected = selected.filter(
-                (entry) =>
-                    !existsSync(
-                        path.resolve(outputDir, entry.source.translationId)
-                    )
-            );
+            selected = selected.filter((entry) => {
+                const outputPath = path.resolve(
+                    outputDir,
+                    entry.source.translationId
+                );
+                if (!existsSync(outputPath)) {
+                    return true;
+                }
+                // A translation that replaces eBible's copy is downloaded over it when they share a directory.
+                return (
+                    preferredIds.has(entry.source.id.toLowerCase()) &&
+                    !isFetchBibleTranslationDir(outputPath)
+                );
+            });
             logger.log(
                 `Skipped ${before - selected.length} translations that already exist in ${outputDir}. Use --overwrite to download them anyway.`
             );
@@ -2630,6 +2740,7 @@ export async function sourceAllTranslations(
         includeBsb = true,
         openBibleDir,
         openBibleOptions,
+        reportPath = path.resolve('source-report.md'),
         ...sourceOptions
     } = options;
     const fetchBibleDir = options.fetchBibleDir ?? outputDir;
@@ -2729,6 +2840,42 @@ export async function sourceAllTranslations(
         (entry) => !isCoveredByEBible(entry.source, ebibleCatalogCoverage)
     );
 
+    // Translations that both eBible and fetch.bible have are downloaded from the one with the most books.
+    const choices = chooseSources(ebibleAvailable, catalog);
+    const isChoiceSelected = (choice: SourceChoice) =>
+        requested.size === 0 ||
+        [choice.translationId, choice.ebible.id, choice.fetchBible.id].some(
+            (id) => requested.has(id.toLowerCase())
+        );
+    const fromFetchBible = new Map(
+        choices
+            .filter((c) => c.chosen === 'fetch-bible')
+            .map((c) => [c.fetchBible.id, c])
+    );
+    // The books of eBible's copies that were downloaded before, which the counts in eBible's catalog don't list.
+    // Read now, since a copy is replaced when fetch.bible's copy is chosen instead.
+    for (const choice of choices) {
+        await useDownloadedEBibleBooks(
+            choice,
+            path.resolve(outputDir, choice.translationId)
+        );
+    }
+    // fetch.bible's copy keeps eBible's translation ID, so that the translation keeps its ID in the API
+    const fetchBibleCatalog = catalog.map((entry) => {
+        const choice = fromFetchBible.get(entry.source.id);
+        return choice
+            ? {
+                  ...entry,
+                  source: {
+                      ...entry.source,
+                      translationId: choice.translationId,
+                  },
+              }
+            : entry;
+    });
+    const separateFetchBibleDir =
+        path.resolve(fetchBibleDir) !== path.resolve(outputDir);
+
     logger.log('');
     logger.log('TRANSLATION SOURCES:');
     logger.log(`   eBible: ${ebibleAvailable.length} translations`);
@@ -2737,7 +2884,10 @@ export async function sourceAllTranslations(
             `   fetch.bible: ${catalog.length} translations (${catalog.length - fetchBibleOnly.length} are also available from eBible)`
         );
         logger.log(
-            `   Translations that will be sourced from fetch.bible: ${fetchBibleOnly.length}`
+            `   Translations that will be sourced from fetch.bible: ${fetchBibleOnly.length + fromFetchBible.size}`
+        );
+        logger.log(
+            `   (${fromFetchBible.size} of them are also on eBible, but fetch.bible has more books)`
         );
     }
     if (includeOsis) {
@@ -2753,13 +2903,42 @@ export async function sourceAllTranslations(
     }
     logger.log('');
 
+    // The download records of the copies that were removed, so that they are downloaded again if they are chosen later
+    const clearedDownloads = {
+        EBibleSource: [] as string[],
+        FetchBibleSource: [] as string[],
+    };
+
+    // When eBible's copy is used and it shares a directory with fetch.bible, an earlier fetch.bible copy is in the way:
+    // eBible's download would be merged into it.
+    if (includeFetchBible && !separateFetchBibleDir) {
+        for (const choice of choices) {
+            const dir = path.resolve(outputDir, choice.translationId);
+            if (
+                choice.chosen === 'ebible' &&
+                isChoiceSelected(choice) &&
+                isFetchBibleTranslationDir(dir)
+            ) {
+                logger.log(
+                    `Removing the fetch.bible copy of ${choice.translationId} (${dir}) so that eBible's copy, which has at least as many books, can replace it.`
+                );
+                await rm(dir, { recursive: true, force: true });
+                clearedDownloads.FetchBibleSource.push(choice.fetchBible.id);
+            }
+        }
+    }
+
     logger.log('=== Sourcing translations from eBible ===');
     const ebibleResult = await sourceTranslations(outputDir, translations, {
         ...sourceOptions,
         convertToUsx3,
         bibleMultiConverterPath,
         sources: ebibleSources,
-        ignorelist: otherSourcesIgnorelist,
+        // The translations whose fetch.bible copy is used aren't downloaded from eBible
+        ignorelist: [
+            ...otherSourcesIgnorelist,
+            ...[...fromFetchBible.values()].map((c) => c.ebible.id),
+        ],
     });
 
     // Translations that eBible lists but doesn't provide files for can be sourced from fetch.bible instead.
@@ -2795,12 +2974,46 @@ export async function sourceAllTranslations(
                 ...sourceOptions,
                 convertToUsx3,
                 bibleMultiConverterPath,
-                catalog,
+                catalog: fetchBibleCatalog,
                 ebibleCoverage,
                 ebibleDir: outputDir,
                 ignorelist: otherSourcesIgnorelist,
+                preferredIds: [...fromFetchBible.keys()],
             }
         );
+
+        // Remove the copies that were replaced, so that only one copy of each translation is imported
+        for (const choice of choices) {
+            if (!isChoiceSelected(choice)) continue;
+            const ebiblePath = path.resolve(outputDir, choice.translationId);
+            const fetchBiblePath = path.resolve(
+                fetchBibleDir,
+                choice.translationId
+            );
+            if (
+                choice.chosen === 'fetch-bible' &&
+                isFetchBibleTranslationDir(fetchBiblePath)
+            ) {
+                if (separateFetchBibleDir && isEBibleCopy(ebiblePath)) {
+                    logger.log(
+                        `Removing eBible's copy of ${choice.translationId} (${ebiblePath}) because fetch.bible's copy has more books.`
+                    );
+                    await rm(ebiblePath, { recursive: true, force: true });
+                }
+                clearedDownloads.EBibleSource.push(choice.ebible.id);
+            } else if (
+                choice.chosen === 'ebible' &&
+                separateFetchBibleDir &&
+                isEBibleCopy(ebiblePath) &&
+                isFetchBibleTranslationDir(fetchBiblePath)
+            ) {
+                logger.log(
+                    `Removing the fetch.bible copy of ${choice.translationId} (${fetchBiblePath}) because eBible's copy has at least as many books.`
+                );
+                await rm(fetchBiblePath, { recursive: true, force: true });
+                clearedDownloads.FetchBibleSource.push(choice.fetchBible.id);
+            }
+        }
     }
 
     const osisResult: SourceTranslationsResult = {
@@ -2869,6 +3082,41 @@ export async function sourceAllTranslations(
         }
     }
 
+    await clearDownloadRecords(sourceOptions, clearedDownloads);
+
+    // Report which copy of each translation was used, and what it is missing
+    for (const choice of choices) {
+        if (choice.chosen === 'ebible') {
+            // The copy that is used is the one on disk
+            const books = await readTranslationBooks(
+                path.resolve(outputDir, choice.translationId)
+            );
+            if (
+                books &&
+                isEBibleCopy(path.resolve(outputDir, choice.translationId))
+            ) {
+                choice.ebible = {
+                    id: choice.ebible.id,
+                    ...copyBooksFromList(books),
+                };
+            }
+        }
+        updateSourceChoiceGaps(choice);
+    }
+    result.sourceChoices = choices;
+    result.duplicates = await findDuplicateTranslations(sourceDirs);
+    try {
+        await writeFile(
+            reportPath,
+            createSourceReport(choices, result.duplicates, result.openBible)
+        );
+    } catch (err) {
+        logger.error(
+            `Could not write the source report to ${reportPath}:`,
+            err
+        );
+    }
+
     const fetchBibleDownloaded = new Set(fetchBibleResult.downloaded);
     result.downloaded = [
         ...ebibleResult.downloaded,
@@ -2908,6 +3156,29 @@ export async function sourceAllTranslations(
         );
     }
     logger.log(`   Errored: ${result.failed.length}`);
+    if (choices.length > 0) {
+        const missing = choices.filter((c) => hasCertainGap(c.gaps));
+        const possiblyMissing = choices.filter(
+            (c) => c.gaps.length > 0 && !hasCertainGap(c.gaps)
+        );
+        logger.log(
+            `   Translations on both eBible and fetch.bible: ${choices.length} (${fromFetchBible.size} used fetch.bible's copy because it has more books)`
+        );
+        logger.log(
+            `   The copy that is used is missing books that the other copy has: ${missing.length} (and ${possiblyMissing.length} may be)`
+        );
+        for (const choice of missing) {
+            logger.log(
+                `      ${choice.translationId} (${choice.chosen}): ${formatGaps(choice.gaps)}`
+            );
+        }
+    }
+    if (result.duplicates.length > 0) {
+        logger.log(
+            `   Translation IDs in more than one source directory: ${result.duplicates.map((d) => d.translationId).join(', ')}`
+        );
+    }
+    logger.log(`   Source report: ${reportPath}`);
     if (result.openBible) {
         const { changes } = result.openBible;
         logger.log(
