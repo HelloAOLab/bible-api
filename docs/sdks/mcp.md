@@ -9,7 +9,7 @@ The Free Use Bible MCP server gives AI assistants and coding agents direct, word
 
 - **Hosted MCP endpoint:** `https://free-use-bible-mcp.ao-lab.workers.dev/mcp` (Streamable HTTP, stateless, free to use)
 - **Interactive setup page:** [`https://free-use-bible-mcp.ao-lab.workers.dev/`](https://free-use-bible-mcp.ao-lab.workers.dev/)
-- **Source package:** [`packages/seed-bible-mcp`](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp)
+- **Source:** [`workers/seed-bible-mcp`](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) in the Seed Bible repository
 
 ## Connect your AI tool
 
@@ -66,21 +66,14 @@ When `translation` is omitted, the server honors translation codes written in th
 
 ## Self-hosting
 
-The server runs statelessly on web-standard `Request`/`Response` APIs, so the same code runs on Node.js and Cloudflare Workers.
-
-To run locally on Node.js from the [`HelloAOLab/bible-api`](https://github.com/HelloAOLab/bible-api) repository:
+The server is a stateless Cloudflare Worker built on web-standard `Request`/`Response` APIs. It lives in the [Seed Bible repository](https://github.com/HelloAOLab/seed-bible), next to the app whose code it shares. To run it locally from there:
 
 ```bash
-npm run start:mcp
-# Listens on http://localhost:8000/mcp (override port with PORT=3000)
+pnpm install
+cd workers/seed-bible-mcp
+pnpm dlx wrangler@4.127.1 dev --env alpha   # http://localhost:8787/mcp
 ```
 
-To run or deploy on Cloudflare Workers:
-
-```bash
-cd packages/seed-bible-mcp
-pnpm dev:worker   # http://localhost:8787/mcp
-pnpm deploy       # deploys to your Cloudflare account
-```
+See its [README](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) for deploying it and for the Seed Bible account endpoint.
 
 Set `BIBLE_API_BASE` if you want your MCP instance to read from a self-hosted mirror of the Free Use Bible API instead of `https://bible.helloao.org/api`.

@@ -50,6 +50,7 @@ This is the log of changes for the Free Use Bible API.
 -   `free-use-bible-api` client requests can be cancelled with an `AbortSignal` (`{ signal }`).
 -   The MCP server (`packages/seed-bible-mcp`) has a new `getVerseOfTheDay` tool.
 -   The MCP server (`packages/seed-bible-mcp`) now has a setup page. Opening its URL (`/` or `/mcp`) in a browser explains what it is and how to connect it to Claude, Claude Code, Codex, ChatGPT, VS Code, Cursor, and other apps. Apps that can add a server from their settings screens (Claude, ChatGPT, VS Code) are marked "No code" and lead with those steps. MCP clients and the JSON status response are unchanged.
+-   The MCP server moved to the Seed Bible repository ([`workers/seed-bible-mcp`](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp)), where it runs on the app's own code for Custom Brandings and content libraries. Its hosted URL is unchanged.
 
 ### :hammer_and_wrench: Tool Changes
 
