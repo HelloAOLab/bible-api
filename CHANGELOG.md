@@ -67,6 +67,10 @@ This is the log of changes for the Free Use Bible API.
     -   Can read the database, the sources, and their directories from a JSON config (`--config <path>`, or `./source.config.json` when no directory is given), like `sync`. See `source.config.example.json` and the [CLI README](./packages/helloao-cli/README.md#sourcing-translations-from-a-config).
     -   The config can set the path to `BibleMultiConverter.jar` (`bibleMultiConverterPath`).
 -   A `--bible-multi-converter-path` (or `bibleMultiConverterPath`) that doesn't exist is now an error, instead of silently falling back to another copy of the jar or asking for one.
+-   Added the `scan-open-bible` command, which finds the translations on [open.bible](https://open.bible/bibles) that aren't in the API or that have more books than the API, and tracks what open.bible adds and changes between scans (`open-bible-history.jsonl`, `open-bible-report.md`).
+    -   `source-all-translations` runs the scan with `--open-bible-dir <dir>`, or an `open-bible` source in its config.
+-   `source-all-translations` now downloads a translation that both eBible and fetch.bible have from the one whose copy has the most books (eBible when they tie), keeping eBible's translation ID, and removes the other copy so that only one is imported.
+    -   Writes `source-report.md` (`--report <path>`, or `report` in the source config), which flags translations whose copy that is used is missing books that the other copy has (e.g. the fuller copy lacks Revelation), translation IDs that are in more than one source directory, and fuller copies on open.bible.
 -   Added `source-fetch-bible-translations` and `list-fetch-bible-translations` commands.
 -   `import-translations` now accepts multiple directories.
 -   Added `fetch-osis-translations` and `convert-osis-to-usfm` commands for OSIS sources.
