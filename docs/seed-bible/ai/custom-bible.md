@@ -31,7 +31,7 @@ Then type `/mcp` in Claude Code, choose `seed-bible-account`, and sign in.
 
 ### Claude, ChatGPT, Cursor, VS Code, and other tools
 
-Add a custom MCP server or connector (in Claude and ChatGPT, under **Settings -> Connectors**) with the address above. Your tool opens the Seed Bible sign-in page the first time you use it.
+Add a custom MCP server or connector with the address above, following the [step-by-step setup](./README.md#set-it-up) for your app, but let it sign you in instead of choosing no authentication. Your tool opens the Seed Bible sign-in page the first time you use it.
 
 ## What your assistant can do
 

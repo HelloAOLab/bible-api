@@ -13,8 +13,7 @@ https://mcp.seedbible.io/mcp
 
 ## Connect your AI tool
 
-- **Claude, ChatGPT, and other AI apps:** add a custom connector with the address above, and choose **No authentication** if asked. The [integration reference](../guide/integration-reference.md#part-4-connecting-your-ai-to-the-seed-bible-mcp-server) has step-by-step instructions for each app, and how to check it works.
-- **Claude Code, Codex, Cursor, VS Code, and other coding tools:** see [Connect your AI tool](../../sdks/mcp.md#connect-your-ai-tool) on the MCP server page.
+Follow the [step-by-step setup](./README.md#set-it-up) for Claude, ChatGPT, VS Code, Cursor, Claude Code, Codex, or any other app. It takes about a minute, and most apps need no code.
 
 ## What to ask
 
