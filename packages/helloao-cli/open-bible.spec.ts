@@ -13,6 +13,7 @@ import {
     normalizeName,
     OPEN_BIBLE_HISTORY_FILE,
     OPEN_BIBLE_REPORT_FILE,
+    OPEN_BIBLE_USER_AGENT,
     OpenBibleBlockedError,
     OpenBibleEntry,
     parseOpenBibleListingPage,
@@ -262,6 +263,31 @@ describe('fetchOpenBibleCatalog()', () => {
             'https://open.bible/bibles?page=1',
         ]);
         expect(catalog.map((e) => e.slug)).toEqual(['a', 'b']);
+    });
+
+    it('should identify itself with its User-Agent', async () => {
+        const headers: Record<string, string>[] = [];
+        global.fetch = jest.fn(async (_url: string, init?: RequestInit) => {
+            headers.push(init?.headers as Record<string, string>);
+            return {
+                ok: true,
+                status: 200,
+                text: async () =>
+                    listingHtml([cardRow('1', entry({ slug: 'a' }))]),
+            };
+        }) as any;
+
+        await fetchOpenBibleCatalog();
+        expect(headers).toEqual([
+            { 'User-Agent': OPEN_BIBLE_USER_AGENT, Accept: 'text/html' },
+        ]);
+        expect(OPEN_BIBLE_USER_AGENT).toMatch(
+            /^helloao-bible-api-scanner\/\S+ \(\+https:\/\/bible\.helloao\.org\/docs\/\)$/
+        );
+
+        headers.length = 0;
+        await fetchOpenBibleCatalog({ userAgent: 'my-scanner/2.0' });
+        expect(headers[0]['User-Agent']).toBe('my-scanner/2.0');
     });
 
     it('should explain how to work around a Cloudflare block', async () => {
@@ -603,6 +629,20 @@ describe('scanOpenBible()', () => {
         (global.fetch as jest.Mock).mockClear();
         await scanOpenBible(dir, options);
         expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('should send the User-Agent with file downloads', async () => {
+        files['https://api.open.bible/artifactContent/usfm-1'] =
+            encoder.encode('\\id MAT\n');
+        await scanOpenBible(dir, {
+            catalog: [entry({ language: 'Acholi' })],
+            apiTranslations: [],
+            userAgent: 'my-scanner/2.0',
+        });
+        expect(global.fetch).toHaveBeenCalledWith(
+            'https://api.open.bible/artifactContent/usfm-1',
+            { headers: { 'User-Agent': 'my-scanner/2.0' } }
+        );
     });
 
     it('should keep going when a file cannot be downloaded', async () => {

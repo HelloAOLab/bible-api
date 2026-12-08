@@ -107,6 +107,7 @@ describe('source config', () => {
                     path: './scans/open-bible',
                     pages: './scans/open-bible-pages',
                     apiUrl: 'https://example.com/api/available_translations.json',
+                    userAgent: 'config-scanner/1.0',
                 },
             ],
         });
@@ -123,7 +124,18 @@ describe('source config', () => {
             openBibleUrl: undefined,
             apiTranslationsUrl:
                 'https://example.com/api/available_translations.json',
+            userAgent: 'config-scanner/1.0',
         });
+
+        // The command line overrides the config
+        expect(
+            getSourceAllTranslationsOptions(
+                await loadSourceConfig(configPath),
+                {
+                    openBibleOptions: { userAgent: 'cli-scanner/1.0' },
+                }
+            ).options.openBibleOptions?.userAgent
+        ).toBe('cli-scanner/1.0');
     });
 
     it('should let the given options override the config', async () => {

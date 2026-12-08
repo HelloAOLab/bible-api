@@ -27,6 +27,13 @@ export const API_TRANSLATIONS_URL =
     'https://bible.helloao.org/api/available_translations.json';
 
 /**
+ * The User-Agent that requests to open.bible are sent with.
+ * It names the project and links to it, so that open.bible can tell what the requests are and allowlist them.
+ */
+export const OPEN_BIBLE_USER_AGENT =
+    'helloao-bible-api-scanner/1.0 (+https://bible.helloao.org/docs/)';
+
+/**
  * The name of the file (in the open.bible directory) that stores the state of the last scan.
  * Used to find the translations that were added or changed since then.
  */
@@ -478,6 +485,25 @@ export interface OpenBibleCatalogOptions {
      * When set, the listing is read from these files instead of being downloaded.
      */
     openBiblePagesDir?: string;
+
+    /**
+     * The User-Agent to send with requests to open.bible (the listing and the file downloads).
+     * Defaults to OPEN_BIBLE_USER_AGENT.
+     */
+    userAgent?: string;
+}
+
+/**
+ * Gets the headers for a request to open.bible.
+ */
+export function getOpenBibleHeaders(
+    options: Pick<OpenBibleCatalogOptions, 'userAgent'>,
+    accept?: string
+): Record<string, string> {
+    return {
+        'User-Agent': options.userAgent || OPEN_BIBLE_USER_AGENT,
+        ...(accept ? { Accept: accept } : {}),
+    };
 }
 
 /**
@@ -521,7 +547,7 @@ export async function fetchOpenBibleCatalog(
     const fetchPage = async (index: number) => {
         const url = getOpenBibleListingUrl(index, options.openBibleUrl);
         const response = await fetch(url, {
-            headers: { Accept: 'text/html' },
+            headers: getOpenBibleHeaders(options, 'text/html'),
         });
         if (response.status === 403 || response.status === 503) {
             throw new OpenBibleBlockedError(url, response.status);
@@ -1271,7 +1297,7 @@ export async function scanOpenBible(
             const download = getOpenBibleTextDownload(tracked.entry)!;
             tracked.booksUrl = download.url;
             try {
-                const data = await downloadOpenBibleFile(download.url);
+                const data = await downloadOpenBibleFile(download.url, options);
                 const books = await getBooksFromDownload(data);
                 const fileName = `${safeFileName(tracked.entry.slug)}.${download.format.toLowerCase()}${data[0] === 0x50 && data[1] === 0x4b ? '.zip' : ''}`;
                 const relativePath = path.join(
@@ -1378,8 +1404,13 @@ export async function scanOpenBible(
     return { state, changes };
 }
 
-async function downloadOpenBibleFile(url: string): Promise<Uint8Array> {
-    const response = await fetch(url);
+async function downloadOpenBibleFile(
+    url: string,
+    options: Pick<OpenBibleCatalogOptions, 'userAgent'>
+): Promise<Uint8Array> {
+    const response = await fetch(url, {
+        headers: getOpenBibleHeaders(options),
+    });
     if (response.status === 403 || response.status === 503) {
         throw new OpenBibleBlockedError(url, response.status);
     }

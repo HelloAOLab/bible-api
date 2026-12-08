@@ -52,6 +52,7 @@ import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
 import {
     API_TRANSLATIONS_URL,
     OPEN_BIBLE_URL,
+    OPEN_BIBLE_USER_AGENT,
     scanOpenBible,
 } from './open-bible.js';
 import {
@@ -1275,6 +1276,10 @@ async function start() {
             'Read the open.bible listing from pages saved from a browser in this directory instead of downloading it'
         )
         .option(
+            '--open-bible-user-agent <ua>',
+            `The User-Agent to send to open.bible (default: "${OPEN_BIBLE_USER_AGENT}")`
+        )
+        .option(
             '--manifest-url <url>',
             'The URL of the fetch.bible manifest',
             FETCH_BIBLE_MANIFEST_URL
@@ -1298,6 +1303,9 @@ async function start() {
             ) => {
                 const sharedOptions = {
                     ...program.opts(),
+                    openBibleOptions: options.openBibleUserAgent
+                        ? { userAgent: options.openBibleUserAgent }
+                        : undefined,
                     reportPath: options.report
                         ? path.resolve(options.report)
                         : undefined,
@@ -1360,6 +1368,7 @@ async function start() {
                     ref: options.collectionRef,
                     openBibleDir: options.openBibleDir,
                     openBibleOptions: {
+                        ...sharedOptions.openBibleOptions,
                         openBiblePagesDir: options.openBiblePages,
                     },
                 });
@@ -1378,6 +1387,11 @@ async function start() {
             'Read the listing from pages of https://open.bible/bibles that were saved from a browser in this directory, instead of downloading it (e.g. when Cloudflare blocks the download)'
         )
         .option(
+            '--user-agent <ua>',
+            'The User-Agent to send to open.bible. It should name the project and how to contact it, so that open.bible can allowlist it.',
+            OPEN_BIBLE_USER_AGENT
+        )
+        .option(
             '--api-url <url>',
             'The URL of the available_translations.json of the API to compare with',
             API_TRANSLATIONS_URL
@@ -1394,6 +1408,7 @@ async function start() {
         .action(async (dir: string, options: any) => {
             await scanOpenBible(dir, {
                 openBiblePagesDir: options.pages,
+                userAgent: options.userAgent,
                 apiTranslationsUrl: options.apiUrl,
                 openBibleUrl: options.openBibleUrl,
                 downloadFiles: options.download !== false,

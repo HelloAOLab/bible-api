@@ -55,6 +55,11 @@ export interface SourceConfigSource {
     apiUrl?: string;
 
     /**
+     * The User-Agent to send with requests to open.bible. Only for `open-bible` sources.
+     */
+    userAgent?: string;
+
+    /**
      * The URL of the fetch.bible manifest. Only for `fetch-bible` sources.
      */
     manifestUrl?: string;
@@ -131,6 +136,7 @@ const sourceOnlyFields = {
     pages: 'open-bible',
     url: 'open-bible',
     apiUrl: 'open-bible',
+    userAgent: 'open-bible',
 } as const;
 
 const sourceConfigSchema = z.object({
@@ -161,6 +167,7 @@ const sourceConfigSchema = z.object({
                     pages: z.string().optional(),
                     url: z.url().optional(),
                     apiUrl: z.url().optional(),
+                    userAgent: z.string().min(1).optional(),
                 })
                 .superRefine((source, ctx) => {
                     for (const [field, type] of Object.entries(
@@ -281,6 +288,9 @@ export function getSourceAllTranslationsOptions(
                       apiTranslationsUrl:
                           openBible.apiUrl ??
                           options.openBibleOptions?.apiTranslationsUrl,
+                      userAgent:
+                          options.openBibleOptions?.userAgent ??
+                          openBible.userAgent,
                   }
                 : undefined,
         },
