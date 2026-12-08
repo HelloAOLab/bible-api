@@ -26,13 +26,15 @@ That matters because a model answering from memory can misquote a verse or mix u
 
 ## Set it up
 
-Pick your app below. Each one takes about a minute. Apps marked **No code** can be set up entirely from their settings screens: copy this address and paste it in.
+Pick your app. Each one takes about a minute. Apps marked **No code** can be set up entirely from their settings screens: copy this address and paste it in.
 
 ```
 https://mcp.seedbible.io/mcp
 ```
 
-### Claude <Badge text="No code" />
+<AppTabs>
+
+<AppTab title="Claude" no-code>
 
 Add it once on claude.ai or in the Claude desktop app, and it's available everywhere you use Claude, including the mobile apps.
 
@@ -45,7 +47,8 @@ Add it once on claude.ai or in the Claude desktop app, and it's available everyw
 
 Free plans can add one custom connector. On Team and Enterprise plans, an owner adds it first under **Organization settings → Connectors**; members then click **Connect** next to it in **Customize → Connectors**.
 
-### ChatGPT <Badge text="No code" />
+</AppTab>
+<AppTab title="ChatGPT" no-code>
 
 1. Open **Settings → Apps & Connectors → Advanced settings** and turn on **Developer mode**.
 2. Back in **Apps & Connectors**, click **Create**.
@@ -55,7 +58,8 @@ Free plans can add one custom connector. On Team and Enterprise plans, an owner 
 
 ChatGPT renames these menus often. If the steps don't match, search ChatGPT's help pages for "developer mode". If your ChatGPT account is through work or church (a Business, Enterprise, or Edu plan), whoever manages the account has to allow Developer mode first.
 
-### VS Code <Badge text="No code" />
+</AppTab>
+<AppTab title="VS Code" no-code>
 
 1. Open the Command Palette (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on a Mac).
 2. Run **MCP: Add Server…** and choose **HTTP**.
@@ -78,7 +82,57 @@ Add this to `.vscode/mcp.json` in your project:
 ```
 :::
 
-### Other apps <Badge text="No code" />
+</AppTab>
+<AppTab title="Cursor">
+
+1. Open **Cursor Settings → Tools & MCP** and click **New MCP Server**. Cursor opens its `mcp.json` file (`~/.cursor/mcp.json`, used in every project).
+2. Paste this in and save:
+
+   ```json
+   {
+       "mcpServers": {
+           "seed-bible": {
+               "url": "https://mcp.seedbible.io/mcp"
+           }
+       }
+   }
+   ```
+
+Back in **Tools & MCP**, Seed Bible should appear with a green dot. To use it in one project only, put the same file at `.cursor/mcp.json` in that project instead.
+
+</AppTab>
+<AppTab title="Claude Code">
+
+Run this in your terminal:
+
+```bash
+claude mcp add --transport http seed-bible https://mcp.seedbible.io/mcp
+```
+
+Add `--scope user` to use it in every project, not just the current one. Run `/mcp` inside Claude Code to check that it's connected.
+
+</AppTab>
+<AppTab title="Codex">
+
+Run this in your terminal:
+
+```bash
+codex mcp add seed-bible --url https://mcp.seedbible.io/mcp
+```
+
+Run `/mcp` inside Codex to check that it's connected. The Codex IDE extension reads the same settings, so this also sets it up there.
+
+::: details Or with a config file
+Add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.seed-bible]
+url = "https://mcp.seedbible.io/mcp"
+```
+:::
+
+</AppTab>
+<AppTab title="Other apps" no-code>
 
 Most apps that support remote MCP servers have a settings screen to add one, often under a name like **Connectors**, **Integrations**, **Tools**, or **MCP servers**. Give it these details:
 
@@ -106,51 +160,8 @@ If an app only supports local (stdio) servers in a config file, bridge to Seed B
 ```
 :::
 
-### Cursor
-
-1. Open **Cursor Settings → Tools & MCP** and click **New MCP Server**. Cursor opens its `mcp.json` file (`~/.cursor/mcp.json`, used in every project).
-2. Paste this in and save:
-
-   ```json
-   {
-       "mcpServers": {
-           "seed-bible": {
-               "url": "https://mcp.seedbible.io/mcp"
-           }
-       }
-   }
-   ```
-
-Back in **Tools & MCP**, Seed Bible should appear with a green dot. To use it in one project only, put the same file at `.cursor/mcp.json` in that project instead.
-
-### Claude Code
-
-Run this in your terminal:
-
-```bash
-claude mcp add --transport http seed-bible https://mcp.seedbible.io/mcp
-```
-
-Add `--scope user` to use it in every project, not just the current one. Run `/mcp` inside Claude Code to check that it's connected.
-
-### Codex
-
-Run this in your terminal:
-
-```bash
-codex mcp add seed-bible --url https://mcp.seedbible.io/mcp
-```
-
-Run `/mcp` inside Codex to check that it's connected. The Codex IDE extension reads the same settings, so this also sets it up there.
-
-::: details Or with a config file
-Add this to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.seed-bible]
-url = "https://mcp.seedbible.io/mcp"
-```
-:::
+</AppTab>
+</AppTabs>
 
 ## Check that it works
 
