@@ -4,6 +4,12 @@ import { onBeforeUnmount, ref } from 'vue';
 // A box of instructions for a coding agent, with a button that copies them.
 // The instructions are the slot: a fenced `text` code block written in the
 // page's markdown, so they're readable (and searchable) without JavaScript.
+// `lead` says what the instructions are for; it defaults to building an
+// extension.
+
+withDefaults(defineProps<{ lead?: string }>(), {
+    lead: 'Building with a coding agent such as Claude Code or Codex? Copy these instructions and paste them into it. It will ask what you want to build, then create the project, read the API and write, check and test the extension.',
+});
 
 const root = ref<HTMLElement | null>(null);
 const status = ref<'idle' | 'copied' | 'failed'>('idle');
@@ -42,12 +48,7 @@ onBeforeUnmount(() => clearTimeout(reset));
                 <p id="agent-bootstrap-title" class="agent-bootstrap-title">
                     Agent bootstrap
                 </p>
-                <p class="agent-bootstrap-lead">
-                    Building with a coding agent such as Claude Code or Codex?
-                    Copy these instructions and paste them into it. It will ask
-                    what you want to build, then create the project, read the
-                    API and write, check and test the extension.
-                </p>
+                <p class="agent-bootstrap-lead">{{ lead }}</p>
             </div>
             <button type="button" class="agent-bootstrap-copy" @click="copy">
                 {{

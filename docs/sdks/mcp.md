@@ -66,7 +66,7 @@ When `translation` is omitted, the server honors translation codes written in th
 
 ## Use your Seed Bible account
 
-The same server has a second endpoint, `https://mcp.seedbible.io/account/mcp`, that signs in with a Seed Bible account and lets your assistant do things in Seed Bible for you, such as setting up and running a Bible for a ministry or church. See [Connect an AI assistant to your Seed Bible account](../seed-bible/ai-assistant.md).
+The same server has a second endpoint, `https://mcp.seedbible.io/account/mcp`, that signs in with a Seed Bible account and lets your assistant do things in Seed Bible for you, such as setting up and running a Bible for a ministry or church. See [Build a custom Bible with AI](../seed-bible/ai/custom-bible.md), and [Use Seed Bible with AI](../seed-bible/ai/README.md) for research prompts and tips.
 
 ## Self-hosting
 
