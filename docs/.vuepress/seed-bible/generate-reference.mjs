@@ -56,8 +56,9 @@ const require = createRequire(import.meta.url);
 const packageJsonPath = require.resolve(`${PACKAGE}/package.json`);
 const packageDir = path.dirname(packageJsonPath);
 const { version } = require(packageJsonPath);
+// TypeDoc reads entry points as globs, which only accept `/` separators.
 const entryPointFiles = ENTRY_POINTS.map(({ types }) =>
-    realpathSync(path.join(packageDir, 'dist', types))
+    realpathSync(path.join(packageDir, 'dist', types)).replaceAll('\\', '/')
 );
 
 /**
