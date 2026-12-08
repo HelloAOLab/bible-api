@@ -7,8 +7,8 @@ description: 'Connect Claude, ChatGPT, Cursor, VS Code, Claude Code, and Codex t
 
 The Free Use Bible MCP server gives AI assistants and coding agents direct, word-for-word access to 1,500+ Bible translations, deterministic verses of the day, and [Seed Bible](https://seedbible.org) reading links over the [Model Context Protocol](https://modelcontextprotocol.io). Instead of quoting Scripture from model memory or guessing chapter numbers, connected models fetch exact verses from the Free Use Bible API with no API key or account.
 
-- **Hosted MCP endpoint:** `https://free-use-bible-mcp.ao-lab.workers.dev/mcp` (Streamable HTTP, stateless, free to use)
-- **Interactive setup page:** [`https://free-use-bible-mcp.ao-lab.workers.dev/`](https://free-use-bible-mcp.ao-lab.workers.dev/)
+- **Hosted MCP endpoint:** `https://mcp.seedbible.io/mcp` (Streamable HTTP, stateless, free to use)
+- **Interactive setup page:** [`https://mcp.seedbible.io/`](https://mcp.seedbible.io/)
 - **Source:** [`workers/seed-bible-mcp`](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) in the Seed Bible repository
 
 ## Connect your AI tool
@@ -20,7 +20,7 @@ Choose your client to add the hosted server:
 Run this command in your terminal:
 
 ```bash
-claude mcp add --transport http bible https://free-use-bible-mcp.ao-lab.workers.dev/mcp
+claude mcp add --transport http bible https://mcp.seedbible.io/mcp
 ```
 
 ### OpenAI Codex CLI
@@ -28,7 +28,7 @@ claude mcp add --transport http bible https://free-use-bible-mcp.ao-lab.workers.
 Run this command in your terminal:
 
 ```bash
-codex mcp add bible --url https://free-use-bible-mcp.ao-lab.workers.dev/mcp
+codex mcp add bible --url https://mcp.seedbible.io/mcp
 ```
 
 ### Cursor, VS Code, Windsurf, and `mcp.json` clients
@@ -39,7 +39,7 @@ Add the server URL to your MCP configuration file (`.cursor/mcp.json`, `.vscode/
 {
     "mcpServers": {
         "bible": {
-            "url": "https://free-use-bible-mcp.ao-lab.workers.dev/mcp"
+            "url": "https://mcp.seedbible.io/mcp"
         }
     }
 }
@@ -47,7 +47,7 @@ Add the server URL to your MCP configuration file (`.cursor/mcp.json`, `.vscode/
 
 ### Claude Desktop, claude.ai, and ChatGPT
 
-In **Settings -> Connectors** (or **Integrations**), add a custom remote MCP connector pointing to `https://free-use-bible-mcp.ao-lab.workers.dev/mcp`. No authentication token is required.
+In **Settings -> Connectors** (or **Integrations**), add a custom remote MCP connector pointing to `https://mcp.seedbible.io/mcp`. No authentication token is required.
 
 ## Available MCP tools
 
