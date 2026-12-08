@@ -205,4 +205,4 @@ Then try: **"Make my church a Custom Branding called Grace Fellowship, with our 
 - **Writing with AI?** Have your assistant [link every Bible reference](../integrate/README.md#for-ai-assistants) it writes to Seed Bible. That needs no MCP connection.
 - **Running a ministry chatbot?** Paste an [AI system prompt](../guide/integration-reference.md#part-3-ai-system-prompts) into it so it hands out reading links.
 - **Building an AI assistant inside Seed Bible?** An extension can add a chat assistant beside the passage. See [Build extensions](../extensions/README.md).
-- **Running your own server?** See [self-hosting](../../sdks/mcp.md#self-hosting) on the MCP server page.
+- **Running your own server?** See [run your own server](./research.md#run-your-own-server).

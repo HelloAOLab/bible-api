@@ -28,15 +28,16 @@ You don't need special commands. Ask in your own words, and your assistant uses 
 
 ## What it can do
 
-| Tool | What it does |
-|---|---|
-| `listTranslations` | Finds translations from the 1,500+ in the catalog by language or name |
-| `fetchVerse` | Reads the exact text of a verse or a range of verses in one chapter |
-| `getBibleReference`, `fetchChapter` | Reads a whole chapter |
-| `getSeedBibleLink` | Gives a link to read the chapter on [Seed Bible](https://seedbible.org) |
-| `getVerseOfTheDay` | Gives the [verse of the day](../../reference/datasets/verse-of-the-day-convention.md) for today or any date, with a holiday verse on Christian holidays |
+| Tool | Parameters | What it does |
+|---|---|---|
+| `listTranslations` | Optional `language` (such as `spa` or `Spanish`) and `query` | Finds translations from the 1,500+ in the catalog by language or name, with their `id` |
+| `fetchVerse` | `reference` (such as `John 3:16` or `Gen 1:1-3 WEB`), optional `translation` | Reads the exact text of a verse or a range of verses in one chapter |
+| `getBibleReference` | `reference`, optional `translation` | Understands a reference and finds the passage, for `fetchChapter` |
+| `fetchChapter` | `id` (from `getBibleReference`) | Reads a whole chapter |
+| `getSeedBibleLink` | `reference`, optional `translation` | Gives a link to read the chapter on [Seed Bible](https://seedbible.org) |
+| `getVerseOfTheDay` | Optional `date` (`YYYY-MM-DD`), `category`, `seed`, `translation` | Gives the [verse of the day](../../reference/datasets/verse-of-the-day-convention.md) for today or any date, with a holiday verse on Christian holidays |
 
-References can name `BSB`, `WEB`, the Hebrew `WLC`, or the Greek `SBL` directly; for any other translation, your assistant finds its ID with `listTranslations`. Without one, it reads the `BSB`. Parameters and self-hosting are on the [MCP server page](../../sdks/mcp.md).
+References can name `BSB`, `WEB`, the Hebrew `WLC`, or the Greek `SBL` directly; for any other translation, your assistant finds its ID with `listTranslations` (such as `AAB` or `spa_onbv`). Without one, it reads the `BSB`.
 
 ## Tips for good research
 
@@ -48,3 +49,15 @@ References can name `BSB`, `WEB`, the Hebrew `WLC`, or the Greek `SBL` directly;
 ## Next: build with it
 
 Sign in with your Seed Bible account at `https://mcp.seedbible.io/account/mcp`, and the same assistant can turn your research into a Bible for your ministry or church: your branding, and your sermons, videos, and articles beside the passages they're about. See [Build a custom Bible with AI](./custom-bible.md).
+
+## Run your own server
+
+The server is a stateless Cloudflare Worker built on web-standard `Request`/`Response` APIs. It lives in the [Seed Bible repository](https://github.com/HelloAOLab/seed-bible), next to the app whose code it shares. To run it locally from there:
+
+```bash
+pnpm install
+cd workers/seed-bible-mcp
+pnpm dlx wrangler@4.127.1 dev --env alpha   # http://localhost:8787/mcp
+```
+
+See its [README](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) for deploying it. Set `BIBLE_API_BASE` if you want your server to read from a self-hosted mirror of the Free Use Bible API instead of `https://bible.helloao.org/api`.
