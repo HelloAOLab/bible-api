@@ -38,6 +38,7 @@ cli.js
 bible-api.*
 free-use-bible-api.*
 sources
+source-report.md
 tools/BibleMultiConverter
 audio
 

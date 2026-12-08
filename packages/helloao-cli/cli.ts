@@ -50,6 +50,11 @@ import { sync } from './sync.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
 import {
+    API_TRANSLATIONS_URL,
+    OPEN_BIBLE_URL,
+    scanOpenBible,
+} from './open-bible.js';
+import {
     FETCH_BIBLE_COLLECTION_REF,
     FETCH_BIBLE_COLLECTION_REPO,
     FETCH_BIBLE_MANIFEST_URL,
@@ -1258,6 +1263,18 @@ async function start() {
             'Skip downloading the Berean Standard Bible from bereanbible.com (it is then sourced from eBible)'
         )
         .option(
+            '--report <path>',
+            'Write the report of which source each translation was downloaded from, and the books each copy is missing, to this file (default: ./source-report.md, or next to the source config)'
+        )
+        .option(
+            '--open-bible-dir <dir>',
+            'Also scan open.bible for translations that are not in the API or have more books than the API (see scan-open-bible), keeping the scan in this directory. It must not be a directory that translations are imported from.'
+        )
+        .option(
+            '--open-bible-pages <dir>',
+            'Read the open.bible listing from pages saved from a browser in this directory instead of downloading it'
+        )
+        .option(
             '--manifest-url <url>',
             'The URL of the fetch.bible manifest',
             FETCH_BIBLE_MANIFEST_URL
@@ -1281,6 +1298,9 @@ async function start() {
             ) => {
                 const sharedOptions = {
                     ...program.opts(),
+                    reportPath: options.report
+                        ? path.resolve(options.report)
+                        : undefined,
                     convertToUsx3: options.convertToUsx3,
                     bibleMultiConverterPath: options.bibleMultiConverterPath,
                     conversionConcurrency: options.conversionConcurrency,
@@ -1300,6 +1320,8 @@ async function start() {
                         'manifestUrl',
                         'collectionRepo',
                         'collectionRef',
+                        'openBibleDir',
+                        'openBiblePages',
                     ].filter(
                         (key) => command.getOptionValueSource(key) === 'cli'
                     );
@@ -1336,9 +1358,47 @@ async function start() {
                     manifestUrl: options.manifestUrl,
                     repo: options.collectionRepo,
                     ref: options.collectionRef,
+                    openBibleDir: options.openBibleDir,
+                    openBibleOptions: {
+                        openBiblePagesDir: options.openBiblePages,
+                    },
                 });
             }
         );
+
+    program
+        .command('scan-open-bible <dir>')
+        .description(
+            'Scans https://open.bible/bibles for translations that are not in the API, or that have more books than the API has.\n' +
+                'The scan is kept in <dir>: every scan compares the listing with the last one, appends what was added, changed, and removed to open-bible-history.jsonl, and writes open-bible-report.md. ' +
+                'The USFM/USX files of translations that may be new or expanded are downloaded into <dir>/downloads to count their books.'
+        )
+        .option(
+            '--pages <dir>',
+            'Read the listing from pages of https://open.bible/bibles that were saved from a browser in this directory, instead of downloading it (e.g. when Cloudflare blocks the download)'
+        )
+        .option(
+            '--api-url <url>',
+            'The URL of the available_translations.json of the API to compare with',
+            API_TRANSLATIONS_URL
+        )
+        .option(
+            '--open-bible-url <url>',
+            'The URL of open.bible',
+            OPEN_BIBLE_URL
+        )
+        .option(
+            '--no-download',
+            "Don't download USFM/USX files to count books. Book counts are then estimated from open.bible's labels."
+        )
+        .action(async (dir: string, options: any) => {
+            await scanOpenBible(dir, {
+                openBiblePagesDir: options.pages,
+                apiTranslationsUrl: options.apiUrl,
+                openBibleUrl: options.openBibleUrl,
+                downloadFiles: options.download !== false,
+            });
+        });
 
     program
         .command('list-fetch-bible-translations [search]')

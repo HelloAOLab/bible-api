@@ -11,8 +11,8 @@
         "selectLanguage": "Seleziona la lingua"
     },
     "home": {
-        "milestone": "Festeggiamo oltre 128.000.000 di richieste API quest'anno!",
-        "tagline": "Un'API JSON per le Sacre Scritture, facile da usare e ricca di funzionalità.",
+        "milestone": "Festeggiamo oltre 131.000.000 di richieste API quest'anno!",
+        "tagline": "Accesso gratuito alle Scritture e strumenti per il cristianesimo nel mondo.",
         "quickStart": "Avvio rapido",
         "more": "Insieme possiamo costruire un ecosistema aperto per il cristianesimo globale.",
         "learnMore": "Saperne di più",
@@ -29,7 +29,7 @@
         "frontierDetail": "Inizia subito, **senza complicazioni burocratiche** .",
         "compareLink": "Confrontateci con altre API bibliche.",
         "translationsTitle": "Traduzioni della Bibbia",
-        "translationsBody": "{{ count }} traduzioni in formato JSON statico, con intestazioni, poesie, interruzioni di riga e note a piè di pagina mantenute intatte.",
+        "translationsBody": "{{ count }} traduzioni in JSON facile da usare e completo, con intestazioni, poesie, interruzioni di riga e note a piè di pagina mantenute intatte.",
         "translationsLink": "Riferimento API",
         "audioTitle": "Audio della Bibbia",
         "audioBody": "Le Sacre Scritture vengono lette ad alta voce in modo chiaro e drammatizzato, per facilitarne l'ascolto e la comprensione.",

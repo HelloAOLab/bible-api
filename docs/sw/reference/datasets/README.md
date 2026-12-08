@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` hupakua orodha ya mistari na kuchagua kutoka kwayo. Chaguo `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` kutoka kwenye orodha ambayo tayari unayo.
 -   SDK ya Kotlin ina `getVerseOfTheDay(date?, seed?, category?)` na `pickVerseOfTheDay(verses, date?, seed?, category?)` , ambazo huchukua tarehe kama kamba `YYYY-MM-DD` .
 -   Swift SDK ina `getVerseOfTheDay(date:seed:category:)` na `pickVerseOfTheDay(_:date:seed:category:holidays:)` , ambazo huchukua tarehe kama kamba `YYYY-MM-DD` au `Date` (tarehe yake ya kalenda katika eneo la sasa la saa inatumika).
--   [Seva ya MCP](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) ina kifaa `getVerseOfTheDay` kinachorudisha mstari wa siku pamoja na maandishi yake.
+-   [Seva ya MCP](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) ina kifaa `getVerseOfTheDay` kinachorudisha mstari wa siku pamoja na maandishi yake.
 -   Kifurushi cha `@helloao/tools` kina orodha sawa na kitendakazi `getVerseOfTheDay(date?, { seed?, category? }?)` katika `@helloao/tools/generation/verse-of-the-day.js` .
 
 ### Leseni

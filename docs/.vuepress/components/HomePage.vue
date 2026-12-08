@@ -209,119 +209,61 @@ const FAQ_ANSWERS: Record<FaqId, true> = {
     nonCommercial: true,
 };
 
-/* ---------- motion: confetti and the struck words (the relay is RelayTimeline.vue) ---------- */
+/* ---------- motion: the struck words (the relay is RelayTimeline.vue) ---------- */
 
 const reducedMotion = () =>
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-const milestone = ref<'party' | 'settle' | ''>('');
+/* The string of lights hung from the milestone band: a row of swags, each a
+   wire that sags between two hooks tucked behind the band, with bulbs
+   hanging off it. The swags vary in depth so the strand looks hand hung.
+   CSS does the blinking. Tones: 0 red, 1 green, alternating. */
+const TONES = [0, 1];
+// One swag's drawing width. CSS sizes each swag to about an eighth of the
+// screen, so a desktop shows about 8 loops and a phone 2 or 3.
+const SWAG = 210;
+const swags = Array.from({ length: 16 }, (_, i) => {
+    const depth = [26, 31, 23, 29][i % 4];
+    // A quadratic from (0, -3) to (SWAG, -3) whose lowest point is `depth`.
+    const cy = 2 * depth + 3;
+    const at = (t: number) => {
+        const u = 1 - t;
+        const x = 2 * u * t * (SWAG / 2) + t * t * SWAG;
+        const y = u * u * -3 + 2 * u * t * cy + t * t * -3;
+        const dy = 2 * u * (cy + 3) + 2 * t * (-3 - cy);
+        const dx = SWAG;
+        // Bulbs hang mostly down, leaning a little with the wire.
+        const lean = (Math.atan2(dy, dx) * 180) / Math.PI;
+        return { x, y, r: lean * 0.55 };
+    };
+    return {
+        wire: `M0 -3 Q${SWAG / 2} ${cy} ${SWAG} -3`,
+        bulbs: [0.17, 0.33, 0.5, 0.67, 0.83].map((t, k) => ({
+            ...at(t),
+            tone: TONES[(i * 5 + k) % TONES.length],
+        })),
+    };
+});
+
+/* The banner text, split so only the number ("131+ million", or the
+   number in each translation) blinks white, green, red. */
+const NUMBER =
+    /[0-9\u09e6-\u09ef](?:[0-9\u09e6-\u09ef.,\s]*[0-9\u09e6-\u09ef])?\+?(?:\s*million|億[0-9,]*万|亿)?\+?/;
+const milestoneParts = computed(() => {
+    const text = labels.value.home.milestone;
+    const m = text.match(NUMBER);
+    if (!m || m.index === undefined) return [{ t: text, blink: false }];
+    return [
+        { t: text.slice(0, m.index), blink: false },
+        { t: m[0], blink: true },
+        { t: text.slice(m.index + m[0].length), blink: false },
+    ].filter((p) => p.t);
+});
 const struck = ref<HTMLElement>();
 const struckArmed = ref(false);
 const struckOn = ref(false);
 
 const cleanups: (() => void)[] = [];
-
-/* A confetti burst on load, in bright colours. The banner text cycles the
-   same colours and is back to white at 2.75s; the confetti runs 30% longer,
-   ending at about 3.6s. Skipped for reduced motion. */
-function confetti() {
-    if (reducedMotion()) return;
-    milestone.value = 'party';
-    const c = document.createElement('canvas');
-    c.className = 'fuba-confetti';
-    c.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(c);
-    const x = c.getContext('2d')!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    let W = 0;
-    let H = 0;
-    const size = () => {
-        W = innerWidth;
-        H = innerHeight;
-        c.width = W * dpr;
-        c.height = H * dpr;
-        x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    size();
-    addEventListener('resize', size);
-    const tones = [
-        '#ff3b5c',
-        '#ffb400',
-        '#2f80ff',
-        '#00c389',
-        '#8b5cf6',
-        '#ff6a00',
-        '#ff2d95',
-        '#00b8d9',
-    ];
-    const N = W < 620 ? 90 : 170;
-    const P = Array.from({ length: N }, (_, i) => {
-        const left = i % 2 === 0;
-        return {
-            x: left ? -10 : W + 10,
-            y: H * (0.35 + Math.random() * 0.35),
-            vx: (left ? 1 : -1) * (4 + Math.random() * 9) * (W / 1280 + 0.4),
-            vy: -(8 + Math.random() * 10),
-            w: 5 + Math.random() * 6,
-            h: 8 + Math.random() * 8,
-            r: Math.random() * 6.3,
-            vr: (Math.random() - 0.5) * 0.35,
-            t: Math.random() * 6.3,
-            term: 1.8 + Math.random() * 1.8,
-            col: tones[i % tones.length],
-            round: Math.random() < 0.3,
-        };
-    });
-    const start = performance.now();
-    const DUR = 3575;
-    let raf = 0;
-    const stop = () => {
-        cancelAnimationFrame(raf);
-        c.remove();
-        removeEventListener('resize', size);
-    };
-    const frame = (now: number) => {
-        const k = now - start;
-        x.clearRect(0, 0, W, H);
-        const fade = k > DUR - 900 ? Math.max(0, (DUR - k) / 900) : 1;
-        if (k > 2000 && milestone.value === 'party') {
-            milestone.value = 'settle';
-            setTimeout(() => {
-                milestone.value = '';
-            }, 800);
-        }
-        x.globalAlpha = fade;
-        P.forEach((p) => {
-            p.vy = Math.min(p.vy + 0.22, p.term);
-            p.vx *= 0.985;
-            p.x += p.vx;
-            p.y += p.vy;
-            p.r += p.vr;
-            p.t += 0.12;
-            x.save();
-            x.translate(p.x + Math.sin(p.t) * 2, p.y);
-            x.rotate(p.r);
-            x.fillStyle = p.col;
-            if (p.round) {
-                x.beginPath();
-                x.arc(0, 0, p.w / 2, 0, 6.283);
-                x.fill();
-            } else {
-                x.fillRect(
-                    -p.w / 2,
-                    (-p.h / 2) * Math.abs(Math.cos(p.t)),
-                    p.w,
-                    p.h * Math.abs(Math.cos(p.t)) + 1
-                );
-            }
-            x.restore();
-        });
-        if (k < DUR) raf = requestAnimationFrame(frame);
-        else stop();
-    };
-    raf = requestAnimationFrame(frame);
-    cleanups.push(stop);
-}
 
 /** Runs `then` once `el` is this far into view. */
 function whenVisible(
@@ -356,7 +298,6 @@ const englishLines = computed(() =>
 );
 
 onMounted(() => {
-    confetti();
     if ('IntersectionObserver' in window) {
         struckArmed.value = true;
         whenVisible(struck.value, 0.25, () => {
@@ -372,10 +313,36 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="fuba-page fuba-home">
-        <div class="milestone" :class="milestone">
+        <div class="milestone">
             <p>
-                <span>{{ labels.home.milestone }}</span>
+                <span class="sr-only">{{ labels.home.milestone }}</span>
+                <span aria-hidden="true"
+                    ><span
+                        v-for="(g, i) in milestoneParts"
+                        :key="i"
+                        :class="{ blink: g.blink }"
+                        >{{ g.t }}</span
+                    ></span
+                >
             </p>
+        </div>
+        <div class="lights" aria-hidden="true">
+            <svg
+                v-for="(swag, i) in swags"
+                :key="i"
+                :viewBox="`0 -4 ${SWAG} 52`"
+            >
+                <path :d="swag.wire" class="wire" />
+                <g
+                    v-for="(b, k) in swag.bulbs"
+                    :key="k"
+                    :class="`bulb t${b.tone}`"
+                    :transform="`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.r.toFixed(1)})`"
+                >
+                    <rect x="-2.4" y="0" width="4.8" height="5.1" rx="0.9" />
+                    <ellipse cx="0" cy="11.1" rx="4.35" ry="6.6" />
+                </g>
+            </svg>
         </div>
 
         <main>
@@ -896,22 +863,14 @@ onBeforeUnmount(() => {
 // The shared pieces (tokens, buttons, verses, the build card, the FAQ) are in
 // styles/pages.scss.
 
-// The confetti is drawn on a canvas appended to <body>.
-.fuba-confetti {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 70;
-}
-
 .fuba-page.fuba-home {
     /* ---------- the milestone ----------
-       A thin black band under the navbar, plus a one-time confetti burst on
-       load. To retire it, remove the .milestone element, these rules and the
-       confetti() call. */
+       A thin black band under the navbar with a strand of Christmas lights
+       hung from it. To retire the lights, remove the .lights element, the
+       swags constant and the .lights rules. */
     .milestone {
+        position: relative;
+        z-index: 2;
         background: #0d0d0d;
         color: #ffffff;
         text-align: center;
@@ -925,32 +884,61 @@ onBeforeUnmount(() => {
     .milestone p {
         margin: 0;
     }
-    /* while the confetti falls, the banner text runs through the confetti
-       colours, then fades back to white */
-    .milestone span {
-        color: #fff;
-        transition: color 0.75s ease;
+    /* The strand sits just under the band and behind it, so each hook
+       disappears behind the band's edge and the wire sags out over the page. */
+    .lights {
+        position: relative;
+        z-index: 1;
+        /* tall enough for the deepest loop, with the space given back below
+           and the overlong strand clipped at the sides */
+        height: 64px;
+        margin-bottom: -64px;
+        display: flex;
+        justify-content: center;
+        overflow: hidden;
+        pointer-events: none;
     }
-    .milestone.party span,
-    .milestone.settle span {
-        background: linear-gradient(
-            90deg,
-            #ff3b5c,
-            #ffb400,
-            #00c389,
-            #00b8d9,
-            #2f80ff,
-            #8b5cf6,
-            #ff2d95,
-            #ff3b5c
-        );
-        background-size: 300% 100%;
-        -webkit-background-clip: text;
-        background-clip: text;
+    .lights svg {
+        flex: none;
+        width: clamp(150px, 12.5vw, 240px);
+        height: auto;
+        margin-top: -4px;
     }
-    .milestone.party span {
-        color: transparent;
-        animation: fuba-party-shift 1.4s linear infinite;
+    .lights .wire {
+        fill: none;
+        stroke: #2b2b2b;
+        stroke-width: 1.6;
+    }
+    .lights .bulb rect {
+        fill: #3a3a3a;
+    }
+    .lights .bulb ellipse {
+        fill: var(--bulb);
+        filter: drop-shadow(0 0 6px var(--bulb));
+        animation: fuba-twinkle var(--dur) ease-in-out var(--delay) infinite;
+    }
+    /* Red and green bulbs blink in opposite phase, like an old
+       two-circuit string. */
+    .t0 {
+        --bulb: #ff1f1f;
+        --dur: 2.4s;
+        --delay: 0s;
+    }
+    .t1 {
+        --bulb: #00c853;
+        --dur: 2.4s;
+        --delay: -1.2s;
+    }
+    .milestone .blink {
+        animation: fuba-words 3.6s ease-in-out infinite;
+    }
+    .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
     }
 
     /* ---------- hero ---------- */
@@ -1883,6 +1871,10 @@ onBeforeUnmount(() => {
         }
     }
     @media (prefers-reduced-motion: reduce) {
+        .lights .bulb ellipse,
+        .milestone .blink {
+            animation: none;
+        }
         .struck.armed strong::after {
             transform: none;
             transition: none;
@@ -1894,13 +1886,38 @@ onBeforeUnmount(() => {
     }
 }
 
+[data-theme='dark'] .fuba-home .lights .wire {
+    stroke: #5a5a5a;
+}
 [data-theme='dark'] .fuba-home .milestone {
     border-bottom: 1px solid #2a2a2a;
 }
 
-@keyframes fuba-party-shift {
-    to {
-        background-position: -300% 0;
+@keyframes fuba-words {
+    0%,
+    24%,
+    100% {
+        color: #ffffff;
+    }
+    33%,
+    57% {
+        color: #19d45a;
+    }
+    66%,
+    90% {
+        color: #ff2e2e;
+    }
+}
+
+/* Bulbs dim by darkening, not fading, so they stay deep red and green
+   on a white page. */
+@keyframes fuba-twinkle {
+    0%,
+    100% {
+        filter: brightness(1) drop-shadow(0 0 6px var(--bulb));
+    }
+    50% {
+        filter: brightness(0.5) drop-shadow(0 0 0 transparent);
     }
 }
 @keyframes fuba-relay-on {

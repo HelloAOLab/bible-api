@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` загружает список стихов и выбирает из него. `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` выбирает из уже имеющегося у вас списка.
 -   В SDK Kotlin есть значения `getVerseOfTheDay(date?, seed?, category?)` и `pickVerseOfTheDay(verses, date?, seed?, category?)` , которые принимают дату как строку `YYYY-MM-DD` элементов.
 -   В Swift SDK есть `getVerseOfTheDay(date:seed:category:)` и `pickVerseOfTheDay(_:date:seed:category:holidays:)` , которые принимают дату либо в виде строки `YYYY-MM-DD` , либо в виде строки `Date` (используется календарная дата в текущем часовом поясе).
--   [На сервере MCP](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) есть `getVerseOfTheDay` , который возвращает стих дня вместе с его текстом.
+-   [На сервере MCP](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) есть `getVerseOfTheDay` , который возвращает стих дня вместе с его текстом.
 -   В пакете `@helloao/tools` тот же список, а в `@helloao/tools/generation/verse-of-the-day.js` есть функция `getVerseOfTheDay(date?, { seed?, category? }?)` .
 
 ### Лицензия

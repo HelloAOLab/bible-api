@@ -11,8 +11,8 @@
         "selectLanguage": "Chagua lugha"
     },
     "home": {
-        "milestone": "Tunasherehekea maombi zaidi ya 128,000,000 ya API mwaka huu!",
-        "tagline": "API ya JSON rahisi kutumia na iliyoangaziwa kikamilifu kwa Maandiko Matakatifu.",
+        "milestone": "Tunasherehekea maombi zaidi ya 131,000,000 ya API mwaka huu!",
+        "tagline": "Upatikanaji wa Maandiko bila malipo na zana kwa Ukristo wa ulimwengu.",
         "quickStart": "Anza Haraka",
         "more": "Kwa pamoja tunaweza kujenga mfumo ikolojia ulio wazi kwa ajili ya Ukristo wa kimataifa.",
         "learnMore": "Pata maelezo zaidi",
@@ -29,7 +29,7 @@
         "frontierDetail": "Anza mara moja bila **vikwazo** .",
         "compareLink": "Linganisha sisi na API zingine za Biblia",
         "translationsTitle": "Tafsiri za Biblia",
-        "translationsBody": "Tafsiri {{ count }} kama JSON tuli, huku vichwa vya habari, ushairi, mgawanyiko wa mistari na tanbihi zikiwa zimehifadhiwa bila kubadilika.",
+        "translationsBody": "Tafsiri {{ count }} katika JSON iliyo rahisi kutumia na kamili, huku vichwa vya habari, ushairi, mgawanyiko wa mistari na tanbihi zikiwa zimehifadhiwa bila kubadilika.",
         "translationsLink": "Marejeleo ya API",
         "audioTitle": "Sauti ya Biblia",
         "audioBody": "Maandiko yanasomwa kwa sauti na kuigizwa kwa urahisi, kwa ajili ya kusikilizwa na kupatikana kwa urahisi.",

@@ -11,8 +11,8 @@
         "selectLanguage": "Kies taal"
     },
     "home": {
-        "milestone": "Vier 128,000,000+ API-versoeke vanjaar!",
-        "tagline": "'n Maklik-om-te-gebruik en volledig toegeruste JSON API vir die Skrif.",
+        "milestone": "Vier 131,000,000+ API-versoeke vanjaar!",
+        "tagline": "Gratis toegang tot die Skrif en gereedskap vir die wêreldwye Christendom.",
         "quickStart": "Vinnige Begin",
         "more": "Saam kan ons 'n oop ekosisteem vir globale Christendom bou.",
         "learnMore": "Leer meer",
@@ -29,7 +29,7 @@
         "frontierDetail": "Begin dadelik sonder **enige burokrasie** .",
         "compareLink": "Vergelyk ons ​​met ander Bybel-API's",
         "translationsTitle": "Bybelvertalings",
-        "translationsBody": "{{ count }} vertalings as statiese JSON, met opskrifte, poësie, reëlbreuke en voetnotas ongeskonde.",
+        "translationsBody": "{{ count }} vertalings in maklik-om-te-gebruik, volledig toegeruste JSON, met opskrifte, poësie, reëlbreuke en voetnotas ongeskonde.",
         "translationsLink": "API-verwysing",
         "audioTitle": "Bybel-oudio",
         "audioBody": "Skrif duidelik hardop voorgelees en gedramatiseer, vir maklike luister en toeganklikheid.",

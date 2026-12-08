@@ -74,7 +74,7 @@ Download the entire API for offline apps, local search, or data analysis:
 | [`free-use-bible-api-react`](https://www.npmjs.com/package/free-use-bible-api-react) | React `<BibleReader />`, verse ribbon highlights, and signal-based reading state from [Seed Bible](https://seedbible.org) |
 | [`org.helloao:free-use-bible-api`](https://central.sonatype.com/artifact/org.helloao/free-use-bible-api) | Kotlin client (`suspend` functions + `kotlinx.serialization`) for JVM and Android |
 | [`FreeUseBibleAPI`](https://github.com/HelloAOLab/bible-api-swift) | Swift Package Manager client for iOS, macOS, and Linux |
-| [`packages/seed-bible-mcp`](./packages/seed-bible-mcp) | Streamable HTTP MCP server ([hosted instance](https://mcp.seedbible.io/)) for Claude, ChatGPT, Cursor, VS Code, Claude Code, and Codex |
+| [Seed Bible MCP](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) | Streamable HTTP MCP server ([hosted instance](https://mcp.seedbible.io/)) for Claude, ChatGPT, Cursor, VS Code, Claude Code, and Codex |
 | [`@helloao/cli`](https://www.npmjs.com/package/@helloao/cli) | CLI for importing translations, aligning audio timings, generating static API files, and syncing to S3, zip, SQLite, and Typesense |
 | [`@helloao/tools`](https://www.npmjs.com/package/@helloao/tools) | Parsers and static API generators for USFM, USX, OSIS, Codex, and SWORD formats |
 

@@ -2410,7 +2410,7 @@ console.log(ref, verses);
 -   `getVerseOfTheDay(date?, { seed?, category?, dataset? }?)` ya sauke jerin baituka da zaɓɓuka daga ciki. Zaɓɓuka `pickVerseOfTheDay(verses, date?, { seed?, category? }?)` daga jerin da ka riga ka mallaka.
 -   Kotlin SDK yana da `getVerseOfTheDay(date?, seed?, category?)` da `pickVerseOfTheDay(verses, date?, seed?, category?)` , waɗanda ke ɗaukar kwanan wata a matsayin igiya `YYYY-MM-DD` .
 -   Swift SDK yana da `getVerseOfTheDay(date:seed:category:)` da `pickVerseOfTheDay(_:date:seed:category:holidays:)` , waɗanda ke ɗaukar ranar a matsayin igiya `YYYY-MM-DD` ko `Date` (ana amfani da ranar kalanda a yankin lokaci na yanzu).
--   [Sabar MCP](https://github.com/HelloAOLab/bible-api/tree/main/packages/seed-bible-mcp) tana da kayan aiki `getVerseOfTheDay` wanda ke mayar da ayar rana tare da rubutunta.
+-   [Sabar MCP](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) tana da kayan aiki `getVerseOfTheDay` wanda ke mayar da ayar rana tare da rubutunta.
 -   Kunshin `@helloao/tools` yana da jerin iri ɗaya da kuma aiki `getVerseOfTheDay(date?, { seed?, category? }?)` a cikin `@helloao/tools/generation/verse-of-the-day.js` .
 
 ### Lasisi
