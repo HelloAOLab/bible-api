@@ -348,6 +348,7 @@ const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
                   },
                   ...seedBibleGuidesSidebar(),
                   { text: 'Use cases', link: 'use-cases.md' },
+                  { text: 'AI assistant', link: 'ai-assistant.md' },
                   ...seedBibleReferenceSidebar(),
               ],
           }

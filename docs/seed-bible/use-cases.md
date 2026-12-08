@@ -56,7 +56,7 @@ Your people open a Bible with your name and logo, your colors and fonts, your de
 **How to set it up:**
 
 1. Sign in and create a Custom Branding from **Your content** > **Create** > **Custom Branding**.
-2. To add your library, open **Content library** > **Create content library**. Upload a CSV of up to 10,000 links, paste a list, or import your whole website. Seed Bible finds the passages each item names, and a coverage view shows which chapters still need content.
+2. To add your library, open **Content library** > **Create content library**. Upload a CSV of up to 10,000 links, paste a list, or import your whole website. Seed Bible finds the passages each item names, and a coverage view shows which chapters still need content. You can also [ask an AI assistant](./ai-assistant.md#run-a-bible-for-your-ministry-or-church) to add and publish items for you.
 3. If your extensions need API keys, such as for an AI assistant, add shared keys that Seed Bible holds for everyone using your Custom Branding. Your people get the feature with no setup, and nobody can see the keys.
 4. Share the link from the Custom Branding's options menu. Anyone who opens it sees your Bible and your library, signed in or not.
 
