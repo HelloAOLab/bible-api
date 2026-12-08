@@ -5,6 +5,20 @@ import { onBeforeUnmount, ref } from 'vue';
 // The instructions are the slot: a fenced `text` code block written in the
 // page's markdown, so they're readable (and searchable) without JavaScript.
 
+const props = defineProps<{
+    /**
+     * The sentence under the title, saying what the agent will do with the
+     * instructions. Defaults to the Seed Bible extension wording.
+     */
+    lead?: string;
+}>();
+
+const defaultLead =
+    'Building with a coding agent such as Claude Code or Codex? Copy these ' +
+    'instructions and paste them into it. It will ask what you want to ' +
+    'build, then create the project, read the API and write, check and ' +
+    'test the extension.';
+
 const root = ref<HTMLElement | null>(null);
 const status = ref<'idle' | 'copied' | 'failed'>('idle');
 let reset: ReturnType<typeof setTimeout> | undefined;
@@ -43,10 +57,7 @@ onBeforeUnmount(() => clearTimeout(reset));
                     Agent bootstrap
                 </p>
                 <p class="agent-bootstrap-lead">
-                    Building with a coding agent such as Claude Code or Codex?
-                    Copy these instructions and paste them into it. It will ask
-                    what you want to build, then create the project, read the
-                    API and write, check and test the extension.
+                    {{ props.lead ?? defaultLead }}
                 </p>
             </div>
             <button type="button" class="agent-bootstrap-copy" @click="copy">
