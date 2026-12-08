@@ -11,23 +11,24 @@ These docs are organized by what you want to do. Pick the one that fits:
 
 ## Link to and embed Seed Bible
 
-**For ministries, churches, websites, writers, and the AI assistants that help them.** Send people into Scripture from your own content: link every Bible reference, embed a compact reader on your site, print a QR code, or give your ministry its own branded Bible with your content beside the passages. No code, accounts, or API keys needed to link and embed.
+**For ministries, churches, websites, writers, and the AI assistants that help them.** Send people into Scripture from your own content. No code, accounts, or API keys needed.
 
-```
-https://seedbible.org/?book=JHN&chapter=3&verse=16
-```
+- Link every Bible reference in a sermon outline, newsletter, or blog post
+- Put a Bible reader right on your website
+- Print a QR code in a bulletin or tract
+- Give your ministry its own branded Bible, with your content beside the passages
 
-[Link and embed →](./integrate/README.md)
+**[Start linking and embedding →](./integrate/README.md)**
 
 ## Use Seed Bible in your AI assistant
 
-**For anyone using Claude, ChatGPT, Cursor, Claude Code, or another AI tool.** Connect the Seed Bible MCP server and your assistant reads exact verses from 1,500+ translations instead of quoting from memory. Sign in with your Seed Bible account and it can also build and run a Bible for your ministry or church for you, from plain-language requests.
+**For anyone using Claude, ChatGPT, or another AI app.** Connect Seed Bible to the AI you already use, in about two minutes and with nothing to install.
 
-```
-https://mcp.seedbible.io/mcp
-```
+- Get exact verses from 1,500+ translations, not quotes from memory
+- Study, compare translations, and get links to keep reading
+- Sign in with your Seed Bible account, and have your AI build and run a Bible for your ministry or church
 
-[Use with AI →](./ai/README.md)
+**[Use Seed Bible with AI →](./ai/README.md)**
 
 ## Build a Seed Bible extension
 
@@ -37,7 +38,7 @@ https://mcp.seedbible.io/mcp
 npm create seed-bible-extension@latest my-extension
 ```
 
-[Build extensions →](./extensions/README.md)
+**[Build extensions →](./extensions/README.md)**
 
 ## Not sure yet?
 
