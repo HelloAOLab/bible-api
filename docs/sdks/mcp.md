@@ -55,12 +55,16 @@ The server registers six tools:
 
 | Tool | Parameters | What it returns |
 |---|---|---|
-| `listTranslations` | Optional `language` (such as `spa` or `Spanish`) and `query` | Matching translations from the 1,500+ translation catalog with their `id`, language, and names |
-| `fetchVerse` | `reference` (such as `John 3:16` or `Gen 1:1-3 WEB`), optional `translation` | Exact text for a single verse or verse range within one chapter (such as [John 3:16](https://seedbible.org/?translation=BSB&book=JHN&chapter=3&verse=16)) |
-| `getBibleReference` | `reference`, optional `translation` | Parses a natural reference and returns a normalized passage result ID for full-chapter retrieval |
-| `fetchChapter` | `id` (from `getBibleReference`) | Full chapter text for the resolved passage ID |
-| `getSeedBibleLink` | `reference`, optional `translation` | Direct reading URL on [Seed Bible](https://seedbible.org) (for example, [Psalm 23](https://seedbible.org/?translation=BSB&book=PSA&chapter=23)) |
+| `listTranslations` | Optional `language` (such as `spa` or `Spanish`), `name` (such as `Reina` or `BSB`), and `limit` | Matching translations from the 1,500+ translation catalog with their `id`, language, and names |
+| `fetchVerse` | `reference` (such as `John 3:16`, `Romans 8:38-9:2`, or `1 Cor 15:3-8, 20`), optional `translation` | Exact text for a verse, a verse range (including one that runs into the next chapter), or a verse list (such as [John 3:16](https://seedbible.org/?translation=BSB&book=JHN&chapter=3&verse=16)) |
+| `getBibleReference` | `query` (such as `John 3:16`, `Ps 23 WEB`, or `Romans 1-16`), optional `translation` | A passage result ID for the reference, to pass to `fetchChapter`, or one per book when a short name could mean more than one (`Phil 1` is Philippians 1 or Philemon 1) |
+| `fetchChapter` | `id` (from `getBibleReference`) | The text of the passage the ID names: a verse, verses, a chapter, or several chapters, such as a whole book |
+| `getSeedBibleLink` | `reference`, optional `translation` | Direct reading URL on [Seed Bible](https://seedbible.org) for the passage's chapter (for example, [Psalm 23](https://seedbible.org/?translation=BSB&book=PSA&chapter=23)) |
 | `getVerseOfTheDay` | Optional `date` (`YYYY-MM-DD`), `category`, `seed`, `translation` | Deterministic [verse of the day](../reference/datasets/verse-of-the-day-convention.md) with text, categories, holiday name (when applicable), and Seed Bible link |
+
+References are read the way Seed Bible reads them, so abbreviations (`Matt 5:3`, `1 Cor 13:4`), multi-word names (`Song of Solomon 2:1`), and book names in the chosen translation's language (`Génesis 1:1` in a Spanish translation) all work. A book on its own means its first chapter; to read a whole book, ask for its chapters, such as `Romans 1-16`. When a passage covers more than one chapter, each verse is numbered with its chapter (`9:1.`).
+
+A result can include a `note` with something the assistant should know, such as other references a sentence mentioned that weren't read, or how many chapters a book has.
 
 When `translation` is omitted, the server honors translation codes written in the reference (`BSB`, `WEB`, Hebrew `WLC`, or Greek `SBL`) and defaults to `BSB`. Pass any `id` returned by `listTranslations` (such as `AAB` or `spa_onbv`) to read from that translation.
 
