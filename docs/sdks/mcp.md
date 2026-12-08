@@ -64,6 +64,10 @@ The server registers six tools:
 
 When `translation` is omitted, the server honors translation codes written in the reference (`BSB`, `WEB`, Hebrew `WLC`, or Greek `SBL`) and defaults to `BSB`. Pass any `id` returned by `listTranslations` (such as `AAB` or `spa_onbv`) to read from that translation.
 
+## Use your Seed Bible account
+
+The same server has a second endpoint, `https://mcp.seedbible.io/account/mcp`, that signs in with a Seed Bible account and lets your assistant do things in Seed Bible for you, such as setting up and running a Bible for a ministry or church. See [Connect an AI assistant to your Seed Bible account](../seed-bible/ai-assistant.md).
+
 ## Self-hosting
 
 The server is a stateless Cloudflare Worker built on web-standard `Request`/`Response` APIs. It lives in the [Seed Bible repository](https://github.com/HelloAOLab/seed-bible), next to the app whose code it shares. To run it locally from there:
@@ -74,6 +78,6 @@ cd workers/seed-bible-mcp
 pnpm dlx wrangler@4.127.1 dev --env alpha   # http://localhost:8787/mcp
 ```
 
-See its [README](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) for deploying it and for the Seed Bible account endpoint.
+See its [README](https://github.com/HelloAOLab/seed-bible/tree/develop/workers/seed-bible-mcp) for deploying it.
 
 Set `BIBLE_API_BASE` if you want your MCP instance to read from a self-hosted mirror of the Free Use Bible API instead of `https://bible.helloao.org/api`.
