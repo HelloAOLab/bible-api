@@ -1,12 +1,20 @@
 name: Deploy Docs to S3
 
 # Builds the docs site (docs/) and deploys it to S3 behind CloudFront once the
-# Continuous Integration workflow has passed for a push to main (and on manual
-# runs from main). This is the CI version of the `s3:sync:docs` script in the
-# root package.json.
+# "Test and Build" job of the Continuous Integration workflow has passed for a
+# push to main (and on manual runs from main). This is the CI version of the
+# `s3:sync:docs` script in the root package.json.
+#
+# Only "Test and Build" gates the deploy: it runs the Jest specs (docs specs
+# included) and builds the docs. The SDK and tool jobs (Swift, Kotlin, Audio
+# Timings) don't feed the docs site, so a failure there, or a macOS runner that
+# never shows up, doesn't hold back a docs deploy. A `workflow_run` trigger only
+# sees whole workflows, so the `gate` job asks the API for that one job's result.
 #
 # The deploy checks out the exact commit CI tested, so a newer push to main
-# can't sneak untested docs out. A failed or cancelled CI run deploys nothing.
+# can't sneak untested docs out. If "Test and Build" failed or was cancelled,
+# nothing is deployed. Re-running only other CI jobs (attempt 2, 3, ...) doesn't
+# deploy the same commit again; "Test and Build" has to have run in that attempt.
 #
 # 1. Builds the docs into build/docs.
 # 2. Authenticates to AWS with GitHub's OIDC token (no long-lived AWS keys).
@@ -41,19 +49,73 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
-    deploy:
-        name: Deploy docs
-        # Manual runs: only from main. CI-triggered runs: only when CI passed for
-        # a push to main (not, say, a fork's pull request from a branch named main).
+    gate:
+        name: Check Test and Build
+        # Manual runs: only from main. CI-triggered runs: only for a push to main
+        # (not, say, a fork's pull request from a branch named main).
         if: >-
             github.ref == 'refs/heads/main' && (
                 github.event_name == 'workflow_dispatch' || (
-                    github.event.workflow_run.conclusion == 'success' &&
                     github.event.workflow_run.event == 'push' &&
                     github.event.workflow_run.head_branch == 'main' &&
                     github.event.workflow_run.head_repository.full_name == github.repository
                 )
             )
+        runs-on: ubuntu-latest
+        permissions:
+            actions: read
+        outputs:
+            deploy: ${{ steps.check.outputs.deploy }}
+        steps:
+            - name: Check the Test and Build job
+              id: check
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  EVENT_NAME: ${{ github.event_name }}
+                  RUN_ID: ${{ github.event.workflow_run.id }}
+                  RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+                  RUN_STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+              run: |
+                  set -euo pipefail
+                  if [ "$EVENT_NAME" = workflow_dispatch ]; then
+                      echo "Manual run: deploying without checking CI."
+                      echo "deploy=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+
+                  # The matrix names the job "Test and Build (<os>, <node>)".
+                  # filter=latest gives each job's most recent attempt, including
+                  # jobs carried over unchanged from an earlier attempt. Those
+                  # carried-over jobs report the new attempt number but keep their
+                  # original timestamps, so "ran in this attempt" means "started
+                  # after this attempt did".
+                  # Prints one line per job, then "<total> <passed> <fresh>".
+                  summary=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '
+                      [.jobs[] | select(.name | startswith("Test and Build"))]
+                      | (.[] | "  \(.name): \(.conclusion) (started \(.started_at))"),
+                        "\(length) \([.[] | select(.conclusion == "success")] | length) \([.[] | select(.started_at >= env.RUN_STARTED_AT)] | length)"')
+                  echo "CI run $RUN_ID, attempt $RUN_ATTEMPT, started $RUN_STARTED_AT:"
+                  echo "$summary" | sed '$d'
+                  read -r total passed fresh <<< "$(echo "$summary" | tail -n 1)"
+
+                  if [ "$total" -eq 0 ]; then
+                      echo "::error::No \"Test and Build\" job found in CI run $RUN_ID."
+                      echo "deploy=false" >> "$GITHUB_OUTPUT"
+                      exit 1
+                  elif [ "$passed" -ne "$total" ]; then
+                      echo "::notice::\"Test and Build\" did not pass in CI run $RUN_ID; not deploying."
+                      echo "deploy=false" >> "$GITHUB_OUTPUT"
+                  elif [ "$fresh" -eq 0 ]; then
+                      echo "::notice::\"Test and Build\" was not re-run in attempt $RUN_ATTEMPT; this commit was already deployed after an earlier attempt."
+                      echo "deploy=false" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "deploy=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+    deploy:
+        name: Deploy docs
+        needs: gate
+        if: needs.gate.outputs.deploy == 'true'
         runs-on: ubuntu-latest
         permissions:
             contents: read
