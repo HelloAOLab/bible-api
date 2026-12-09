@@ -68,7 +68,9 @@ A result can include a `note` with something the assistant should know, such as 
 
 Choose a translation with the `translation` parameter: any `id` returned by `listTranslations` (such as `eng_kjv` or `spa_onbv`), or `BSB`, `WEB`, Hebrew `WLC`, or Greek `SBL`. An unknown translation gets an error that suggests matching ids (`KJV` → `eng_kjv`) rather than text from another translation.
 
-Without a translation, the server reads from the one [Seed Bible](https://seedbible.org) shows in the reader's `language`, given as a code such as `es` or `spa`: the Accessible Ancients Bible (`AAB`) in English, which is also the default with no `language`, `spa_onbv` in Spanish, `ARBNAV` in Arabic, and so on. A language without a translation of its own gets Seed Bible's fallback (Mongolian gets the Russian Synodal Bible), with a `note` saying so. Some translations are partial: when one doesn't have the book (Genesis in the Japanese New Testament), the error says so and suggests finding another translation in that language with `listTranslations`.
+Without a translation, the server reads from the one [Seed Bible](https://seedbible.org) shows in the reader's `language`, given as a code such as `es`, `pt-BR` or `spa`: the Accessible Ancients Bible (`AAB`) in English, which is also the default with no `language`, `spa_onbv` in Spanish, `ARBNAV` in Arabic, and so on. A language Seed Bible has no default translation for gets Seed Bible's fallback (Mongolian gets the Russian Synodal Bible), with a `note` saying so and suggesting `listTranslations` for one in that language. Some translations are partial: when one doesn't have the book (Genesis in the Japanese New Testament), the error says so and suggests finding another translation in that language with `listTranslations`. For the verse of the day, the result has no text and gives that message as its `note`.
+
+`getSeedBibleLink` doesn't take a `language`: without a `translation`, it links to the AAB.
 
 ## Use your Seed Bible account
 
