@@ -5,6 +5,8 @@ import {
     useSiteLocaleData,
 } from 'vuepress/client';
 import AgentBootstrap from './components/AgentBootstrap.vue';
+import AppTab from './components/AppTab.vue';
+import AppTabs from './components/AppTabs.vue';
 import NewsletterDialog from './components/NewsletterDialog.vue';
 import ScrollCue from './components/ScrollCue.vue';
 import CompareLayout from './layouts/CompareLayout.vue';
@@ -63,6 +65,8 @@ export default defineClientConfig({
     // Components that markdown pages use by name.
     enhance({ app, router }) {
         app.component('AgentBootstrap', AgentBootstrap);
+        app.component('AppTabs', AppTabs);
+        app.component('AppTab', AppTab);
 
         if (__VUEPRESS_SSR__) {
             return;
