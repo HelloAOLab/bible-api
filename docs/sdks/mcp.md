@@ -56,17 +56,19 @@ The server registers six tools:
 | Tool | Parameters | What it returns |
 |---|---|---|
 | `listTranslations` | Optional `language` (such as `spa` or `Spanish`), `name` (such as `Reina` or `BSB`), and `limit` | Matching translations from the 1,500+ translation catalog with their `id`, language, and names |
-| `fetchVerse` | `reference` (such as `John 3:16`, `Romans 8:38-9:2`, or `1 Cor 15:3-8, 20`), optional `translation` | Exact text for a passage: a verse, a verse range (including one that runs into the next chapter), a verse list, or whole chapters (such as [John 3:16](https://seedbible.org/?translation=BSB&book=JHN&chapter=3&verse=16)) |
-| `getBibleReference` | `query` (such as `John 3:16`, `Ps 23`, or `Romans 1-16`), optional `translation` | A passage result ID for the reference, to pass to `fetchChapter`, or one per book when a short name could mean more than one (`Phil 1` is Philippians 1 or Philemon 1) |
+| `fetchVerse` | `reference` (such as `John 3:16`, `Romans 8:38-9:2`, or `1 Cor 15:3-8, 20`), optional `translation` and `language` | Exact text for a passage: a verse, a verse range (including one that runs into the next chapter), a verse list, or whole chapters (such as [John 3:16](https://seedbible.org/?translation=BSB&book=JHN&chapter=3&verse=16)) |
+| `getBibleReference` | `query` (such as `John 3:16`, `Ps 23`, or `Romans 1-16`), optional `translation` and `language` | A passage result ID for the reference, to pass to `fetchChapter`, or one per book when a short name could mean more than one (`Phil 1` is Philippians 1 or Philemon 1) |
 | `fetchChapter` | `id` (from `getBibleReference`) | The text of the passage the ID names: a verse, verses, a chapter, or several chapters, such as a whole book |
 | `getSeedBibleLink` | `reference`, optional `translation` | Direct reading URL on [Seed Bible](https://seedbible.org) for the passage's chapter (for example, [Psalm 23](https://seedbible.org/?translation=BSB&book=PSA&chapter=23)) |
-| `getVerseOfTheDay` | Optional `date` (`YYYY-MM-DD`), `category`, `seed`, `translation` | Deterministic [verse of the day](../reference/datasets/verse-of-the-day-convention.md) with text, categories, holiday name (when applicable), and Seed Bible link |
+| `getVerseOfTheDay` | Optional `date` (`YYYY-MM-DD`), `category`, `seed`, `translation`, `language` | Deterministic [verse of the day](../reference/datasets/verse-of-the-day-convention.md) with text, categories, holiday name (when applicable), and Seed Bible link |
 
 References are read the way Seed Bible reads them, so abbreviations (`Matt 5:3`, `1 Cor 13:4`), multi-word names (`Song of Solomon 2:1`), and book names in the chosen translation's language (`Génesis 1:1` in a Spanish translation) all work. Lists can name other chapters (`John 3:16-18, 4:1`) or list whole chapters (`Genesis 1, 3`). A book on its own, such as `Romans`, gives its first chapter, with a note giving the range for the whole book (`Romans 1-16`). When a passage covers more than one chapter, each verse is numbered with its chapter (`9:1.`).
 
 A result can include a `note` with something the assistant should know, such as other references a sentence mentioned that weren't read, or listed verses past the end of a chapter that were left out.
 
-Choose a translation with the `translation` parameter: any `id` returned by `listTranslations` (such as `AAB` or `spa_onbv`), or `BSB`, `WEB`, Hebrew `WLC`, or Greek `SBL`. Without it, the server reads from `BSB`. An unknown translation gets an error that suggests matching ids (`KJV` → `eng_kjv`) rather than text from another translation.
+Choose a translation with the `translation` parameter: any `id` returned by `listTranslations` (such as `eng_kjv` or `spa_onbv`), or `BSB`, `WEB`, Hebrew `WLC`, or Greek `SBL`. An unknown translation gets an error that suggests matching ids (`KJV` → `eng_kjv`) rather than text from another translation.
+
+Without a translation, the server reads from the one [Seed Bible](https://seedbible.org) shows in the reader's `language`, given as a code such as `es` or `spa`: the Accessible Ancients Bible (`AAB`) in English, which is also the default with no `language`, `spa_onbv` in Spanish, `ARBNAV` in Arabic, and so on. A language without a translation of its own gets Seed Bible's fallback (Mongolian gets the Russian Synodal Bible), with a `note` saying so. Some translations are partial: when one doesn't have the book (Genesis in the Japanese New Testament), the error says so and suggests finding another translation in that language with `listTranslations`.
 
 ## Use your Seed Bible account
 
