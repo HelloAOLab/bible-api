@@ -330,7 +330,7 @@ await writeFile(
     [
         '---',
         'title: Guides',
-        `description: ${JSON.stringify(`Guides to building Seed Bible extensions, from Seed Bible ${tag}.`)}`,
+        `description: ${JSON.stringify(`Seed Bible's guides to linking, embedding, and building extensions, from Seed Bible ${tag}.`)}`,
         '---',
         '',
         '# Guides',

@@ -78,6 +78,9 @@ const sectionNames: Record<string, string> = {
     '/guide/': 'Guide',
     '/reference/': 'Reference',
     '/seed-bible/': 'Seed Bible',
+    '/seed-bible/integrate/': 'Link and embed',
+    '/seed-bible/ai/': 'Use with AI',
+    '/seed-bible/extensions/': 'Build extensions',
     '/seed-bible/guide/': 'Guides',
     '/seed-bible/reference/': 'API Reference',
 };
@@ -225,7 +228,7 @@ const seedBibleReferenceSidebar = (): SidebarOptions[string] => {
     };
     return [
         {
-            text: `API reference (v${version})`,
+            text: `Extension API reference (v${version})`,
             link: 'reference/',
             collapsible: false,
             children: items.map(underReference),
@@ -234,34 +237,76 @@ const seedBibleReferenceSidebar = (): SidebarOptions[string] => {
 };
 
 /**
- * The guides that .vuepress/seed-bible/generate-guides.mjs brings in from the
- * seed-bible repository. Like the reference, they're generated before
- * `pnpm dev` and `pnpm build`, and left out if they haven't been.
+ * Whether .vuepress/seed-bible/generate-guides.mjs has brought in a guide
+ * from the seed-bible repository. Like the reference, the guides are
+ * generated before `pnpm dev` and `pnpm build`; the sidebar leaves out any
+ * that haven't been.
  */
-const seedBibleGuidesSidebar = (): SidebarOptions[string] => {
-    const guides = [
-        { file: 'developer-guide', text: 'Developer guide' },
-        { file: 'extension-api', text: 'Extension API' },
-        { file: 'extension-security', text: 'Security model' },
-        { file: 'integration-reference', text: 'Integration reference' },
-    ].filter(({ file }) =>
-        existsSync(path.join(docsDir, 'seed-bible', 'guide', `${file}.md`))
-    );
-    if (!guides.length) {
-        return [];
-    }
-    return [
-        {
-            text: 'Guides',
-            link: 'guide/',
-            collapsible: false,
-            children: guides.map(({ file, text }) => ({
-                text,
-                link: `guide/${file}.md`,
-            })),
-        },
-    ];
-};
+const seedBibleGuideExists = (file: string) =>
+    existsSync(path.join(docsDir, 'seed-bible', 'guide', `${file}.md`));
+
+/** Sidebar links to generated guides, leaving out those that don't exist. */
+const seedBibleGuides = (guides: { file: string; text: string }[]) =>
+    guides
+        .filter(({ file }) => seedBibleGuideExists(file))
+        .map(({ file, text }) => ({ text, link: `guide/${file}.md` }));
+
+/**
+ * The Seed Bible section, grouped by what the reader wants to do: link to
+ * and embed it, use it from an AI assistant, or build an extension. The
+ * hand-written pages for each live in integrate/, ai/ and extensions/; the
+ * generated guides and reference are filed under the group they belong to.
+ */
+const seedBibleSidebar = (labels: Labels): SidebarOptions[string] => [
+    {
+        text: labels.nav.seedBible,
+        link: '',
+        collapsible: false,
+        children: [
+            { text: 'Overview', link: '' },
+            { text: 'Use cases', link: 'use-cases.md' },
+        ],
+    },
+    {
+        text: 'Link and embed',
+        link: 'integrate/',
+        collapsible: false,
+        children: [
+            { text: 'Overview', link: 'integrate/' },
+            ...seedBibleGuides([
+                {
+                    file: 'integration-reference',
+                    text: 'Integration reference',
+                },
+            ]),
+        ],
+    },
+    {
+        text: 'Use with AI',
+        link: 'ai/',
+        collapsible: false,
+        children: [
+            { text: 'Overview', link: 'ai/' },
+            { text: 'Research with the Bible MCP', link: 'ai/research.md' },
+            { text: 'Build a custom Bible', link: 'ai/custom-bible.md' },
+        ],
+    },
+    {
+        text: 'Build extensions',
+        link: 'extensions/',
+        collapsible: false,
+        children: [
+            { text: 'Overview', link: 'extensions/' },
+            ...seedBibleGuides([
+                { file: 'developer-guide', text: 'Developer guide' },
+                { file: 'extension-api', text: 'Extension API' },
+                { file: 'extension-security', text: 'Security model' },
+            ]),
+            { text: 'Extension ideas', link: 'extensions/ideas.md' },
+        ],
+    },
+    ...seedBibleReferenceSidebar(),
+];
 
 const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
     [`${prefix}guide/`]: [
@@ -340,17 +385,7 @@ const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
     // Only in English; see the navbar.
     ...(prefix === '/'
         ? {
-              '/seed-bible/': [
-                  {
-                      text: labels.nav.seedBible,
-                      link: '',
-                      collapsible: false,
-                  },
-                  ...seedBibleGuidesSidebar(),
-                  { text: 'Use cases', link: 'use-cases.md' },
-                  { text: 'AI assistant', link: 'ai-assistant.md' },
-                  ...seedBibleReferenceSidebar(),
-              ],
+              '/seed-bible/': seedBibleSidebar(labels),
           }
         : {}),
 });
@@ -496,8 +531,11 @@ export default defineUserConfig({
             // The markdown body of a page with a custom layout holds
             // contributor notes for GitHub that the layout never renders, so
             // keep its headings out of search.
+            // Pages can also opt out with `search: false`, such as a page that
+            // only forwards an old address to where its content moved.
             isSearchable: (page) =>
-                !customLayouts.includes(page.frontmatter.layout as string),
+                !customLayouts.includes(page.frontmatter.layout as string) &&
+                page.frontmatter.search !== false,
         }),
         shikiPlugin({
             langs: [
