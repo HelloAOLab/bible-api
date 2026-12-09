@@ -25,6 +25,7 @@ You don't need special commands. Ask in your own words, and your assistant uses 
 - "Show me Genesis 1:1 in the Hebrew, and John 1:1 in the Greek."
 - "What's the verse of the day for Easter this year?"
 - "Write a four-week small group plan on the Sermon on the Mount, with a Seed Bible link for each passage."
+- "Give me the code to show Psalm 23 on our church's website, in a dark theme."
 
 ## What it can do
 
@@ -34,7 +35,7 @@ You don't need special commands. Ask in your own words, and your assistant uses 
 | `fetchVerse` | `reference` (such as `John 3:16`, `Romans 8:38-9:2`, or `1 Cor 15:3-8, 20`), optional `translation` and `language` | Reads the exact text of a passage: a verse, a range of verses (even one that runs into the next chapter), a list of verses, or whole chapters |
 | `getBibleReference` | `query` (such as `John 3:16`, `Ps 23`, or `Romans 1-16`), optional `translation` and `language` | Understands a reference and finds the passage, for `fetchChapter`. When a short name could mean more than one book (`Phil 1` is Philippians 1 or Philemon 1), it finds each |
 | `fetchChapter` | `id` (from `getBibleReference`) | Reads the passage, from one verse up to several chapters, such as a whole book |
-| `getSeedBibleLink` | `reference`, optional `translation` | Gives a link to read the passage's chapter on [Seed Bible](https://seedbible.org) |
+| `getSeedBibleLink` | `reference` (one or several, separated by `;`), optional `translation`, `language`, `theme`, `fontSize`, `uiSize`, `keepScreenAwake`, `settingsView`, `sessionId`, `embed`, `extensions`, and `extensionSet` | Gives a link that opens each passage on [Seed Bible](https://seedbible.org) with its verses highlighted, set up the way you ask: in your language, with a dark theme or larger text, in a shared reading session, or with extensions to install. With `embed`, it also gives the code to put the passage on your website |
 | `getVerseOfTheDay` | Optional `date` (`YYYY-MM-DD`), `category`, `seed`, `translation`, `language` | Gives the [verse of the day](../../reference/datasets/verse-of-the-day-convention.md) for today or any date, with a holiday verse on Christian holidays |
 
 Your assistant can write a reference the way you would: abbreviated (`Matt 5:3`), in full (`Song of Solomon 2:1`), with the book's name in the translation's language (`Génesis 1:1` in a Spanish translation), as a list (`John 3:16-18, 4:1`), or as whole chapters (`Genesis 1, 3`). A book on its own, such as `Romans`, gives its first chapter, with a note on how to ask for the whole book (`Romans 1-16`). Other notes tell your assistant about anything it didn't read, such as a second reference in the same question.
@@ -47,7 +48,7 @@ Without one, it reads the translation [Seed Bible](https://seedbible.org) uses f
 
 Some translations have only part of the Bible. If one doesn't have the book you asked about (Genesis in a Japanese New Testament), your assistant is told so and can find another translation in your language. For the verse of the day, it gets that message instead of the verse.
 
-Links from `getSeedBibleLink` are to the `AAB` unless your assistant names a translation.
+A link from `getSeedBibleLink` leaves the translation to Seed Bible unless your assistant names one, so it opens in the reader's own translation, or Seed Bible's translation for their language. Links can also open the licensed `NASB95`, `NASB2020`, and `AMP`, whose text your assistant can't read through the server. Seed Bible shows one chapter at a time, so a link to a passage that runs into the next chapter opens at its start, and your assistant is told where it ends.
 
 ## Tips for good research
 
