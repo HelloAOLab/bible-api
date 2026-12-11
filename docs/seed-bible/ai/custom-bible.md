@@ -78,7 +78,7 @@ A content library holds links (sermons, videos, articles, podcasts) tied to Bibl
 | `createContentLibrary`, `updateContentLibrary` | Creates a library for a branding, or changes its name, default author, and categories |
 | `listContent`, `getContentItem` | Finds items by status, category, passage (`John 3` finds items on any part of it), or text, and shows one in full |
 | `addContent` | Adds one link and the passages it covers (`John 3:16-21`, `Psalm 23`). The title, description, and image come from the page itself unless you give them, and it's saved as a draft unless you ask to publish it |
-| `updateContent` | Changes an item's link, text, image, author, passages, categories, or status |
+| `updateContent` | Changes an item's link, text, image, author, passages, categories, or status, or changes many items at once (up to 200) |
 | `publishContent`, `unpublishContent`, `deleteContent` | Publishes items (one by one, or everything waiting for review), takes them down, or deletes them |
 | `addContentFromLinks` | Adds many links at once, up to 10,000, skipping ones already in the library. Large lists import in the background, and Seed Bible reads each page to suggest its passages |
 | `importYouTubePlaylist` | Adds a YouTube playlist, matching each video to the passage its title names (`Romans 8`, `Gospel of Mark - Chapter 3`). It can preview the matches before adding anything |
