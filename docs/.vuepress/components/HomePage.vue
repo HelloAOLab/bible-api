@@ -245,7 +245,7 @@ const swags = Array.from({ length: 16 }, (_, i) => {
     };
 });
 
-/* The banner text, split so only the number ("131+ million", or the
+/* The banner text, split so only the number ("150+ million", or the
    number in each translation) blinks white, green, red. */
 const NUMBER =
     /[0-9\u09e6-\u09ef](?:[0-9\u09e6-\u09ef.,\s]*[0-9\u09e6-\u09ef])?\+?(?:\s*million|億[0-9,]*万|亿)?\+?/;
