@@ -10,6 +10,7 @@ We want a hosted publishing service. It lets those partners manage their own con
 - **Supabase** holds the control plane (Postgres) and signs users in (Supabase Auth). The Worker reaches Postgres through Hyperdrive.
 - **Groups** own resources. A resource is one translation, commentary or dataset. A group has members with the role `owner` or `editor`. Members manage their group's resources. Platform **admins** manage every group and resource.
 - **Revisions**: every change to a resource is an immutable revision. You upload sources, then validate (parse with the existing `@helloao/tools` parsers), preview, and publish. An older revision can be republished to roll back.
+- **Source repository**: every source bundle submitted for a resource is kept permanently in a second R2 bucket (`fubapi-sources`) as a numbered version, alongside all older versions. Files are stored once by content hash, so a version that changes one book stores only that book. Members can list and download any version, or start a new revision from one. Only an audit-logged admin purge can remove a version.
 - **Publishing** writes the same API files that `helloao-cli sync` produces to **AWS S3** (`s3://ao-bible-api/api/...`). It uses the same `generateApiForDataset` / `generateFilesForApi` code with the production generation options. Heavy work runs in **Cloudflare Workflows** with staging in **R2**.
 - **Merged files** (`available_translations.json`, `available_commentaries.json`, `available_datasets.json`, the OpenAPI document) get one owner: the publisher. It builds them from per-resource fragments in Postgres. The CLI `sync` reports its fragments to the publisher instead of uploading merged files itself, so both can publish to the same bucket safely.
 - **Credentials**: Supabase session JWTs for the dashboard, personal access tokens for scripts and headless agents, and OAuth 2.1 (the MCP authorization spec) for interactive MCP clients. Every route checks access with the same policy function.
@@ -22,7 +23,7 @@ Not in this change: billing, public self sign-up of new groups (an admin creates
 
 ### New Capabilities
 - `publishing-access`: users, groups, memberships, admins, access tokens, the authorization policy and the audit log.
-- `publishing-pipeline`: resources, revisions, uploads, validation, preview, publish, unpublish, rollback, and coexistence with the CLI sync in the same bucket.
+- `publishing-pipeline`: resources, revisions, uploads, the source repository, validation, preview, publish, unpublish, rollback, and coexistence with the CLI sync in the same bucket.
 - `publishing-mcp`: the MCP endpoint, its authentication, and the tools it offers agents.
 
 ### Modified Capabilities
@@ -33,5 +34,5 @@ Not in this change: billing, public self sign-up of new groups (an admin creates
 - New package `packages/publisher`: a Worker (Hono, Drizzle + postgres.js over Hyperdrive, `aws4fetch`, `linkedom`, `jose`, `@cloudflare/workers-oauth-provider`, the `agents` MCP handler), SQL migrations for Supabase, and a `wrangler.jsonc` with R2, Hyperdrive, KV, Workflows and rate limiting bindings.
 - `packages/helloao-tools`: a new `publishing/` module (merged-file fragments, serialization, generator version, content hashing) with no Node APIs.
 - `packages/helloao-cli`: `sync-upload.ts` and `files.ts` use the shared module. A new `publisher` destination option is added to the sync config.
-- Infrastructure: a Supabase project, a Cloudflare account (Workers Paid, for Workflows and longer CPU limits), an R2 bucket `fubapi-publisher-staging`, and an IAM user that can only write and delete under `ao-bible-api/api/*` and `ao-bible-api/preview/*`.
+- Infrastructure: a Supabase project, a Cloudflare account (Workers Paid, for Workflows and longer CPU limits), R2 buckets `fubapi-publisher-staging` (regenerable working files) and `fubapi-sources` (the permanent source repository), and an IAM user that can only write and delete under `ao-bible-api/api/*` and `ao-bible-api/preview/*`.
 - Docs: a new "Publishing your translation" guide and an MCP setup page under `docs/ha/guide/`.

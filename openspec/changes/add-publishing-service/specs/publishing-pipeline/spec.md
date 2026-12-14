@@ -25,6 +25,46 @@ A revision SHALL accept files through presigned R2 `PUT` URLs, as inline content
 - **WHEN** an imported zip would expand to more than 1 GB
 - **THEN** the import stops, nothing is extracted to the revision, and the revision report names the limit
 
+### Requirement: Source repository
+Submitting a revision SHALL store its files permanently in the R2 bucket `fubapi-sources` as a source version of the resource. The version SHALL have the same number as the revision and a manifest that lists every file's path, size and server-computed SHA-256. File contents SHALL be stored once per SHA-256 and shared between versions. Every submitted version SHALL be kept, whether its import succeeded or failed, and whether or not the resource is published, unpublished, deleted or moved to another group.
+
+#### Scenario: Older versions stay available
+- **WHEN** a group submits the BSB as versions 1, 2 and 3, and publishes version 3
+- **THEN** versions 1, 2 and 3 are all listed under the resource's sources, and each can be downloaded as a zip with exactly the files that were submitted for it
+
+#### Scenario: One book changed
+- **WHEN** version 4 is created from version 3 and only `GEN.usfm` is replaced
+- **THEN** version 4's manifest lists all 66 books plus `metadata.json`, and the only new blob stored is the new `GEN.usfm`
+
+#### Scenario: Failed import kept
+- **WHEN** a submitted revision fails validation
+- **THEN** its source version is still stored, with an import state of `failed`
+
+#### Scenario: Resource deleted
+- **WHEN** a member deletes a resource
+- **THEN** its files are removed from the API, and all of its source versions remain in the repository
+
+### Requirement: Source versions as a starting point
+A member SHALL be able to create a revision from any earlier source version of the resource. The revision SHALL start with that version's files, so that only changed files need to be uploaded.
+
+#### Scenario: Edit one file of an old version
+- **WHEN** a member creates a revision from version 2, replaces `PSA.usfm` and submits it
+- **THEN** the new version holds version 2's files with the new `PSA.usfm`, and nothing else was uploaded again
+
+### Requirement: Source access
+Group members and admins SHALL be able to list a resource's source versions and download a manifest, a single file or a whole version as a zip. When a resource's `sources_visibility` is `public`, anyone SHALL be able to do the same. The repository SHALL contain enough (manifests and a per-resource `versions.json`) to be read or restored without the database.
+
+#### Scenario: Non-member, group-only sources
+- **WHEN** a signed-in user outside the group requests `/v1/resources/translation/BSB/sources/2.zip` and the resource's sources are group-only
+- **THEN** the publisher responds `403`
+
+### Requirement: Source purge
+Source versions SHALL be removable only by an admin's purge, which requires a reason and is written to the audit log. A purge SHALL delete the version's manifest and the blobs that no other version references. It SHALL keep a purged marker in `versions.json`, so the version number is never reused.
+
+#### Scenario: Purge shared blob
+- **WHEN** an admin purges version 2, and version 3 shares 60 of its files
+- **THEN** only the blobs used by version 2 alone are deleted, and version 3 can still be downloaded in full
+
 ### Requirement: Validation
 Submitting a revision SHALL start an import job. The job SHALL validate the metadata against the existing metadata schemas, require a license, parse every source file with the `@helloao/tools` parsers, and check the books against the canon. The revision SHALL become `ready` with a report of warnings, or `failed` with a report of errors that name each file and location.
 
@@ -87,7 +127,7 @@ When a group has `requires_approval` set, its first publish of a resource SHALL 
 - **THEN** an approval request is created, nothing goes to S3, and the publish starts as soon as an admin approves it
 
 ### Requirement: Rollback, unpublish and delete
-Members SHALL be able to publish any earlier ready revision of a resource again (rollback). They SHALL be able to unpublish a resource, which deletes its files and removes it from the merged files. Deleting a resource SHALL unpublish it and hide it, and keep its revisions for 30 days so that an admin can restore it.
+Members SHALL be able to publish any earlier ready revision of a resource again (rollback). They SHALL be able to unpublish a resource, which deletes its files and removes it from the merged files. Deleting a resource SHALL unpublish it and hide it, and keep its parsed files and builds for 30 days so that an admin can restore it quickly. Its source versions SHALL be kept (see Source repository).
 
 #### Scenario: Rollback
 - **WHEN** a member publishes revision 3 of a resource whose live revision is 5

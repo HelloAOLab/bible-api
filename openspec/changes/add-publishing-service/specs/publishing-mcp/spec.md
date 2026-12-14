@@ -33,11 +33,15 @@ The MCP server SHALL offer at least these tools:
 | `invite_group_member`, `set_group_member_role`, `remove_group_member` | Owner or admin | destructive (remove) |
 | `list_resources`, `get_resource` | Filter by group, kind, status and text. Includes live revision, status and API links | read-only |
 | `create_resource` | Kind, ID, group, initial metadata | |
-| `create_revision` | Start a revision. Optional `base_revision` for a metadata-only change | |
+| `create_revision` | Start a revision. Optional `from_version` to start from an earlier source version's files, `base_revision` for a metadata-only change, and `message` | |
 | `put_revision_file` | Inline text or base64 file content, up to 5 MB | |
 | `get_upload_url` | Presigned PUT URL for a large file | |
 | `import_revision_from_url` | Fetch a zip or a file from an https URL | |
 | `list_revision_files`, `delete_revision_file` | Manage an open revision's files | |
+| `list_source_versions` | Every source version of a resource: number, message, author, import state, published or not | read-only |
+| `get_source_manifest`, `get_source_file` | One version's file list, or one file's content (text, or base64 up to 5 MB) | read-only |
+| `get_source_download_url` | Presigned URL for a large file or a whole version as a zip | read-only |
+| `purge_source_version` | Admin only. Requires `reason` and `confirm: true` | destructive |
 | `submit_revision` | Start validation, and return `job_id` | |
 | `get_job` | Job state, progress and errors | read-only |
 | `get_revision` | State, stats and the validation report | read-only |

@@ -58,6 +58,8 @@ The publisher must reproduce steps 1, 3 and 4 inside Cloudflare Workers. It must
                        └─────────────────────────────┘     sends fragments)
 ```
 
+A second R2 bucket, `fubapi-sources`, is the **source repository**. It keeps every source bundle ever submitted for every resource, each as a numbered version (decision 14).
+
 The REST and MCP adapters stay thin: they parse input, call the same service function, and format the result. Every authorization decision is made in `policy.ts`, so neither adapter can be looser than the other.
 
 ## Decisions
@@ -68,11 +70,13 @@ Postgres holds metadata, permissions, state and merged-file fragments. Verse tex
 
 | R2 key | Contents |
 |---|---|
-| `uploads/{revisionId}/source/{path}` | Raw uploaded files, unchanged |
+| `uploads/{revisionId}/source/{path}` | Files of an open revision, waiting to be submitted. They move into the source repository on submit, and a lifecycle rule removes files from revisions that were never submitted after 7 days |
 | `parsed/{revisionId}/meta.json` | The resource metadata as parsed, with its validation report |
 | `parsed/{revisionId}/books/{bookId}.json.gz` | One `DatasetTranslationBook` (or commentary/dataset book) with its chapters |
 | `builds/{revisionId}/{generatorVersion}/manifest.json.gz` | The list of output paths with their sha256, and the item's merged-file fragment |
 | `builds/{revisionId}/{generatorVersion}/files/{path}` | The generated files, kept for preview and for byte-exact publishing |
+
+Everything in `fubapi-publisher-staging` can be regenerated from the source repository, so it may be cleaned up at any time. The sources themselves are kept permanently in `fubapi-sources` (decision 14).
 
 Revisions are immutable. A publish copies `builds/…/files` to S3, so what a member previewed is exactly what goes live.
 
@@ -104,6 +108,8 @@ resources       (kind resource_kind /* translation | commentary | dataset */, id
                  pk (kind, id))
 revisions       (id uuid pk, kind, resource_id, number int,          -- 1, 2, 3 … per resource
                  base_revision_id uuid null,                          -- for metadata-only revisions
+                 from_version int null,                               -- files copied from this source version
+                 message text,                                        -- what changed, like a commit message
                  source_format text /* usfm | usx | codex | commentary-csv | tyndale-xml | dataset-json */,
                  metadata jsonb,                                      -- InputTranslationMetadata etc.
                  files jsonb,                                         -- [{path, size, sha256}]
@@ -123,6 +129,15 @@ jobs            (id uuid pk, type text, kind, resource_id, revision_id, workflow
                  state text /* queued | running | succeeded | failed | cancelled */,
                  progress jsonb, error text, created_by, created_at, finished_at)
                  -- partial unique index: one active job per (kind, resource_id)
+-- source repository index (the source of truth is R2, decision 14)
+source_versions (kind, resource_id, number int,                       -- same number as the revision
+                 revision_id uuid, manifest_key text, origin text,
+                 file_count int, total_bytes bigint, new_bytes bigint, -- new_bytes: blobs first stored by this version
+                 message text, created_by, created_at,
+                 purged_at, purged_by, purge_reason,
+                 pk (kind, resource_id, number))
+source_blobs    (sha256 text pk, size bigint, first_seen_at)
+
 api_tokens      (id uuid pk, user_id, name, prefix text, token_hash text unique,
                  scopes text[], group_ids uuid[] null, expires_at, last_used_at, revoked_at, created_at)
 audit_log       (id bigserial pk, at timestamptz, actor_user_id uuid, via text /* web | api | mcp | system */,
@@ -177,12 +192,13 @@ A group can't be left without an owner: the last owner can't leave or be demoted
                                                                failed             superseded (older live revision)
 ```
 
-**Upload.** There are three ways to get files into a revision. A file's `path` is its path inside the bundle, such as `metadata.json` or `GEN.usfm`.
+**Upload.** A new revision can start empty, or start with every file of an earlier source version (`from_version`). Then only the changed files need uploading. For example, to fix a typo in Genesis you replace just `GEN.usfm`. There are three ways to get files into a revision. A file's `path` is its path inside the bundle, such as `metadata.json` or `GEN.usfm`.
 - `PUT` to a presigned R2 URL, valid for 15 minutes. This is the best way for big files, and the dashboard uses it.
 - Inline content in the request, up to 5 MB per file. This suits MCP agents that write USFM themselves.
 - `import_from_url` with an `https` URL to a `.zip` or a single file, fetched by the Worker. Limits: 200 MB, 20 s, no IP-literal hosts, at most 2,000 entries, and 1 GB uncompressed.
 
 **ImportRevision workflow.** A Cloudflare Workflow retries each step on its own and saves step results, so a failed step doesn't redo the steps before it.
+0. `commit-sources`: store the submitted files as a new version in the source repository (decision 14). From here on, all steps read the files from the repository, not from staging.
 1. `validate-manifest`: check that `metadata.json` matches `InputTranslationMetadata` (or the commentary or dataset metadata), that the ID matches the resource, that a license is present (`licenseUrl` plus a `License` object), and that the formats are allowed and the file count is within limits.
 2. `parse-book:{n}` (one step per input file): run `generateDataset([file], new linkedom.DOMParser())` and write the book to `parsed/…/books/{bookId}.json.gz`. Parsing one book at a time keeps memory far below 128 MB.
 3. `summarize`: check books against the canon (duplicates, unknown IDs, empty chapters, versification gaps), collect parser warnings, count books, chapters and verses, and compute `content_sha256` over the canonical JSON of every parsed book. The revision becomes `ready`, or `failed` with its `report`.
@@ -203,7 +219,7 @@ If a revision's `content_sha256` equals the live revision's, it is flagged `unch
 
 The order is the same as `sync-upload.ts`: new item files first, then merged files, then deletions. A reader never follows a link to a missing file.
 
-**Rollback** publishes an older `ready` or `superseded` revision through the same workflow. **Unpublish** deletes the item's paths, removes its `publications` row and rebuilds the merged files. **Delete** unpublishes, sets `status=deleted` and keeps the revisions for 30 days, so an admin can restore it.
+**Rollback** publishes an older `ready` or `superseded` revision through the same workflow. **Unpublish** deletes the item's paths, removes its `publications` row and rebuilds the merged files. **Delete** unpublishes, sets `status=deleted` and keeps the parsed files and builds for 30 days, so an admin can restore it quickly. Its source versions are never deleted with it (decision 14).
 
 **Concurrency.** A partial unique index on `jobs` allows one active job per resource. Merged files are protected by a lease on the `destinations` row: `UPDATE … SET lease_holder = $job, lease_expires_at = now()+'2 min' WHERE lease_expires_at < now()`. The workflow step that holds the lease reads **all** fragments, so two publishes in parallel can't overwrite each other's entries.
 
@@ -301,6 +317,42 @@ The OpenAPI document is generated from the same zod schemas with `zod-openapi`, 
 - PATs are shown once, stored only as SHA-256, and have a visible prefix so they can be revoked by sight. GitHub secret scanning can be registered for `fubp_`.
 - Every service mutation writes `audit_log` in the same transaction as the change.
 
+### 14. Source repository in R2
+
+Every source bundle submitted for a resource is kept permanently in the R2 bucket `fubapi-sources` as a numbered version, together with every older version. If a group uploads the BSB three times, versions 1, 2 and 3 can each still be listed and downloaded in full, whichever one is live.
+
+```
+fubapi-sources/
+  blobs/sha256/{first 2 hex}/{sha256}        file contents, stored once by hash
+  {kind}/{id}/versions.json                  every version: number, revision, created at/by, message, state, published or not
+  {kind}/{id}/v{number}/manifest.json        one version: the full list of its files
+```
+
+```jsonc
+// translation/BSB/v3/manifest.json
+{
+  "kind": "translation", "id": "BSB", "version": 3,
+  "revisionId": "…", "fromVersion": 2, "origin": "publisher",
+  "sourceFormat": "usfm", "message": "Fix typos in Genesis 3",
+  "createdAt": "2027-02-01T12:00:00Z", "createdBy": { "userId": "…", "via": "mcp" },
+  "files": [
+    { "path": "metadata.json", "sha256": "…", "size": 812, "contentType": "application/json" },
+    { "path": "GEN.usfm", "sha256": "…", "size": 196433, "contentType": "text/plain" }
+    // … 64 more
+  ],
+  "import": { "state": "ready", "processorVersion": "…", "contentSha256": "…" }
+}
+```
+
+- **Stored by hash.** A version is a manifest that points to blobs. If BSB v3 changes one book, it stores one new blob and a manifest. The other 65 books are shared with v2. Storage grows with what changes, not with the number of versions. At R2's price (about $0.015 per GB-month), 1,000 translations with 10 versions each cost cents to a few dollars a month.
+- **Hashes are computed on the server.** The `commit-sources` step streams each staged file through `crypto.DigestStream`. It writes the blob only if `blobs/sha256/…` doesn't exist yet. It then writes the manifest, updates `versions.json` and inserts the `source_versions` and `source_blobs` rows, and finally removes the staging copies. A hash sent by a client is never trusted. The step can be retried safely, because the blob keys depend only on the contents.
+- **Everything submitted is kept, including failed imports.** A version records exactly what was uploaded, and its `import.state` says whether it passed. Open revisions that were never submitted are drafts and are not kept.
+- **The repository describes itself.** Manifests and `versions.json` hold everything needed to read, mirror or restore the repository without Postgres. An admin `rebuild-source-index` job recreates `source_versions` and `source_blobs` from R2. Postgres only indexes the repository.
+- **Nothing is deleted in normal operation.** The Worker reaches the bucket only through a `SourceRepository` module that has no general delete. Unpublishing or deleting a resource, or moving it to another group, leaves its sources alone. The only removal is the admin action `purge_source_version`, for legal takedowns or uploads made by mistake. It requires a reason and is written to the audit log. It deletes the manifest and the blobs that no other manifest references, and marks the version as purged in `versions.json`, so the version number is never reused. An R2 bucket lock could be added as well, but then purging within the lock period would be impossible.
+- **Reading sources.** `GET /v1/resources/{kind}/{id}/sources` lists the versions. `…/sources/{n}` returns a manifest, `…/sources/{n}/files/{path}` returns one file, and `…/sources/{n}.zip` streams the whole version as a zip, built on the fly with `@zip.js/zip.js`. Large files are served through presigned GET URLs. By default only the group's members and admins can read a resource's sources. A resource setting, `sources_visibility: 'group' | 'public'`, lets a group open them to everyone, which suits openly licensed texts such as the BSB.
+- **Reprocessing.** Every version is kept, so parser improvements can be applied to existing content. When the processor version changes (the CLI's rule in `sync-pipeline`), an admin `reprocess` job imports each resource's live source version again and republishes it if the output changes.
+- **CLI sources (phase 4, optional).** The CLI sync already hashes each source directory (`SyncSource.sha256`). It could push changed directories as `origin: 'cli'` versions, so the repository would cover every translation in the API, not only the self-service ones.
+
 ## Risks / Trade-offs
 
 - **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.
@@ -309,6 +361,7 @@ The OpenAPI document is generated from the same zod schemas with `zod-openapi`, 
 - **Untrusted parsers on untrusted input.** The parsers were written for curated sources, so they will now face hostile input. Each step runs in a Workflow with a time limit. A fuzz test with a corpus of malformed USFM and USX is part of the tasks.
 - **OAuth for MCP is new ground.** Client support differs. PATs are the fallback that always works.
 - **Supabase outage** blocks publishing but never serving: the API stays static S3 files.
+- **Keeping every upload forever** includes uploads that later turn out to be unlicensed. The admin purge path (decision 14) is the remedy, and every purge is in the audit log.
 
 ## Migration Plan
 
@@ -316,7 +369,7 @@ The OpenAPI document is generated from the same zod schemas with `zod-openapi`, 
 2. **Phase 1 — control plane.** Supabase project, migrations, auth, policy, groups, tokens, audit, REST read and write for groups and resources. Deploy to a staging Worker against a staging bucket (`s3://ao-bible-api-staging`).
 3. **Phase 2 — pipeline and MCP.** Revisions, uploads, ImportRevision, preview, PublishRevision, unpublish, rollback and approvals, translations first (USFM/USX), then commentaries (CSV) and datasets (JSON). The MCP endpoint ships with it, since it is a thin adapter. CLI `publisher` destination support. Rehearse the whole cut-over on staging: the CLI full sync plus publisher publishes, then compare against a CLI-only run.
 4. **Phase 3 — production.** Configure the publisher on the production destination and run one CLI sync, which registers about 1,000 `cli` resources and fragments. Check that `available_*.json` is byte-identical to before. Onboard a pilot group, then the dashboard (sign-in, groups, resources, upload, report, preview, publish, tokens).
-5. **Phase 4 — follow-ups.** Typesense indexing of service-managed translations, inclusion in `bible.db` and `api.zip` (CLI `sync` gains a `publisher` source that downloads parsed bundles), audio uploads, and adoption of sourced translations.
+5. **Phase 4 — follow-ups.** Pushing CLI sources into the source repository, Typesense indexing of service-managed translations, inclusion in `bible.db` and `api.zip` (CLI `sync` gains a `publisher` source that downloads parsed bundles), audio uploads, and adoption of sourced translations.
 
 **Rollback plan.** Remove `publisher` from `fubapi.config.json`. The CLI then goes back to writing merged files from its local `SyncUpload` state. Service-published items would drop out of the lists, so before that, export their fragments into the CLI with `helloao-cli publisher export-fragments`.
 
@@ -327,4 +380,6 @@ The OpenAPI document is generated from the same zod schemas with `zod-openapi`, 
 3. Preview hostname: a separate domain such as `publisher-preview.helloao.org`, or a path on the publisher host?
 4. Do service-managed translations need to be in `bible.db`, `api.zip` and search from day one, or is phase 4 acceptable?
 5. Is there a CDN in front of `bible.helloao.org/api` that needs invalidating, and what are its cache TTLs for `available_*.json`?
-6. Which formats are needed in v1? This design assumes USFM/USX bundles plus `metadata.json`, commentary CSV, and dataset JSON in the existing `api` source shape.
+6. Who can download a resource's source versions? This design defaults to group members and admins, with an opt-in `public` setting per resource.
+7. Should the source repository also archive the CLI's sourced translations (phase 4), so that every translation in the API has its sources and history in one place?
+8. Which formats are needed in v1? This design assumes USFM/USX bundles plus `metadata.json`, commentary CSV, and dataset JSON in the existing `api` source shape.
