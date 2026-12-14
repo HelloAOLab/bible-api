@@ -84,7 +84,7 @@ Revisions are immutable. A publish copies `builds/…/files` to S3, so what a me
 
 ### 2. Postgres schema
 
-Drizzle ORM with `postgres.js` over Hyperdrive. Migrations are plain SQL under `packages/publisher/migrations` and run with the Supabase CLI.
+Drizzle ORM with `postgres.js` over Hyperdrive (decision 15). The schema is written once in TypeScript (`packages/publisher/src/db/schema.ts`). `drizzle-kit generate` turns it into reviewed SQL migrations under `packages/publisher/migrations`, so the query types and the database can't drift apart. The tables below are written as SQL for readability.
 
 ```sql
 -- people
@@ -303,7 +303,7 @@ GET    /v1/system/owned-ids
 GET    /preview/{rev}/api/**
 ```
 
-The OpenAPI document is generated from the same zod schemas with `zod-openapi`, which the repo already uses.
+Routes are declared with `@hono/zod-openapi` (decision 15). Each route's params, body and responses are zod schemas, validated at runtime and typed at compile time, and the OpenAPI document is generated from those same declarations.
 
 ### 12. Workers runtime limits
 
@@ -375,6 +375,38 @@ If a commit locks a blob `FOR SHARE` first, the job's `FOR UPDATE` waits, then s
 **Reprocessing.** Every version is kept, so parser improvements can be applied to existing content. When the processor version changes (the CLI's rule in `sync-pipeline`), an admin `reprocess` job imports each resource's live source version again and republishes it if the output changes.
 
 **CLI sources (phase 4, optional).** The CLI sync already hashes each source directory (`SyncSource.sha256`). It could push changed directories as `origin: 'cli'` versions, so the repository would cover every translation in the API, not only the self-service ones.
+
+### 15. Type safety
+
+The publisher handles untrusted input and permissions, so the type checker has to cover every boundary: HTTP, MCP, the database, Workflow parameters, bindings and tokens. The rule is that **every value from outside the Worker is parsed by a zod schema, and every type inside it is inferred from a schema, not written by hand a second time.** The repo already uses zod 4 (`@helloao/tools/generation/common-types.ts`), and the publisher reuses those schemas (`TranslationSchema`, `LicenseSchema`, the metadata schemas) instead of redefining them.
+
+| Boundary | Library | What it enforces |
+|---|---|---|
+| HTTP routes | **Hono** with **`@hono/zod-openapi`** | Each route has zod schemas for params, query, body and every response status. Handlers receive validated, typed input, and returning a body that doesn't match the declared response is a compile error. The OpenAPI document comes from the same definitions |
+| Database | **Drizzle ORM** + `drizzle-kit`, **`drizzle-zod`** | The table types are inferred from the TypeScript schema, and migrations are generated from it. Queries are typed, including the row locks the commit and GC protocols need (`.for('share')`, `.for('update')`) and `onConflictDoUpdate({ where })`. `drizzle-zod` derives insert and select schemas for API responses. RLS is declared in the schema (`.enableRLS()`) |
+| MCP tools | **`@modelcontextprotocol/sdk`** `McpServer.registerTool`, served by the `agents` package's `createMcpHandler` | Each tool has a zod `inputSchema` and `outputSchema`. Arguments arrive validated and typed, and the `structuredContent` a tool returns is checked against its output schema. Tools reuse the REST route schemas wherever they overlap |
+| Clients (dashboard, CLI) | **`openapi-typescript`** + **`openapi-fetch`** | A `@helloao/publisher-client` package generated from the OpenAPI document. Paths, params, bodies and responses are typed end to end. CI regenerates it and fails if it differs from the committed copy |
+| Cloudflare bindings | **`wrangler types`** | `Env` (Hyperdrive, R2, KV, Workflows, rate limiter, secrets) is generated from `wrangler.jsonc`. CI checks that it's up to date |
+| Workflows | `WorkflowEntrypoint<Env, Params>` | `Params` is inferred from a zod schema and parsed again when the workflow starts. Step results are typed, and a type helper limits them to serializable values |
+| Tokens | **`jose`** | JWT signature and claims are verified, then the payload is parsed with a zod schema before it becomes a `Principal` |
+| Tests | **Vitest** with **`@cloudflare/vitest-pool-workers`** | Tests run inside `workerd` with the real typed `Env`. `expectTypeOf` tests pin the important types, such as the policy matrix and the client's response types |
+
+**Patterns enforced by types:**
+- **Branded IDs.** `RevisionId`, `UserId`, `GroupId`, `ResourceKey` (`{ kind, id }`) and `Sha256` are zod `.brand()` types, so a group ID can't be passed where a revision ID is expected, and a string hash from a client can't be used where a server-computed `Sha256` is required.
+- **A policy matrix the compiler checks.** `Action` is a string-literal union. The matrix in decision 4 is a `satisfies Record<Action, Record<Role, Rule>>` object, so adding an action fails to compile until every role has a rule for it.
+- **One error type.** `PublisherError` is a discriminated union of the error codes (`forbidden`, `insufficient_scope`, `id_taken`, `job_in_progress`, …). The REST and MCP adapters map it to a response with an exhaustive `switch` that ends in `satisfies never`, so a new code can't be forgotten in one adapter.
+- **States as unions.** Revision, job and resource states are enums in the Drizzle schema and literal unions in TypeScript. State transitions go through one typed `transition(from, to)` table, not free-form `UPDATE`s.
+- **Untyped libraries are wrapped once.** `linkedom`'s `DOMParser` and `aws4fetch` responses are adapted in a single module each. No `any` leaves those modules.
+
+**Compiler and lint settings for `packages/publisher`.** These are stricter than the repo's `tsconfig.base.json`, which the package extends:
+- `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch` and `verbatimModuleSyntax`.
+- `types` set to the generated worker types instead of `node` and `jest`, so Node APIs that don't exist in Workers fail to compile.
+- **typescript-eslint** `strictTypeChecked`, notably `no-floating-promises` (an un-awaited promise in a Worker is silently cancelled), `no-misused-promises`, `switch-exhaustiveness-check`, `no-explicit-any` and `no-unsafe-*`.
+- `tsc --noEmit` and the lint run in CI.
+
+The new `@helloao/tools/publishing` module (decision 6) follows the same compiler settings, because the Worker imports it.
+
+*Considered:* **Prisma**, which the CLI already uses. Prisma now runs on Workers, but its typed API has no row-level locks, and `ON CONFLICT … WHERE` needs `$queryRaw`, which is untyped. Those two features are the core of the commit and garbage-collection protocols (decision 14). *Considered:* **Kysely** with `kysely-codegen`. It is equally type-safe for queries, but its types come from the live database, while Drizzle generates the migrations and the types from one TypeScript source. *Considered:* Hono's own `hc` RPC client instead of `openapi-fetch`. It needs no code generation, but the CLI would then import the Worker's types, and with them the Workers runtime types. A generated client from the OpenAPI document keeps the CLI independent of the Worker.
 
 ## Risks / Trade-offs
 

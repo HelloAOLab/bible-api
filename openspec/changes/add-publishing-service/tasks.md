@@ -7,12 +7,13 @@
 
 ## 1. Control plane (packages/publisher)
 
-- [ ] 1.1 Scaffold the Worker: Hono, `wrangler.jsonc` (Hyperdrive, R2 `fubapi-publisher-staging` and `fubapi-sources`, KV `OAUTH_KV`, Workflows, rate limiter, cron), and an esbuild that injects `__HELLOAO_CODE_HASHES__`. `GET /healthz`
-- [ ] 1.2 SQL migrations for every table in design decision 2: enums, the partial unique index on active jobs, RLS on with no policies, the `publisher_app` role. Drizzle schema to match
+- [ ] 1.1 Scaffold the Worker: Hono + `@hono/zod-openapi`, `wrangler.jsonc` (Hyperdrive, R2 `fubapi-publisher-staging` and `fubapi-sources`, KV `OAUTH_KV`, Workflows, rate limiter, cron), `wrangler types`, and an esbuild that injects `__HELLOAO_CODE_HASHES__`. `GET /healthz`
+- [ ] 1.1a Type-safety baseline (design decision 15): strict `tsconfig` (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, worker types only), typescript-eslint `strictTypeChecked`, Vitest with `@cloudflare/vitest-pool-workers`, branded ID schemas, the `PublisherError` union, and CI jobs for `tsc --noEmit`, lint and `wrangler types` drift
+- [ ] 1.2 Drizzle schema for every table in design decision 2: enums, the partial unique index on active jobs, RLS on with no policies, the `publisher_app` role. Generate the SQL migrations with `drizzle-kit` and derive the row schemas with `drizzle-zod`
 - [ ] 1.3 Auth: Supabase JWT verification through cached JWKS, PAT lookup, and `Principal` loading with live memberships. Specs for expired, foreign-key and revoked tokens
 - [ ] 1.4 `policy.ts` `can(principal, action, target)`, plus a table-driven spec that covers every cell of the matrix in design decision 4, scopes and token group limits included
 - [ ] 1.5 Service and REST: `/v1/me`, groups, members, invites (with an email through Supabase's SMTP or Resend), tokens, resources (CRUD, move, ID rules, `id_taken`). Every mutation writes `audit_log` in the same transaction
-- [ ] 1.6 OpenAPI document generated from the zod schemas, served at `/v1/openapi.json`
+- [ ] 1.6 OpenAPI document generated from the `@hono/zod-openapi` routes, served at `/v1/openapi.json`. Generate `packages/publisher-client` with `openapi-typescript` + `openapi-fetch`, and add a CI check that fails when the committed client is out of date
 
 ## 2. Pipeline
 
@@ -34,14 +35,14 @@
 ## 3. CLI integration
 
 - [ ] 3.1 Sync config `publisher` option on a destination. `/v1/system/publications` PUT/DELETE, `/v1/system/destinations/{d}/rebuild` and `/v1/system/owned-ids` on the publisher
-- [ ] 3.2 `sync-upload.ts`: with a publisher, send fragments, ask for the rebuild, delete only after it succeeds, and register `origin='cli'` resources. `sync.ts`: exclude owned IDs. Specs with a fake publisher
+- [ ] 3.2 `sync-upload.ts`: with a publisher, send fragments, ask for the rebuild, delete only after it succeeds, and register `origin='cli'` resources. `sync.ts`: exclude owned IDs. Calls go through `@helloao/publisher-client`. Specs with a fake publisher
 - [ ] 3.3 `helloao-cli publisher export-fragments` for the rollback plan
 - [ ] 3.4 Admin adopt flow end to end on staging
 
 ## 4. MCP
 
 - [ ] 4.1 `/mcp` with the `agents` SDK `createMcpHandler`, wrapped by `OAuthProvider` (authorize, then Supabase sign-in, then consent with scopes and groups), plus PAT bearer support. Protected resource metadata
-- [ ] 4.2 The tools in `specs/publishing-mcp/spec.md` as thin adapters over the service layer, with annotations, the `confirm` gate and `diff_revision`
+- [ ] 4.2 The tools in `specs/publishing-mcp/spec.md`, registered with zod `inputSchema` and `outputSchema` (reusing the route schemas), as thin adapters over the service layer, with annotations, the `confirm` gate and `diff_revision`
 - [ ] 4.3 MCP resources: metadata JSON Schema (from zod), source-format guide, book IDs, license guide
 - [ ] 4.4 Agent e2e test: a scripted MCP client runs the "publish a new translation end to end" scenario against the staging Worker and staging bucket
 
