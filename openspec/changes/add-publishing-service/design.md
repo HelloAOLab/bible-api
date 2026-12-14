@@ -21,7 +21,7 @@ The publisher must reproduce steps 1, 3 and 4 inside Cloudflare Workers. It must
 
 **Non-Goals (this change)**
 - Audio uploads and audio timings.
-- Typesense search indexing, `bible.db` and `api.zip` for service-managed resources (phase 4).
+- Typesense search indexing, `bible.db` and `api.zip` for service-managed resources (later changes, after phase 7).
 - Public self sign-up of groups, billing and quotas beyond rate limits.
 - Editing verse text in the browser. The unit of change is an uploaded source bundle.
 
@@ -375,7 +375,7 @@ If a commit locks a blob `FOR SHARE` first, the job's `FOR UPDATE` waits, then s
 
 **Reprocessing.** Every version is kept, so parser improvements can be applied to existing content. When the processor version changes (the CLI's rule in `sync-pipeline`), an admin `reprocess` job imports each resource's live source version again and republishes it if the output changes.
 
-**CLI sources (phase 4, optional).** The CLI sync already hashes each source directory (`SyncSource.sha256`). It could push changed directories as `origin: 'cli'` versions, so the repository would cover every translation in the API, not only the self-service ones.
+**CLI sources (a later change, optional).** The CLI sync already hashes each source directory (`SyncSource.sha256`). It could push changed directories as `origin: 'cli'` versions, so the repository would cover every translation in the API, not only the self-service ones.
 
 ### 15. Type safety
 
@@ -425,11 +425,22 @@ The new `@helloao/tools/publishing` module (decision 6) follows the same compile
 
 ## Migration Plan
 
-1. **Phase 0 — shared code.** Add `@helloao/tools/publishing`, switch the CLI to it, and add the golden test. No change in behavior.
-2. **Phase 1 — control plane.** Supabase project, migrations, auth, policy, groups, tokens, audit, REST read and write for groups and resources. Deploy to a staging Worker against a staging bucket (`s3://ao-bible-api-staging`).
-3. **Phase 2 — pipeline and MCP.** Revisions, uploads, ImportRevision, preview, PublishRevision, unpublish, rollback and approvals, translations first (USFM/USX), then commentaries (CSV) and datasets (JSON). The MCP endpoint ships with it, since it is a thin adapter. CLI `publisher` destination support. Rehearse the whole cut-over on staging: the CLI full sync plus publisher publishes, then compare against a CLI-only run.
-4. **Phase 3 — production.** Configure the publisher on the production destination and run one CLI sync, which registers about 1,000 `cli` resources and fragments. Check that `available_*.json` is byte-identical to before. Onboard a pilot group, then the dashboard (sign-in, groups, resources, upload, report, preview, publish, tokens).
-5. **Phase 4 — follow-ups.** Pushing CLI sources into the source repository, Typesense indexing of service-managed translations, inclusion in `bible.db` and `api.zip` (CLI `sync` gains a `publisher` source that downloads parsed bundles), audio uploads, and adoption of sourced translations.
+The work ships in eight phases. Each one can be deployed and checked on its own, and each has acceptance criteria in `tasks.md` that must all be met before the next phase starts.
+
+| Phase | Delivers | Key acceptance gate |
+|---|---|---|
+| 0 — Shared code | `@helloao/tools/publishing`, used by the CLI | CLI output and versions unchanged; golden test byte-identical |
+| 1 — Control plane | Staging Worker: auth, groups, members, tokens, resources, audit, typed API and client | Full policy matrix tested; every mutation audited; Data API exposes nothing |
+| 2 — Sources & import | Revisions, source repository, validation reports (translations) | Counts match the CLI import for 11 translations; crash and GC race tests pass |
+| 3 — Preview & publish | Preview, publish, rollback, unpublish, approvals, CLI coexistence on staging | Published tree byte-identical to the CLI's; coexistence rehearsal passes |
+| 4 — MCP | `/mcp` with OAuth and PATs, all tools and resources | REST/MCP parity tests; an agent publishes from raw USFM in at least 4 of 5 runs |
+| 5 — Dashboard & docs | TanStack dashboard, publishing and MCP guides | Browser e2e of the full flow; an outside tester publishes using only the docs |
+| 6 — Production launch | Cut-over on `s3://ao-bible-api`, pilot group | `available_*.json` byte-identical at cut-over; 7 clean days; pilot publishes unaided |
+| 7 — Commentaries & datasets | Other resource kinds, `reprocess` | Golden and failure criteria pass for both kinds |
+
+Phases 4 and 5 depend only on phase 3 and can run in parallel. Staging (a staging Supabase project, Worker and `s3://ao-bible-api-staging`) exists from phase 1 on. Production is touched only in phase 6.
+
+Later work, each as its own change: pushing CLI sources into the source repository, Typesense indexing, inclusion in `bible.db` and `api.zip`, audio uploads, and adopting sourced translations.
 
 **Rollback plan.** Remove `publisher` from `fubapi.config.json`. The CLI then goes back to writing merged files from its local `SyncUpload` state. Service-published items would drop out of the lists, so before that, export their fragments into the CLI with `helloao-cli publisher export-fragments`.
 
@@ -438,8 +449,8 @@ The new `@helloao/tools/publishing` module (decision 6) follows the same compile
 1. Should only admins create groups (as assumed here), or may any signed-in user request a group and wait for approval?
 2. Should `requires_approval` default to on for new groups (as assumed here)?
 3. Preview hostname: a separate domain such as `publisher-preview.helloao.org`, or a path on the publisher host?
-4. Do service-managed translations need to be in `bible.db`, `api.zip` and search from day one, or is phase 4 acceptable?
+4. Do service-managed translations need to be in `bible.db`, `api.zip` and search from day one, or can they follow as a later change after launch?
 5. Is there a CDN in front of `bible.helloao.org/api` that needs invalidating, and what are its cache TTLs for `available_*.json`?
 6. Who can download a resource's source versions? This design defaults to group members and admins, with an opt-in `public` setting per resource.
-7. Should the source repository also archive the CLI's sourced translations (phase 4), so that every translation in the API has its sources and history in one place?
+7. Should the source repository also archive the CLI's sourced translations (a later change), so that every translation in the API has its sources and history in one place?
 8. Which formats are needed in v1? This design assumes USFM/USX bundles plus `metadata.json`, commentary CSV, and dataset JSON in the existing `api` source shape.
