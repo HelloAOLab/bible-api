@@ -18,6 +18,7 @@ import {
 import { log } from '@helloao/tools';
 import {
     convertOsisEpubFile,
+    createIbtMarker,
     createIbtMetadata,
     fetchIbtTranslations,
     findIbtEpubUrl,
@@ -30,6 +31,7 @@ import {
     IbtTranslation,
     logOsisEpubConversion,
     selectIbtTranslations,
+    sourceIbtTranslations,
     writeOsisEpubTranslation,
 } from './ibt.js';
 import type { OsisEpubConversion } from './osis-epub.js';
@@ -268,7 +270,7 @@ describe('fetchIbtTranslations()', () => {
         ).toContain(`Source: ${EPUB_URL}`);
     });
 
-    it('should skip translations that were already downloaded', async () => {
+    it('should leave translations that have not changed as they are', async () => {
         const pages = {
             [getIbtPageUrl(translation)]: ebookPage,
             [EPUB_URL]: await createEpub(),
@@ -278,6 +280,8 @@ describe('fetchIbtTranslations()', () => {
             catalog: [translation],
             fetch: mockFetch(pages).fetch,
         });
+        // A file that a rewrite would remove
+        await writeFile(path.join(out, 'uzn_ibtc', 'kept.txt'), 'kept');
         const second = mockFetch(pages);
         expect(
             await fetchIbtTranslations(out, {
@@ -285,7 +289,12 @@ describe('fetchIbtTranslations()', () => {
                 fetch: second.fetch,
             })
         ).toEqual([]);
-        expect(second.requested).toEqual([]);
+        // The EPUB is downloaded to find out whether it changed
+        expect(second.requested).toEqual([
+            getIbtPageUrl(translation),
+            EPUB_URL,
+        ]);
+        expect(existsSync(path.join(out, 'uzn_ibtc', 'kept.txt'))).toBe(true);
     });
 
     it('should fail when the page has no EPUB', async () => {
@@ -1012,8 +1021,10 @@ describe('convertOsisEpubFile()', () => {
         });
         expect(
             await readFile(path.join(result.dir, IBT_MARKER_FILE), 'utf-8')
-        ).toBe(
-            `Source: ${file}\nPage: https://ibtrussia.org/uzbek/the-entire-bible/ebook/cyrillic\n`
+        ).toMatch(
+            new RegExp(
+                `^Source: ${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\nPage: https://ibtrussia\\.org/uzbek/the-entire-bible/ebook/cyrillic\nSHA-256: [0-9a-f]{64}\nOutput SHA-256: [0-9a-f]{64}\n$`
+            )
         );
         expect((await readdir(result.dir)).sort()).toEqual([
             'exo.usx',
@@ -1132,5 +1143,224 @@ describe('convertOsisEpubFile()', () => {
             })
         );
         expect(result.metadata.englishName).toBe('Муқаддас Китоб');
+    });
+});
+
+describe('sourceIbtTranslations()', () => {
+    let dir: string;
+    let out: string;
+    const other: IbtTranslation = {
+        page: 'tuvan/the-entire-bible/2025/ebook',
+        id: 'tyv_ibtc',
+        language: 'tyv',
+        englishName: 'Tuvan Bible 2025 (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    };
+    const OTHER_EPUB_URL = 'https://ibtrussia.org/files/tyv.epub';
+
+    beforeEach(async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'ibt-source-'));
+        out = path.join(dir, 'ibt');
+    });
+
+    afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    const marker = () =>
+        readFile(path.join(out, 'uzn_ibtc', IBT_MARKER_FILE), 'utf-8');
+
+    async function source(
+        pages: Record<string, string | Uint8Array>,
+        options: Parameters<typeof sourceIbtTranslations>[1] = {}
+    ) {
+        return await sourceIbtTranslations(out, {
+            catalog: [translation],
+            fetch: mockFetch(pages).fetch,
+            ...options,
+        });
+    }
+
+    it('should report new, unchanged, and failed translations', async () => {
+        const pages = {
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(),
+            [getIbtPageUrl(other)]: '<a href="/files/tyv.epub">EPUB</a>',
+        };
+        const first = await source(pages, { catalog: [translation, other] });
+        expect(first).toEqual({
+            downloaded: ['uzn_ibtc'],
+            unchanged: [],
+            // A failed translation doesn't stop the others, and doesn't throw
+            failed: ['tyv_ibtc'],
+        });
+        expect(existsSync(path.join(out, 'tyv_ibtc'))).toBe(false);
+
+        const second = await source(
+            { ...pages, [OTHER_EPUB_URL]: await createEpub() },
+            { catalog: [translation, other] }
+        );
+        expect(second).toEqual({
+            downloaded: ['tyv_ibtc'],
+            unchanged: ['uzn_ibtc'],
+            failed: [],
+        });
+    });
+
+    it('should write the translation again when the EPUB changes', async () => {
+        await source({
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(),
+        });
+        const before = await marker();
+
+        const result = await source({
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(
+                true,
+                BOOKS.replace('яратди', 'яратган эди')
+            ),
+        });
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+        expect(await marker()).not.toBe(before);
+        expect(
+            await readFile(path.join(out, 'uzn_ibtc', 'gen.usx'), 'utf-8')
+        ).toContain('яратган эди');
+    });
+
+    it('should write the translation again when IBT moves the EPUB', async () => {
+        const epub = await createEpub();
+        await source({
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: epub,
+        });
+        const movedUrl = 'https://ibtrussia.org/files/new/uzn.epub';
+        const result = await source({
+            [getIbtPageUrl(translation)]:
+                '<a href="/files/new/uzn.epub">EPUB</a>',
+            [movedUrl]: epub,
+        });
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+        expect(await marker()).toContain(`Source: ${movedUrl}\n`);
+    });
+
+    it('should write the translation again when its metadata changes', async () => {
+        const pages = {
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(),
+        };
+        await source(pages);
+        const renamed = { ...translation, englishName: 'Uzbek Bible (IBT)' };
+        const result = await source(pages, { catalog: [renamed] });
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+        expect(
+            JSON.parse(
+                await readFile(
+                    path.join(out, 'uzn_ibtc', 'metadata.json'),
+                    'utf-8'
+                )
+            ).englishName
+        ).toBe('Uzbek Bible (IBT)');
+    });
+
+    it('should write the translation again when an older marker file is found', async () => {
+        const pages = {
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(),
+        };
+        await source(pages);
+        // The marker that earlier versions wrote, without hashes
+        await writeFile(
+            path.join(out, 'uzn_ibtc', IBT_MARKER_FILE),
+            `Source: ${EPUB_URL}\nPage: ${getIbtPageUrl(translation)}\n`
+        );
+        expect((await source(pages)).downloaded).toEqual(['uzn_ibtc']);
+        expect(await marker()).toContain('Output SHA-256: ');
+    });
+
+    it('should write unchanged translations again with overwrite', async () => {
+        const pages = {
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(),
+        };
+        await source(pages);
+        expect(await source(pages, { overwrite: true })).toEqual({
+            downloaded: ['uzn_ibtc'],
+            unchanged: [],
+            failed: [],
+        });
+    });
+
+    it('should log that an unchanged translation is up to date, without its conversion summary', async () => {
+        const pages = {
+            [getIbtPageUrl(translation)]: ebookPage,
+            [EPUB_URL]: await createEpub(),
+        };
+        await source(pages);
+        const { logs } = await captureLogs(() => source(pages));
+        expect(logs).toContain('uzn_ibtc is up to date. Skipping.');
+        expect(logs.some((l) => /books, \d+ chapters/.test(l))).toBe(false);
+    });
+});
+
+describe('createIbtMarker()', () => {
+    const conversion = (usx: string): OsisEpubConversion =>
+        ({
+            books: [
+                {
+                    bookId: 'GEN',
+                    name: 'Ибтидо',
+                    usx,
+                    chapters: 1,
+                    verses: 1,
+                    combinedVerses: [],
+                    emptyVerses: [],
+                } as any,
+            ],
+            licenseUrl: null,
+            license: null,
+            warnings: [],
+        }) as any;
+    const metadata = createIbtMetadata(translation);
+    const epub = new TextEncoder().encode('epub');
+
+    it('should record the source, the page, and the hashes', () => {
+        expect(
+            createIbtMarker(
+                'a.epub',
+                'https://p',
+                epub,
+                conversion('x'),
+                metadata
+            )
+        ).toMatch(
+            /^Source: a\.epub\nPage: https:\/\/p\nSHA-256: [0-9a-f]{64}\nOutput SHA-256: [0-9a-f]{64}\n$/
+        );
+    });
+
+    it('should change when the EPUB, the output, or the metadata changes', () => {
+        const base = createIbtMarker('a', 'p', epub, conversion('x'), metadata);
+        expect(createIbtMarker('a', 'p', epub, conversion('x'), metadata)).toBe(
+            base
+        );
+        expect(
+            createIbtMarker(
+                'a',
+                'p',
+                new TextEncoder().encode('other'),
+                conversion('x'),
+                metadata
+            )
+        ).not.toBe(base);
+        expect(
+            createIbtMarker('a', 'p', epub, conversion('y'), metadata)
+        ).not.toBe(base);
+        expect(
+            createIbtMarker('a', 'p', epub, conversion('x'), {
+                ...metadata,
+                name: 'Бошқа',
+            })
+        ).not.toBe(base);
     });
 });

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import fsExtra from 'fs-extra';
 import { DOMParser } from 'linkedom';
@@ -44,7 +45,8 @@ export const IBT_ATTRIBUTION =
 
 /**
  * The name of the file that is written into each translation directory that was fetched from IBT.
- * It records where the text came from so that translations that were already fetched can be skipped.
+ * It records where the text came from, and hashes of the EPUB and of the files made from it,
+ * so that a translation is only written again when the EPUB, its metadata, or the conversion changes.
  */
 export const IBT_MARKER_FILE = 'ibt.txt';
 
@@ -416,7 +418,8 @@ export interface FetchIbtTranslationsOptions {
     all?: boolean;
 
     /**
-     * Whether translations that were already fetched should be downloaded again.
+     * Whether translations should be written again even if they haven't changed.
+     * Without it, a translation whose EPUB, metadata, and converted files are the same as the last time is left as it is.
      */
     overwrite?: boolean;
 
@@ -531,23 +534,74 @@ export function logOsisEpubConversion(
 }
 
 /**
- * Downloads Bible texts from the Institute for Bible Translation (ibtrussia.org) and converts them into USX 3.0.
- *
- * Each translation is downloaded as the EPUB on its ebook page and written to `<dir>/<id>/` as one USX file
- * per book plus a `metadata.json`, so the directory can be imported with the import-translations command.
+ * The result of sourcing IBT translations.
+ */
+export interface SourceIbtTranslationsResult {
+    /**
+     * The IDs of the translations that were written (because they are new or changed).
+     */
+    downloaded: string[];
+
+    /**
+     * The IDs of the translations that are the same as the last time they were fetched, and were left as they are.
+     */
+    unchanged: string[];
+
+    /**
+     * The IDs of the translations that could not be downloaded or converted.
+     */
+    failed: string[];
+}
+
+/**
+ * Creates the contents of the marker file of an IBT translation.
+ * @param source Where the EPUB came from (its URL, or the path of the file).
+ * @param pageUrl The ibtrussia.org page of the translation.
+ * @param epub The bytes of the EPUB.
+ * @param conversion The converted EPUB.
+ * @param metadata The metadata of the translation.
+ */
+export function createIbtMarker(
+    source: string,
+    pageUrl: string,
+    epub: Uint8Array,
+    conversion: OsisEpubConversion,
+    metadata: InputTranslationMetadata
+): string {
+    const output = createHash('sha256');
+    output.update(JSON.stringify(metadata));
+    for (const book of conversion.books) {
+        output.update(`\0${book.bookId}\0${book.usx}`);
+    }
+    return (
+        `Source: ${source}\n` +
+        `Page: ${pageUrl}\n` +
+        `SHA-256: ${createHash('sha256').update(epub).digest('hex')}\n` +
+        `Output SHA-256: ${output.digest('hex')}\n`
+    );
+}
+
+/**
+ * Downloads Bible texts from ibtrussia.org, converts them to USX, and writes each one to `<dir>/<id>/`
+ * with a `metadata.json`, so that the directory can be imported with import-translations.
+ * Each translation's EPUB is downloaded and converted every time, but its directory is only written
+ * when the EPUB, the metadata, or the converted files changed (or with `overwrite`).
+ * A translation that fails doesn't stop the others.
  * @param dir The directory that the translations should be written to.
  * @param options The options.
- * @returns The IDs of the translations that were downloaded.
  */
-export async function fetchIbtTranslations(
+export async function sourceIbtTranslations(
     dir: string,
     options: FetchIbtTranslationsOptions = {}
-): Promise<string[]> {
+): Promise<SourceIbtTranslationsResult> {
     const logger = log.getLogger();
     const translations = selectIbtTranslations(options);
     const fetchUrl = options.fetch ?? ((url: string) => fetchWithRetry(url));
-    const downloaded: string[] = [];
-    const failed: string[] = [];
+    const result: SourceIbtTranslationsResult = {
+        downloaded: [],
+        unchanged: [],
+        failed: [],
+    };
 
     const download = async (url: string): Promise<Response> => {
         const response = await fetchUrl(url);
@@ -564,21 +618,6 @@ export async function fetchIbtTranslations(
 
     for (const translation of translations) {
         const translationDir = path.resolve(dir, translation.id);
-        if (
-            !options.overwrite &&
-            (await exists(path.join(translationDir, IBT_MARKER_FILE)))
-        ) {
-            logger.log(
-                `${translation.id} was already downloaded. Skipping. (Use --overwrite to download it again.)`
-            );
-            continue;
-        }
-        if (translation.licenseStatus === 'copyrighted') {
-            logger.warn(
-                `${translation.id}: this text is copyrighted by someone other than IBT (${translation.copyright ?? 'see the EPUB'}). Do not publish it without permission.`
-            );
-        }
-
         try {
             const pageUrl = getIbtPageUrl(translation);
             const page = await (await download(pageUrl)).text();
@@ -594,6 +633,30 @@ export async function fetchIbtTranslations(
             const conversion = convertOsisEpub(epub);
             if (conversion.books.length === 0) {
                 throw new Error(`No books were found in ${epubUrl}`);
+            }
+            const metadata = createIbtMetadata(translation, epub, conversion);
+            const marker = createIbtMarker(
+                epubUrl,
+                pageUrl,
+                data,
+                conversion,
+                metadata
+            );
+            if (
+                !options.overwrite &&
+                (await readFileIfExists(
+                    path.join(translationDir, IBT_MARKER_FILE)
+                )) === marker
+            ) {
+                logger.log(`${translation.id} is up to date. Skipping.`);
+                result.unchanged.push(translation.id);
+                continue;
+            }
+
+            if (translation.licenseStatus === 'copyrighted') {
+                logger.warn(
+                    `${translation.id}: this text is copyrighted by someone other than IBT (${translation.copyright ?? 'see the EPUB'}). Do not publish it without permission.`
+                );
             }
             logOsisEpubConversion(translation.id, conversion);
             if (
@@ -613,31 +676,45 @@ export async function fetchIbtTranslations(
             }
 
             await writeOsisEpubTranslation(translationDir, conversion, {
-                metadata: createIbtMetadata(translation, epub, conversion),
-                marker: {
-                    name: IBT_MARKER_FILE,
-                    contents: `Source: ${epubUrl}\nPage: ${pageUrl}\n`,
-                },
+                metadata,
+                marker: { name: IBT_MARKER_FILE, contents: marker },
             });
             logger.log(
                 `Saved ${translation.id} (${conversion.books.length} books) to ${translationDir}`
             );
-            downloaded.push(translation.id);
+            result.downloaded.push(translation.id);
         } catch (err) {
             logger.error(
                 `Failed to download ${translation.id}: ${err instanceof Error ? err.message : err}`
             );
-            failed.push(translation.id);
+            result.failed.push(translation.id);
         }
     }
 
-    if (failed.length > 0) {
+    return result;
+}
+
+/**
+ * Downloads Bible texts from ibtrussia.org (see {@link sourceIbtTranslations}), and throws if any of them failed.
+ * @param dir The directory that the translations should be written to.
+ * @param options The options.
+ * @returns The IDs of the translations that were written.
+ */
+export async function fetchIbtTranslations(
+    dir: string,
+    options: FetchIbtTranslationsOptions = {}
+): Promise<string[]> {
+    const result = await sourceIbtTranslations(dir, options);
+    if (result.failed.length > 0) {
         throw new Error(
-            `Failed to download ${failed.length} IBT translation(s): ${failed.join(', ')}.`
+            `Failed to download ${result.failed.length} IBT translation(s): ${result.failed.join(', ')}.`
         );
     }
+    return result.downloaded;
+}
 
-    return downloaded;
+async function readFileIfExists(file: string): Promise<string | null> {
+    return (await exists(file)) ? await readFile(file, 'utf-8') : null;
 }
 
 /**
@@ -716,7 +793,8 @@ export async function convertOsisEpubFile(
         );
     }
 
-    const epub = await readEpub(new Uint8Array(await readFile(file)));
+    const data = new Uint8Array(await readFile(file));
+    const epub = await readEpub(data);
     const conversion = convertOsisEpub(epub);
     if (conversion.books.length === 0) {
         throw new Error(`No books were found in ${file}`);
@@ -764,7 +842,13 @@ export async function convertOsisEpubFile(
         marker: catalogEntry
             ? {
                   name: IBT_MARKER_FILE,
-                  contents: `Source: ${path.resolve(file)}\nPage: ${getIbtPageUrl(catalogEntry)}\n`,
+                  contents: createIbtMarker(
+                      path.resolve(file),
+                      getIbtPageUrl(catalogEntry),
+                      data,
+                      conversion,
+                      metadata
+                  ),
               }
             : undefined,
     });

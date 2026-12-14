@@ -1225,7 +1225,7 @@ async function start() {
     program
         .command('source-all-translations [dir] [translations...]')
         .description(
-            'Finds translation sources from eBible and fetch.bible, and downloads them (along with the pinned OSIS translations and the Berean Standard Bible from bereanbible.com) into the given directory so that they can be imported with import-translations.\nTranslations available from eBible are downloaded from eBible, and the rest are downloaded from fetch.bible. Only new and changed translations are downloaded.\n' +
+            'Finds translation sources from eBible and fetch.bible, and downloads them (along with the pinned OSIS translations, the Berean Standard Bible from bereanbible.com, and the translations of the Institute for Bible Translation from ibtrussia.org) into the given directory so that they can be imported with import-translations.\nTranslations available from eBible are downloaded from eBible, and the rest are downloaded from fetch.bible. Only new and changed translations are downloaded.\n' +
                 'With --config (or when <dir> is omitted, ./source.config.json), the database, the sources, and the directories they are downloaded to are read from the config, and every argument is a translation ID. See the README for its format.'
         )
         .option(
@@ -1266,6 +1266,18 @@ async function start() {
         .option(
             '--no-bsb',
             'Skip downloading the Berean Standard Bible from bereanbible.com (it is then sourced from eBible)'
+        )
+        .option(
+            '--ibt-dir <dir>',
+            'Put the translations from ibtrussia.org (see fetch-ibt-translations) in this directory instead of <dir>.'
+        )
+        .option(
+            '--no-ibt',
+            'Skip downloading translations from ibtrussia.org (the Institute for Bible Translation)'
+        )
+        .option(
+            '--all-ibt',
+            'Download every translation in the ibtrussia.org catalog instead of only the ones that state the CC BY-NC-ND 4.0 license. Check the license of each one before publishing it.'
         )
         .option(
             '--report <path>',
@@ -1322,6 +1334,9 @@ async function start() {
                         'osisDir',
                         'bsb',
                         'bsbDir',
+                        'ibt',
+                        'ibtDir',
+                        'allIbt',
                         'manifestUrl',
                         'collectionRepo',
                         'collectionRef',
@@ -1360,6 +1375,9 @@ async function start() {
                     includeOsis: options.osis !== false,
                     bsbDir: options.bsbDir,
                     includeBsb: options.bsb !== false,
+                    ibtDir: options.ibtDir,
+                    includeIbt: options.ibt !== false,
+                    ibtOptions: { all: !!options.allIbt },
                     manifestUrl: options.manifestUrl,
                     repo: options.collectionRepo,
                     ref: options.collectionRef,
@@ -1622,7 +1640,8 @@ async function start() {
         .description(
             'Downloads Bible texts from the Institute for Bible Translation (ibtrussia.org) as EPUBs, converts them to USX and places them in the given directory, ready for import-translations.\n' +
                 'Translations can be given by ID (e.g. uzn_ibtc) or by their ibtrussia.org ebook page (e.g. uzbek/the-entire-bible/ebook/cyrillic). ' +
-                'Defaults to the texts whose EPUB states the CC BY-NC-ND 4.0 license. Run list-ibt-translations to see them.'
+                'Defaults to the texts whose EPUB states the CC BY-NC-ND 4.0 license. Run list-ibt-translations to see them.\n' +
+                'Each EPUB is downloaded every time, but a translation is only written again when its EPUB, metadata, or converted files changed. source-all-translations also downloads these translations.'
         )
         .option(
             '--all',
@@ -1630,7 +1649,7 @@ async function start() {
         )
         .option(
             '--overwrite',
-            'Download translations again even if they were already downloaded'
+            "Write translations again even if they haven't changed"
         )
         .action(async (dir: string, translations: string[], options: any) => {
             await fetchIbtTranslations(dir, {
@@ -1641,12 +1660,20 @@ async function start() {
         });
 
     program
-        .command('list-ibt-translations')
+        .command('list-ibt-translations [search]')
         .description(
-            'Lists the Bible texts on ibtrussia.org that fetch-ibt-translations can download.'
+            'Lists the Bible texts on ibtrussia.org that fetch-ibt-translations can download. Optionally filter by search term.'
         )
-        .action(() => {
-            const rows = IBT_TRANSLATIONS.map((t) => [
+        .action((search?: string) => {
+            const term = search?.toLowerCase();
+            const rows = IBT_TRANSLATIONS.filter(
+                (t) =>
+                    !term ||
+                    [t.id, t.page, t.language, t.englishName, t.name ?? '']
+                        .join(' ')
+                        .toLowerCase()
+                        .includes(term)
+            ).map((t) => [
                 t.id,
                 t.page,
                 t.language,
