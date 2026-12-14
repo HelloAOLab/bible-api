@@ -268,7 +268,6 @@ const SKIPPED_ELEMENTS = new Set([
     'IMG',
     'svg',
     'SVG',
-    'TABLE',
     'ASIDE',
     'NAV',
 ]);
@@ -514,15 +513,18 @@ class OsisEpubConverter {
     }
 
     private walkBlock(element: Element) {
+        // Text and inline elements directly inside a container (like the text after a group of poetry lines)
+        // are read together as one paragraph, so that combined verses and notes in them are found.
+        let run: Node[] = [];
+        const flush = () => {
+            if (run.length > 0) {
+                this.readInlineRun(run);
+                run = [];
+            }
+        };
         for (const child of Array.from(element.childNodes)) {
             if (child.nodeType === 3) {
-                // Text directly inside a container, like the text after a group of poetry lines.
-                if ((child.textContent ?? '').trim()) {
-                    this.ensureImplicitPara();
-                    this.addText(child.textContent ?? '');
-                } else if (this.para) {
-                    this.addText(child.textContent ?? '');
-                }
+                run.push(child);
                 continue;
             }
             if (child.nodeType !== 1) {
@@ -531,6 +533,7 @@ class OsisEpubConverter {
             const el = child as Element;
             const level = tocLevel(el);
             if (level !== null) {
+                flush();
                 this.endPara();
                 this.readTocEntry(el, level);
                 continue;
@@ -539,29 +542,79 @@ class OsisEpubConverter {
                 continue;
             }
             if (!BLOCK_ELEMENTS.has(el.nodeName)) {
-                // Inline content directly inside a container.
-                if (!this.para && !plainText(el).trim() && !this.hasVerse(el)) {
-                    continue;
-                }
-                this.ensureImplicitPara();
-                this.walkInline(el, true);
+                run.push(el);
                 continue;
             }
-            this.endPara();
-            if (HEADING.test(el.nodeName)) {
-                this.readHeading(el);
-            } else if (el.nodeName === 'P') {
-                this.startPara('p');
-                this.walkInline(el, true);
-                this.endPara();
-            } else if (hasClass(el, /^osis-l\d*$/)) {
-                this.startPara('q1');
-                this.walkInline(el, true);
-                this.endPara();
-            } else {
-                this.walkBlock(el);
-                this.endPara();
+            flush();
+            this.readBlockElement(el);
+        }
+        flush();
+    }
+
+    /**
+     * Reads text and inline elements that are directly inside a container.
+     * They continue the paragraph that is being read, or start an `m` paragraph if they have text or verses.
+     */
+    private readInlineRun(nodes: Node[]) {
+        if (!this.para) {
+            const hasContent = nodes.some((node) =>
+                node.nodeType === 3
+                    ? !!(node.textContent ?? '').trim()
+                    : !!plainText(node).trim() || this.hasVerse(node as Element)
+            );
+            if (!hasContent) {
+                return;
             }
+            this.startPara('m');
+        }
+        this.walkInlineNodes(nodes);
+    }
+
+    /**
+     * Reads a block element: a heading, a paragraph, a poetry line, or a container of other blocks.
+     */
+    private readBlockElement(el: Element) {
+        this.endPara();
+        if (el.nodeName === 'TABLE') {
+            this.readTable(el);
+        } else if (HEADING.test(el.nodeName)) {
+            this.readHeading(el);
+        } else if (el.nodeName === 'P') {
+            this.startPara('p');
+            this.walkInline(el);
+            this.endPara();
+        } else if (hasClass(el, /^osis-l\d*$/)) {
+            this.startPara('q1');
+            this.walkInline(el);
+            this.endPara();
+        } else {
+            this.walkBlock(el);
+            this.endPara();
+        }
+    }
+
+    /**
+     * Reads a table (like the census lists in Numbers, which can hold verses) as one `mi` paragraph per row,
+     * with the cells separated by dashes, since the API has no tables.
+     */
+    private readTable(table: Element) {
+        for (const row of Array.from(table.querySelectorAll('tr'))) {
+            this.startPara('mi');
+            let first = true;
+            for (const cell of Array.from(row.children)) {
+                if (cell.nodeName !== 'TD' && cell.nodeName !== 'TH') {
+                    continue;
+                }
+                if (!plainText(cell).trim() && !this.hasVerse(cell)) {
+                    continue;
+                }
+                if (!first) {
+                    this.addText(' — ');
+                }
+                first = false;
+                this.walkInline(cell);
+            }
+            this.endPara();
         }
     }
 
@@ -587,7 +640,7 @@ class OsisEpubConverter {
         if (this.hasVerse(element)) {
             // Headings with verse text are canonical, like the titles of the Psalms.
             this.startPara('d');
-            this.walkInline(element, true);
+            this.walkInline(element);
             this.endPara();
             return;
         }
@@ -616,12 +669,6 @@ class OsisEpubConverter {
         this.endPara();
         this.para = { style, parts: [], hasContent: false };
         this.paraAdded = false;
-    }
-
-    private ensureImplicitPara() {
-        if (!this.para) {
-            this.startPara('m');
-        }
     }
 
     private endPara() {
@@ -679,8 +726,11 @@ class OsisEpubConverter {
         this.lastTextPara = this.para;
     }
 
-    private walkInline(element: Element, isRoot = false) {
-        const children = Array.from(element.childNodes);
+    private walkInline(element: Element) {
+        this.walkInlineNodes(Array.from(element.childNodes));
+    }
+
+    private walkInlineNodes(children: Node[]) {
         for (let i = 0; i < children.length; i++) {
             const child = children[i];
             if (child.nodeType === 3) {
@@ -740,12 +790,11 @@ class OsisEpubConverter {
                 this.addText(' ');
                 continue;
             }
-            if (BLOCK_ELEMENTS.has(el.nodeName) && !isRoot) {
-                // A block inside a paragraph (like a line group inside a <p>): read it as its own paragraph,
+            if (BLOCK_ELEMENTS.has(el.nodeName)) {
+                // A block inside a paragraph (like a line group inside a poetry line): read it as its own paragraph,
                 // then continue the paragraph after it.
                 const style = this.para?.style ?? 'p';
-                this.endPara();
-                this.walkBlock(el);
+                this.readBlockElement(el);
                 this.startPara(style === 'd' ? 'm' : style);
                 continue;
             }

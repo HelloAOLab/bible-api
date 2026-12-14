@@ -75,15 +75,10 @@ import {
 } from './wordproject.js';
 import { fetchCrossWireCommentaries } from './crosswire.js';
 import {
-    createIbtMetadata,
+    convertOsisEpubFile,
     fetchIbtTranslations,
-    getIbtPageUrl,
-    IBT_MARKER_FILE,
     IBT_TRANSLATIONS,
-    logOsisEpubConversion,
-    writeOsisEpubTranslation,
 } from './ibt.js';
-import { convertOsisEpub, readEpub } from './osis-epub.js';
 
 const OPENAPI_CLIENT_LANGUAGES = [
     // ['csharp', 'csharp'],
@@ -1701,49 +1696,21 @@ async function start() {
             'The short name of the translation. Defaults to the ID in upper case.'
         )
         .option('--website <url>', 'The website of the translation')
-        .option('--direction <direction>', 'ltr or rtl', 'ltr')
+        .option('--direction <direction>', 'ltr or rtl. Defaults to ltr.')
         .action(async (file: string, dir: string, options: any) => {
-            const epub = await readEpub(new Uint8Array(await readFile(file)));
-            const conversion = convertOsisEpub(epub);
-            if (conversion.books.length === 0) {
-                throw new Error(`No books were found in ${file}`);
-            }
-            logOsisEpubConversion(options.id, conversion);
-            const catalogEntry = IBT_TRANSLATIONS.find(
-                (t) => t.id === options.id
+            const { dir: out, conversion } = await convertOsisEpubFile(
+                file,
+                dir,
+                {
+                    id: options.id,
+                    language: options.language,
+                    name: options.name,
+                    englishName: options.englishName,
+                    shortName: options.shortName,
+                    website: options.website,
+                    direction: options.direction,
+                }
             );
-            const name = options.name ?? epub.metadata.title ?? options.id;
-            const metadata = catalogEntry
-                ? createIbtMetadata(catalogEntry, epub, conversion)
-                : {
-                      id: options.id,
-                      name,
-                      englishName: options.englishName ?? name,
-                      shortName: options.shortName ?? options.id.toUpperCase(),
-                      language: options.language,
-                      direction: options.direction,
-                      website: options.website ?? '',
-                      licenseUrl: conversion.licenseUrl ?? '',
-                      licenseNotice: conversion.licenseUrl
-                          ? `Licensed under ${conversion.licenseUrl}.`
-                          : '',
-                      license: conversion.license,
-                  };
-            if (!conversion.licenseUrl && !catalogEntry) {
-                log.getLogger().warn(
-                    `${options.id}: the EPUB states no license. Check the license of the text and fill in metadata.json before publishing it.`
-                );
-            }
-            const out = path.resolve(dir, options.id);
-            await writeOsisEpubTranslation(out, conversion, {
-                metadata,
-                marker: catalogEntry
-                    ? {
-                          name: IBT_MARKER_FILE,
-                          contents: `Source: ${path.resolve(file)}\nPage: ${getIbtPageUrl(catalogEntry)}\n`,
-                      }
-                    : undefined,
-            });
             console.log(
                 `Saved ${options.id} (${conversion.books.length} books) to ${out}`
             );

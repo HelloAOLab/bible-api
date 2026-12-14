@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import fsExtra from 'fs-extra';
 import { DOMParser } from 'linkedom';
 import { log } from '@helloao/tools';
@@ -638,4 +638,135 @@ export async function fetchIbtTranslations(
     }
 
     return downloaded;
+}
+
+/**
+ * The options for converting an EPUB file that is already downloaded.
+ */
+export interface ConvertOsisEpubFileOptions {
+    /**
+     * The ID of the translation. When it is in the IBT catalog, the catalog's metadata is used.
+     */
+    id: string;
+
+    /**
+     * The ISO 639-3 code of the language. Required unless the ID is in the IBT catalog.
+     */
+    language?: string;
+
+    /**
+     * The name of the translation in its own language. Defaults to the EPUB's title.
+     */
+    name?: string;
+
+    /**
+     * The English name of the translation. Defaults to the name.
+     */
+    englishName?: string;
+
+    /**
+     * The short name of the translation. Defaults to the ID in upper case.
+     */
+    shortName?: string;
+
+    /**
+     * The website of the translation.
+     */
+    website?: string;
+
+    /**
+     * The direction of the text. Defaults to `ltr`.
+     */
+    direction?: string;
+
+    /**
+     * The catalog to look the ID up in. Defaults to {@link IBT_TRANSLATIONS}.
+     */
+    catalog?: IbtTranslation[];
+}
+
+/**
+ * Converts an osis-converters EPUB file that is already downloaded and writes it to `<dir>/<id>/`,
+ * ready for import-translations.
+ * @param file The path of the EPUB file.
+ * @param dir The directory that the translation should be written to.
+ * @param options The options.
+ */
+export async function convertOsisEpubFile(
+    file: string,
+    dir: string,
+    options: ConvertOsisEpubFileOptions
+): Promise<{
+    dir: string;
+    metadata: InputTranslationMetadata;
+    conversion: OsisEpubConversion;
+}> {
+    const direction = options.direction ?? 'ltr';
+    if (direction !== 'ltr' && direction !== 'rtl') {
+        throw new Error(
+            `The direction must be ltr or rtl, not "${options.direction}".`
+        );
+    }
+    const catalogEntry = (options.catalog ?? IBT_TRANSLATIONS).find(
+        (t) => t.id === options.id
+    );
+    if (!catalogEntry && !options.language) {
+        throw new Error(
+            `The language of ${options.id} must be given, since it is not in the IBT catalog.`
+        );
+    }
+
+    const epub = await readEpub(new Uint8Array(await readFile(file)));
+    const conversion = convertOsisEpub(epub);
+    if (conversion.books.length === 0) {
+        throw new Error(`No books were found in ${file}`);
+    }
+    logOsisEpubConversion(options.id, conversion);
+
+    let metadata: InputTranslationMetadata;
+    if (catalogEntry) {
+        metadata = createIbtMetadata(catalogEntry, epub, conversion);
+    } else {
+        if (!conversion.licenseUrl) {
+            log.getLogger().warn(
+                `${options.id}: the EPUB states no license. Check the license of the text and fill in metadata.json before publishing it.`
+            );
+        }
+        const name = options.name ?? epub.metadata.title ?? options.id;
+        metadata = {
+            id: options.id,
+            name,
+            englishName: options.englishName ?? name,
+            shortName: options.shortName ?? options.id.toUpperCase(),
+            language: options.language!,
+            direction,
+            website: options.website ?? '',
+            licenseUrl: conversion.licenseUrl ?? '',
+            licenseNotice: conversion.licenseUrl
+                ? `Licensed under ${ccShortName(conversion.licenseUrl)}: ${conversion.licenseUrl}.`
+                : '',
+            license: conversion.license,
+        };
+    }
+    // Options that were given explicitly win over the catalog.
+    if (catalogEntry) {
+        if (options.name) metadata.name = options.name;
+        if (options.englishName) metadata.englishName = options.englishName;
+        if (options.shortName) metadata.shortName = options.shortName;
+        if (options.language) metadata.language = options.language;
+        if (options.website) metadata.website = options.website;
+        if (options.direction) metadata.direction = direction;
+    }
+
+    const out = path.resolve(dir, options.id);
+    await writeOsisEpubTranslation(out, conversion, {
+        metadata,
+        marker: catalogEntry
+            ? {
+                  name: IBT_MARKER_FILE,
+                  contents: `Source: ${path.resolve(file)}\nPage: ${getIbtPageUrl(catalogEntry)}\n`,
+              }
+            : undefined,
+    });
+    return { dir: out, metadata, conversion };
 }

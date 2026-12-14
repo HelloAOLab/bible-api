@@ -1,4 +1,11 @@
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import {
+    mkdir,
+    mkdtemp,
+    readFile,
+    readdir,
+    rm,
+    writeFile,
+} from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,7 +15,9 @@ import {
     ZipWriter,
     configure,
 } from '@zip.js/zip.js';
+import { log } from '@helloao/tools';
 import {
+    convertOsisEpubFile,
     createIbtMetadata,
     fetchIbtTranslations,
     findIbtEpubUrl,
@@ -17,11 +26,19 @@ import {
     IBT_ATTRIBUTION,
     IBT_MARKER_FILE,
     IBT_TRANSLATIONS,
+    IBT_RULES_URL,
     IbtTranslation,
+    logOsisEpubConversion,
     selectIbtTranslations,
+    writeOsisEpubTranslation,
 } from './ibt.js';
+import type { OsisEpubConversion } from './osis-epub.js';
 
 configure({ useWebWorkers: false });
+
+const silentLogger: log.Logger = { log() {}, warn() {}, error() {} };
+beforeEach(() => log.setLogger(silentLogger));
+afterEach(() => log.setLogger(log.consoleLogger));
 
 const translation: IbtTranslation = {
     page: 'uzbek/the-entire-bible/ebook/cyrillic',
@@ -41,7 +58,22 @@ const ebookPage = `<!doctype html><html><body>
 const EPUB_URL =
     'https://ibtrussia.org/sites/default/files/ebm/ebook/e16d18fc/uzn_cyrillic_Gen-Rev.epub';
 
-async function createEpub(license = true): Promise<Uint8Array> {
+const BOOKS = `<div class="xsl-toc-entry" title="toclevel-2"><small><i>Ибтидо</i></small></div>
+<h1 id="Gen.1" class="xsl-toc-entry1" title="toclevel-3">1–БОБ</h1>
+<p><span id="Gen.1.1"></span><sup class="xsl-verse-number">1</sup>Худо азалда осмон билан ерни яратди.</p>
+<div class="xsl-toc-entry" title="toclevel-2"><small><i>Чиқиш</i></small></div>
+<h1 id="Exod.1" class="xsl-toc-entry1" title="toclevel-3">1–БОБ</h1>
+<p><span id="Exod.1.1"></span><sup class="xsl-verse-number">1</sup>Яъқуб билан бирга.</p>`;
+
+/**
+ * Creates an EPUB with a copyright page and the given books.
+ * @param license true for the CC BY-NC-ND 4.0 license, false for none, or the text of the copyright page.
+ * @param books The body of the document with the books.
+ */
+async function createEpub(
+    license: boolean | string = true,
+    books = BOOKS
+): Promise<Uint8Array> {
     const writer = new Uint8ArrayWriter();
     const zip = new ZipWriter(writer);
     await zip.add(
@@ -58,18 +90,13 @@ async function createEpub(license = true): Promise<Uint8Array> {
     await zip.add(
         'a.xhtml',
         new TextReader(
-            `<html><body><p>${license ? '© IBT; https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ru' : '© IBT'}</p></body></html>`
+            `<html><body><p>${typeof license === 'string' ? license : license ? '© IBT; https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ru' : '© IBT'}</p></body></html>`
         )
     );
     await zip.add(
         'b.xhtml',
         new TextReader(`<html><body>
-<div class="xsl-toc-entry" title="toclevel-2"><small><i>Ибтидо</i></small></div>
-<h1 id="Gen.1" class="xsl-toc-entry1" title="toclevel-3">1–БОБ</h1>
-<p><span id="Gen.1.1"></span><sup class="xsl-verse-number">1</sup>Худо азалда осмон билан ерни яратди.</p>
-<div class="xsl-toc-entry" title="toclevel-2"><small><i>Чиқиш</i></small></div>
-<h1 id="Exod.1" class="xsl-toc-entry1" title="toclevel-3">1–БОБ</h1>
-<p><span id="Exod.1.1"></span><sup class="xsl-verse-number">1</sup>Яъқуб билан бирга.</p>
+${books}
 </body></html>`)
     );
     await zip.close();
@@ -265,12 +292,845 @@ describe('fetchIbtTranslations()', () => {
         const { fetch } = mockFetch({
             [getIbtPageUrl(translation)]: '<a href="x.pdf">PDF</a>',
         });
-        await expect(
+        const { error } = await captureFailure(() =>
             fetchIbtTranslations(path.join(dir, 'ibt'), {
                 catalog: [translation],
                 fetch,
             })
-        ).rejects.toThrow('Failed to download 1 IBT translation(s): uzn_ibtc.');
+        );
+        expect(error?.message).toBe(
+            'Failed to download 1 IBT translation(s): uzn_ibtc.'
+        );
         expect(existsSync(path.join(dir, 'ibt', 'uzn_ibtc'))).toBe(false);
+    });
+});
+
+/**
+ * Captures what is logged while the given function runs.
+ */
+async function captureLogs<T>(fn: () => Promise<T>): Promise<{
+    result: T;
+    logs: string[];
+    warnings: string[];
+    errors: string[];
+}> {
+    const logs: string[] = [];
+    const warnings: string[] = [];
+    const errors: string[] = [];
+    const previous = log.getLogger();
+    log.setLogger({
+        log: (m: any) => logs.push(String(m)),
+        warn: (m: string) => warnings.push(m),
+        error: (m: string) => errors.push(m),
+    });
+    try {
+        return { result: await fn(), logs, warnings, errors };
+    } finally {
+        log.setLogger(previous);
+    }
+}
+
+/**
+ * Like {@link captureLogs}, but for functions that throw.
+ */
+async function captureFailure(fn: () => Promise<unknown>) {
+    let error: unknown = null;
+    const captured = await captureLogs(async () => {
+        try {
+            await fn();
+        } catch (err) {
+            error = err;
+        }
+    });
+    return { ...captured, error: error as Error | null };
+}
+
+describe('IBT_TRANSLATIONS details', () => {
+    it('should have an English name that names the publisher', () => {
+        for (const t of IBT_TRANSLATIONS) {
+            expect(t.englishName).toMatch(/\(IBT\)$/);
+        }
+    });
+
+    it('should name the copyright holder of copyrighted texts', () => {
+        for (const t of IBT_TRANSLATIONS) {
+            if (t.licenseStatus === 'copyrighted') {
+                expect(t.copyright).toBeTruthy();
+                expect(t.includeByDefault).toBeFalsy();
+            }
+        }
+    });
+
+    it('should use pages on ibtrussia.org without a leading or trailing slash', () => {
+        for (const t of IBT_TRANSLATIONS) {
+            expect(t.page).toMatch(/^[a-z0-9-]+(\/[a-z0-9-]+)*$/);
+            expect(t.page).toContain('/ebook');
+            expect(getIbtPageUrl(t)).toBe(`https://ibtrussia.org/${t.page}`);
+        }
+    });
+
+    it('should include the Uzbek Bible in both scripts by default', () => {
+        const defaults = selectIbtTranslations({}).map((t) => t.id);
+        expect(defaults).toContain('uzn_ibtc');
+        expect(defaults).toContain('uzn_ibtl');
+        expect(defaults).not.toContain('kaz_ibtc');
+    });
+});
+
+describe('findIbtEpubUrl() details', () => {
+    const pageUrl = 'https://ibtrussia.org/uzbek/the-entire-bible/ebook';
+
+    it('should resolve relative links', () => {
+        expect(findIbtEpubUrl('<a href="files/a.epub">E</a>', pageUrl)).toBe(
+            'https://ibtrussia.org/uzbek/the-entire-bible/files/a.epub'
+        );
+    });
+
+    it('should keep absolute links', () => {
+        expect(
+            findIbtEpubUrl(
+                '<a href="https://cdn.example.org/a.epub">E</a>',
+                pageUrl
+            )
+        ).toBe('https://cdn.example.org/a.epub');
+    });
+
+    it('should find links with a query string and upper case extension', () => {
+        expect(findIbtEpubUrl('<a href="/f/A.EPUB?v=2">E</a>', pageUrl)).toBe(
+            'https://ibtrussia.org/f/A.EPUB?v=2'
+        );
+    });
+
+    it('should not take links that only mention epub', () => {
+        expect(
+            findIbtEpubUrl(
+                '<a href="/epub-help">Help</a><a href="/a.epub.zip">Z</a>',
+                pageUrl
+            )
+        ).toBeNull();
+    });
+
+    it('should take the first EPUB link', () => {
+        expect(
+            findIbtEpubUrl(
+                '<a href="/a.epub">A</a><a href="/b.epub">B</a>',
+                pageUrl
+            )
+        ).toBe('https://ibtrussia.org/a.epub');
+    });
+});
+
+describe('findIbtTranslations() details', () => {
+    it('should accept pages with a trailing slash and URLs with www', () => {
+        expect(
+            findIbtTranslations([
+                'uzbek/the-entire-bible/ebook/',
+                'https://www.ibtrussia.org/tuvan/the-entire-bible/2025/ebook#top',
+            ]).map((t) => t.id)
+        ).toEqual(['uzn_ibtl', 'tyv_ibtc']);
+    });
+
+    it('should not return a translation twice', () => {
+        expect(
+            findIbtTranslations([
+                'uzn_ibtc',
+                'uzbek/the-entire-bible/ebook/cyrillic',
+            ]).map((t) => t.id)
+        ).toEqual(['uzn_ibtc']);
+    });
+
+    it('should look translations up in the given catalog', () => {
+        expect(findIbtTranslations(['uzn_ibtc'], [translation])).toEqual([
+            translation,
+        ]);
+        expect(() => findIbtTranslations(['uzn_ibtl'], [translation])).toThrow(
+            'Unknown IBT translation "uzn_ibtl"'
+        );
+    });
+
+    it('should select translations from the given catalog', () => {
+        const other: IbtTranslation = {
+            ...translation,
+            id: 'xyz_ibtc',
+            page: 'x/ebook',
+            includeByDefault: false,
+        };
+        expect(
+            selectIbtTranslations({ catalog: [translation, other] })
+        ).toEqual([translation]);
+        expect(
+            selectIbtTranslations({ catalog: [translation, other], all: true })
+        ).toEqual([translation, other]);
+        expect(
+            selectIbtTranslations({
+                catalog: [translation, other],
+                translations: [],
+            })
+        ).toEqual([translation]);
+    });
+});
+
+describe('createIbtMetadata() details', () => {
+    const epub = {
+        files: new Map(),
+        spine: [],
+        metadata: {
+            title: 'Муқаддас Китоб',
+            language: 'uz',
+            publisher: null,
+            creator: null,
+            isbn: null,
+        },
+    };
+    const conversion = (licenseUrl: string | null): OsisEpubConversion => ({
+        books: [],
+        licenseUrl,
+        license: licenseUrl
+            ? {
+                  attribution: 'required',
+                  commercialUse: 'allowed',
+                  derivatives: 'allowed',
+                  copyleft: true,
+                  publicDomain: false,
+              }
+            : null,
+        warnings: [],
+    });
+
+    it("should use the EPUB's title as the name", () => {
+        expect(createIbtMetadata(translation, epub).name).toBe(
+            'Муқаддас Китоб'
+        );
+    });
+
+    it('should prefer the name and short name in the catalog', () => {
+        const metadata = createIbtMetadata(
+            {
+                ...translation,
+                name: 'Ўзбек',
+                shortName: 'UZB',
+                direction: 'rtl',
+            },
+            epub
+        );
+        expect(metadata.name).toBe('Ўзбек');
+        expect(metadata.shortName).toBe('UZB');
+        expect(metadata.direction).toBe('rtl');
+    });
+
+    it('should use the license that the EPUB states when it differs', () => {
+        const metadata = createIbtMetadata(
+            translation,
+            epub,
+            conversion('https://creativecommons.org/licenses/by-sa/4.0/')
+        );
+        expect(metadata.licenseUrl).toBe(
+            'https://creativecommons.org/licenses/by-sa/4.0/'
+        );
+        expect(metadata.license?.copyleft).toBe(true);
+        expect(metadata.licenseNotice).toBe(
+            '© Institute for Bible Translation, Russia/CIS. License CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/. Downloaded from https://ibtrussia.org/uzbek/the-entire-bible/ebook/cyrillic.'
+        );
+    });
+
+    it('should name public domain dedications CC0', () => {
+        expect(
+            createIbtMetadata(
+                translation,
+                epub,
+                conversion('https://creativecommons.org/publicdomain/zero/1.0/')
+            ).licenseNotice
+        ).toContain('License CC0 1.0');
+    });
+
+    it("should use IBT's terms of use when the EPUB states no license", () => {
+        const metadata = createIbtMetadata(
+            { ...translation, licenseStatus: 'ibt-terms' },
+            epub,
+            conversion(null)
+        );
+        expect(metadata.licenseUrl).toBe(
+            'https://creativecommons.org/licenses/by-nc-nd/4.0/'
+        );
+        expect(metadata.license?.derivatives).toBe('not-allowed');
+        expect(metadata.licenseNotice).toContain(IBT_ATTRIBUTION);
+    });
+
+    it('should not give copyrighted texts a license, even when the EPUB states one', () => {
+        const metadata = createIbtMetadata(
+            {
+                ...translation,
+                licenseStatus: 'copyrighted',
+                copyright: '© Someone.',
+            },
+            epub,
+            conversion('https://creativecommons.org/licenses/by-sa/4.0/')
+        );
+        expect(metadata.license).toBeNull();
+        expect(metadata.licenseUrl).toBe(IBT_RULES_URL);
+        expect(metadata.licenseNotice).toBe(
+            '© Someone. Downloaded from the Institute for Bible Translation (https://ibtrussia.org/uzbek/the-entire-bible/ebook/cyrillic).'
+        );
+    });
+
+    it('should say a copyrighted text is copyrighted when the catalog has no statement', () => {
+        expect(
+            createIbtMetadata({ ...translation, licenseStatus: 'copyrighted' })
+                .licenseNotice
+        ).toMatch(/^This text is copyrighted\./);
+    });
+});
+
+describe('fetchIbtTranslations() details', () => {
+    let dir: string;
+    const other: IbtTranslation = {
+        page: 'tuvan/the-entire-bible/2025/ebook',
+        id: 'tyv_ibtc',
+        language: 'tyv',
+        englishName: 'Tuvan Bible 2025 (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    };
+    const OTHER_EPUB_URL = 'https://ibtrussia.org/files/tyv.epub';
+
+    beforeEach(async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'ibt-'));
+    });
+
+    afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    const pagesFor = async (epub?: Uint8Array) => ({
+        [getIbtPageUrl(translation)]: ebookPage,
+        [EPUB_URL]: epub ?? (await createEpub()),
+    });
+
+    it('should download translations again with overwrite', async () => {
+        const pages = await pagesFor();
+        const out = path.join(dir, 'ibt');
+        await captureLogs(() =>
+            fetchIbtTranslations(out, {
+                catalog: [translation],
+                fetch: mockFetch(pages).fetch,
+            })
+        );
+        await writeFile(path.join(out, 'uzn_ibtc', 'stale.usx'), 'old');
+        const second = mockFetch(pages);
+        const { result } = await captureLogs(() =>
+            fetchIbtTranslations(out, {
+                catalog: [translation],
+                fetch: second.fetch,
+                overwrite: true,
+            })
+        );
+        expect(result).toEqual(['uzn_ibtc']);
+        expect(second.requested).toEqual([
+            getIbtPageUrl(translation),
+            EPUB_URL,
+        ]);
+        // The old directory is replaced, not merged.
+        expect(existsSync(path.join(out, 'uzn_ibtc', 'stale.usx'))).toBe(false);
+    });
+
+    it('should download translations whose directory has no marker file', async () => {
+        const out = path.join(dir, 'ibt');
+        await mkdir(path.join(out, 'uzn_ibtc'), { recursive: true });
+        await writeFile(path.join(out, 'uzn_ibtc', 'metadata.json'), '{}');
+        const { result } = await captureLogs(async () =>
+            fetchIbtTranslations(out, {
+                catalog: [translation],
+                fetch: mockFetch(await pagesFor()).fetch,
+            })
+        );
+        expect(result).toEqual(['uzn_ibtc']);
+        expect(existsSync(path.join(out, 'uzn_ibtc', IBT_MARKER_FILE))).toBe(
+            true
+        );
+    });
+
+    it('should log what was converted', async () => {
+        const { logs, warnings, errors } = await captureLogs(async () =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [translation],
+                fetch: mockFetch(await pagesFor()).fetch,
+            })
+        );
+        expect(logs).toContain('Fetching 1 IBT translation(s).');
+        expect(logs).toContain(`Downloading uzn_ibtc from ${EPUB_URL}`);
+        expect(logs).toContain('uzn_ibtc: 2 books, 2 chapters, 2 verses');
+        expect(warnings).toEqual([]);
+        expect(errors).toEqual([]);
+    });
+
+    it('should warn about copyrighted texts but still download them', async () => {
+        const copyrighted: IbtTranslation = {
+            ...translation,
+            licenseStatus: 'copyrighted',
+            copyright: '© Someone.',
+        };
+        const out = path.join(dir, 'ibt');
+        const { result, warnings } = await captureLogs(async () =>
+            fetchIbtTranslations(out, {
+                catalog: [copyrighted],
+                fetch: mockFetch(await pagesFor(await createEpub(false))).fetch,
+            })
+        );
+        expect(result).toEqual(['uzn_ibtc']);
+        expect(warnings).toEqual([
+            'uzn_ibtc: this text is copyrighted by someone other than IBT (© Someone.). Do not publish it without permission.',
+        ]);
+        const metadata = JSON.parse(
+            await readFile(path.join(out, 'uzn_ibtc', 'metadata.json'), 'utf-8')
+        );
+        expect(metadata.license).toBeNull();
+    });
+
+    it("should warn when the EPUB no longer states its license and use IBT's terms", async () => {
+        const out = path.join(dir, 'ibt');
+        const { warnings } = await captureLogs(async () =>
+            fetchIbtTranslations(out, {
+                catalog: [translation],
+                fetch: mockFetch(await pagesFor(await createEpub(false))).fetch,
+            })
+        );
+        expect(warnings).toEqual([
+            "uzn_ibtc: the EPUB no longer states a license, so IBT's terms of use (https://ibtrussia.org/rules) are used for its license.",
+        ]);
+        const metadata = JSON.parse(
+            await readFile(path.join(out, 'uzn_ibtc', 'metadata.json'), 'utf-8')
+        );
+        expect(metadata.licenseUrl).toBe(
+            'https://creativecommons.org/licenses/by-nc-nd/4.0/'
+        );
+    });
+
+    it('should not warn about texts under the terms of use that state no license', async () => {
+        const { warnings } = await captureLogs(async () =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [{ ...translation, licenseStatus: 'ibt-terms' }],
+                fetch: mockFetch(await pagesFor(await createEpub(false))).fetch,
+            })
+        );
+        expect(warnings).toEqual([]);
+    });
+
+    it('should warn when the EPUB states a different license and use it', async () => {
+        const out = path.join(dir, 'ibt');
+        const { warnings } = await captureLogs(async () =>
+            fetchIbtTranslations(out, {
+                catalog: [translation],
+                fetch: mockFetch(
+                    await pagesFor(
+                        await createEpub(
+                            '© IBT; https://creativecommons.org/licenses/by-sa/4.0/'
+                        )
+                    )
+                ).fetch,
+            })
+        );
+        expect(warnings).toEqual([
+            'uzn_ibtc: the EPUB states the license https://creativecommons.org/licenses/by-sa/4.0/, which is used instead of CC BY-NC-ND 4.0.',
+        ]);
+        const metadata = JSON.parse(
+            await readFile(path.join(out, 'uzn_ibtc', 'metadata.json'), 'utf-8')
+        );
+        expect(metadata.license.copyleft).toBe(true);
+    });
+
+    it('should fail when the ebook page cannot be downloaded', async () => {
+        const { error, errors } = await captureFailure(() =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [translation],
+                fetch: mockFetch({}).fetch,
+            })
+        );
+        expect(error?.message).toBe(
+            'Failed to download 1 IBT translation(s): uzn_ibtc.'
+        );
+        expect(errors).toEqual([
+            `Failed to download uzn_ibtc: Failed to download ${getIbtPageUrl(translation)}: 404 `,
+        ]);
+    });
+
+    it('should fail when the EPUB cannot be downloaded', async () => {
+        const { error, errors } = await captureFailure(() =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [translation],
+                fetch: mockFetch({ [getIbtPageUrl(translation)]: ebookPage })
+                    .fetch,
+            })
+        );
+        expect(error).not.toBeNull();
+        expect(errors[0]).toContain(`Failed to download ${EPUB_URL}: 404`);
+    });
+
+    it('should fail when the download is not an EPUB', async () => {
+        const { error, errors } = await captureFailure(() =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [translation],
+                fetch: mockFetch({
+                    [getIbtPageUrl(translation)]: ebookPage,
+                    [EPUB_URL]: '<html>Not found</html>',
+                }).fetch,
+            })
+        );
+        expect(error).not.toBeNull();
+        expect(errors).toHaveLength(1);
+    });
+
+    it('should fail when the EPUB has no books', async () => {
+        const { error, errors } = await captureFailure(async () =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [translation],
+                fetch: mockFetch(
+                    await pagesFor(await createEpub(true, '<p>Кириш.</p>'))
+                ).fetch,
+            })
+        );
+        expect(error).not.toBeNull();
+        expect(errors).toEqual([
+            `Failed to download uzn_ibtc: No books were found in ${EPUB_URL}`,
+        ]);
+        expect(existsSync(path.join(dir, 'ibt', 'uzn_ibtc'))).toBe(false);
+    });
+
+    it('should keep the translation that was there when a new download fails', async () => {
+        const out = path.join(dir, 'ibt');
+        await mkdir(path.join(out, 'uzn_ibtc'), { recursive: true });
+        await writeFile(path.join(out, 'uzn_ibtc', 'gen.usx'), 'old');
+        await captureFailure(() =>
+            fetchIbtTranslations(out, {
+                catalog: [translation],
+                fetch: mockFetch({}).fetch,
+                overwrite: true,
+            })
+        );
+        expect(
+            await readFile(path.join(out, 'uzn_ibtc', 'gen.usx'), 'utf-8')
+        ).toBe('old');
+    });
+
+    it('should continue with the other translations when one fails', async () => {
+        const pages = {
+            [getIbtPageUrl(other)]: `<a href="${OTHER_EPUB_URL}">EPUB</a>`,
+            [OTHER_EPUB_URL]: await createEpub(),
+        };
+        const { error } = await captureFailure(() =>
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                catalog: [translation, other],
+                fetch: mockFetch(pages).fetch,
+            })
+        );
+        expect(error?.message).toBe(
+            'Failed to download 1 IBT translation(s): uzn_ibtc.'
+        );
+        expect(
+            existsSync(path.join(dir, 'ibt', 'tyv_ibtc', IBT_MARKER_FILE))
+        ).toBe(true);
+    });
+
+    it('should throw for unknown translations before downloading anything', async () => {
+        await expect(
+            fetchIbtTranslations(path.join(dir, 'ibt'), {
+                translations: ['nope'],
+            })
+        ).rejects.toThrow('Unknown IBT translation "nope"');
+    });
+});
+
+describe('writeOsisEpubTranslation()', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'ibt-write-'));
+    });
+
+    afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    const conversion: OsisEpubConversion = {
+        books: [
+            {
+                bookId: '1CH',
+                osisId: '1Chr',
+                name: null,
+                usx: '<usx/>',
+                chapters: 1,
+                verses: 1,
+                combinedVerses: [],
+                emptyVerses: [],
+            },
+        ],
+        licenseUrl: null,
+        license: null,
+        warnings: [],
+    };
+    const metadata = {
+        id: 'x',
+        name: 'X',
+        englishName: 'X',
+        shortName: 'X',
+        language: 'xxx',
+        direction: 'ltr' as const,
+        website: '',
+        licenseUrl: '',
+        licenseNotice: '',
+    };
+
+    it('should write one lower case USX file per book and the metadata', async () => {
+        const out = path.join(dir, 'nested', 'x');
+        await writeOsisEpubTranslation(out, conversion, { metadata });
+        expect((await readdir(out)).sort()).toEqual([
+            '1ch.usx',
+            'metadata.json',
+        ]);
+        expect(await readFile(path.join(out, '1ch.usx'), 'utf-8')).toBe(
+            '<usx/>'
+        );
+        expect(
+            JSON.parse(await readFile(path.join(out, 'metadata.json'), 'utf-8'))
+        ).toEqual(metadata);
+        expect(existsSync(`${out}.partial`)).toBe(false);
+    });
+
+    it('should write the marker file', async () => {
+        const out = path.join(dir, 'x');
+        await writeOsisEpubTranslation(out, conversion, {
+            metadata,
+            marker: { name: 'm.txt', contents: 'Source: s\n' },
+        });
+        expect(await readFile(path.join(out, 'm.txt'), 'utf-8')).toBe(
+            'Source: s\n'
+        );
+    });
+
+    it('should replace the files that were there and a leftover partial directory', async () => {
+        const out = path.join(dir, 'x');
+        await mkdir(out);
+        await writeFile(path.join(out, 'old.usx'), 'old');
+        await mkdir(`${out}.partial`);
+        await writeFile(path.join(`${out}.partial`, 'leftover.usx'), 'old');
+        await writeOsisEpubTranslation(out, conversion, { metadata });
+        expect((await readdir(out)).sort()).toEqual([
+            '1ch.usx',
+            'metadata.json',
+        ]);
+    });
+});
+
+describe('logOsisEpubConversion()', () => {
+    const book = (extra: Partial<OsisEpubConversion['books'][0]> = {}) => ({
+        bookId: 'GEN',
+        osisId: 'Gen',
+        name: null,
+        usx: '',
+        chapters: 2,
+        verses: 10,
+        combinedVerses: [],
+        emptyVerses: [],
+        ...extra,
+    });
+
+    it('should log the books, chapters, verses and combined verses', async () => {
+        const { logs, warnings } = await captureLogs(async () =>
+            logOsisEpubConversion('x', {
+                books: [
+                    book({ combinedVerses: ['GEN 1:1-2', 'GEN 1:3-4'] }),
+                    book({ combinedVerses: ['GEN 2:1-2', 'GEN 2:3-4'] }),
+                ],
+                licenseUrl: null,
+                license: null,
+                warnings: [],
+            })
+        );
+        expect(logs).toEqual([
+            'x: 2 books, 4 chapters, 20 verses (4 of them combine verses, like GEN 1:1-2, GEN 1:3-4, GEN 2:1-2)',
+        ]);
+        expect(warnings).toEqual([]);
+    });
+
+    it('should warn about empty verses and limit how many are listed', async () => {
+        const empty = Array.from({ length: 25 }, (_, i) => `GEN 1:${i + 1}`);
+        const { warnings } = await captureLogs(async () =>
+            logOsisEpubConversion('x', {
+                books: [book({ emptyVerses: empty })],
+                licenseUrl: null,
+                license: null,
+                warnings: [],
+            })
+        );
+        expect(warnings).toEqual([
+            `x: 25 verse(s) have no text: ${empty.slice(0, 20).join(', ')}, …`,
+        ]);
+    });
+
+    it('should log at most 20 warnings', async () => {
+        const list = Array.from({ length: 23 }, (_, i) => `w${i}`);
+        const { warnings } = await captureLogs(async () =>
+            logOsisEpubConversion('x', {
+                books: [book()],
+                licenseUrl: null,
+                license: null,
+                warnings: list,
+            })
+        );
+        expect(warnings).toEqual([
+            ...list.slice(0, 20).map((w) => `x: ${w}`),
+            'x: 3 more warning(s).',
+        ]);
+    });
+});
+
+describe('convertOsisEpubFile()', () => {
+    let dir: string;
+    let file: string;
+
+    beforeEach(async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'ibt-convert-'));
+        file = path.join(dir, 'bible.epub');
+        await writeFile(file, await createEpub());
+    });
+
+    afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    it("should use the catalog's metadata for translations in the catalog", async () => {
+        const { result } = await captureLogs(() =>
+            convertOsisEpubFile(file, path.join(dir, 'out'), { id: 'uzn_ibtc' })
+        );
+        expect(result.dir).toBe(path.join(dir, 'out', 'uzn_ibtc'));
+        expect(result.metadata).toMatchObject({
+            id: 'uzn_ibtc',
+            name: 'Муқаддас Китоб',
+            englishName: 'Uzbek Bible, Cyrillic (IBT)',
+            language: 'uzn',
+            website:
+                'https://ibtrussia.org/uzbek/the-entire-bible/ebook/cyrillic',
+        });
+        expect(
+            await readFile(path.join(result.dir, IBT_MARKER_FILE), 'utf-8')
+        ).toBe(
+            `Source: ${file}\nPage: https://ibtrussia.org/uzbek/the-entire-bible/ebook/cyrillic\n`
+        );
+        expect((await readdir(result.dir)).sort()).toEqual([
+            'exo.usx',
+            'gen.usx',
+            IBT_MARKER_FILE,
+            'metadata.json',
+        ]);
+    });
+
+    it('should let options override the catalog', async () => {
+        const { result } = await captureLogs(() =>
+            convertOsisEpubFile(file, dir, {
+                id: 'uzn_ibtc',
+                name: 'Ном',
+                englishName: 'Name',
+                shortName: 'N',
+                language: 'uzb',
+                website: 'https://example.org',
+                direction: 'rtl',
+            })
+        );
+        expect(result.metadata).toMatchObject({
+            name: 'Ном',
+            englishName: 'Name',
+            shortName: 'N',
+            language: 'uzb',
+            website: 'https://example.org',
+            direction: 'rtl',
+        });
+    });
+
+    it('should create metadata for translations that are not in the catalog', async () => {
+        const { result, warnings } = await captureLogs(() =>
+            convertOsisEpubFile(file, dir, { id: 'abc_x', language: 'abc' })
+        );
+        expect(result.metadata).toEqual({
+            id: 'abc_x',
+            name: 'Муқаддас Китоб',
+            englishName: 'Муқаддас Китоб',
+            shortName: 'ABC_X',
+            language: 'abc',
+            direction: 'ltr',
+            website: '',
+            licenseUrl: 'https://creativecommons.org/licenses/by-nc-nd/4.0/',
+            licenseNotice:
+                'Licensed under CC BY-NC-ND 4.0: https://creativecommons.org/licenses/by-nc-nd/4.0/.',
+            license: {
+                attribution: 'required',
+                commercialUse: 'not-allowed',
+                derivatives: 'not-allowed',
+                copyleft: false,
+                publicDomain: false,
+            },
+        });
+        expect(warnings).toEqual([]);
+        expect(existsSync(path.join(dir, 'abc_x', IBT_MARKER_FILE))).toBe(
+            false
+        );
+    });
+
+    it('should warn when a translation that is not in the catalog states no license', async () => {
+        await writeFile(file, await createEpub(false));
+        const { result, warnings } = await captureLogs(() =>
+            convertOsisEpubFile(file, dir, {
+                id: 'abc_x',
+                language: 'abc',
+                name: 'Ном',
+            })
+        );
+        expect(result.metadata).toMatchObject({
+            name: 'Ном',
+            englishName: 'Ном',
+            licenseUrl: '',
+            licenseNotice: '',
+            license: null,
+        });
+        expect(warnings).toEqual([
+            'abc_x: the EPUB states no license. Check the license of the text and fill in metadata.json before publishing it.',
+        ]);
+    });
+
+    it('should require the language of translations that are not in the catalog', async () => {
+        await expect(
+            convertOsisEpubFile(file, dir, { id: 'abc_x' })
+        ).rejects.toThrow(
+            'The language of abc_x must be given, since it is not in the IBT catalog.'
+        );
+    });
+
+    it('should reject invalid directions', async () => {
+        await expect(
+            convertOsisEpubFile(file, dir, {
+                id: 'abc_x',
+                language: 'abc',
+                direction: 'up',
+            })
+        ).rejects.toThrow('The direction must be ltr or rtl, not "up".');
+    });
+
+    it('should fail when the EPUB has no books', async () => {
+        await writeFile(file, await createEpub(true, '<p>Кириш.</p>'));
+        await expect(
+            captureLogs(() =>
+                convertOsisEpubFile(file, dir, { id: 'abc_x', language: 'abc' })
+            )
+        ).rejects.toThrow(`No books were found in ${file}`);
+        expect(existsSync(path.join(dir, 'abc_x'))).toBe(false);
+    });
+
+    it('should look the ID up in the given catalog', async () => {
+        const { result } = await captureLogs(() =>
+            convertOsisEpubFile(file, dir, {
+                id: 'uzn_ibtc',
+                language: 'uzn',
+                catalog: [],
+            })
+        );
+        expect(result.metadata.englishName).toBe('Муқаддас Китоб');
     });
 });
