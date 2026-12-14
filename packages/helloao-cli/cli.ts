@@ -2,7 +2,7 @@
 
 import { Command, InvalidArgumentError } from 'commander';
 import path, { extname } from 'path';
-import { mkdir, stat, writeFile } from 'fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'fs/promises';
 import { exec } from 'child_process';
 import { DOMParser, Element, Node } from 'linkedom';
 import { downloadFile } from './downloads.js';
@@ -74,6 +74,16 @@ import {
     WORDPROJECT_TRANSLATIONS,
 } from './wordproject.js';
 import { fetchCrossWireCommentaries } from './crosswire.js';
+import {
+    createIbtMetadata,
+    fetchIbtTranslations,
+    getIbtPageUrl,
+    IBT_MARKER_FILE,
+    IBT_TRANSLATIONS,
+    logOsisEpubConversion,
+    writeOsisEpubTranslation,
+} from './ibt.js';
+import { convertOsisEpub, readEpub } from './osis-epub.js';
 
 const OPENAPI_CLIENT_LANGUAGES = [
     // ['csharp', 'csharp'],
@@ -1610,6 +1620,133 @@ async function start() {
             for (const r of rows) {
                 console.log(line(r));
             }
+        });
+
+    program
+        .command('fetch-ibt-translations <dir> [translations...]')
+        .description(
+            'Downloads Bible texts from the Institute for Bible Translation (ibtrussia.org) as EPUBs, converts them to USX and places them in the given directory, ready for import-translations.\n' +
+                'Translations can be given by ID (e.g. uzn_ibtc) or by their ibtrussia.org ebook page (e.g. uzbek/the-entire-bible/ebook/cyrillic). ' +
+                'Defaults to the texts whose EPUB states the CC BY-NC-ND 4.0 license. Run list-ibt-translations to see them.'
+        )
+        .option(
+            '--all',
+            'Fetch every translation in the catalog instead of only the default ones (only when no translations are given). Check the license of each one before publishing it.'
+        )
+        .option(
+            '--overwrite',
+            'Download translations again even if they were already downloaded'
+        )
+        .action(async (dir: string, translations: string[], options: any) => {
+            await fetchIbtTranslations(dir, {
+                translations,
+                all: !!options.all,
+                overwrite: !!options.overwrite,
+            });
+        });
+
+    program
+        .command('list-ibt-translations')
+        .description(
+            'Lists the Bible texts on ibtrussia.org that fetch-ibt-translations can download.'
+        )
+        .action(() => {
+            const rows = IBT_TRANSLATIONS.map((t) => [
+                t.id,
+                t.page,
+                t.language,
+                t.englishName,
+                t.includeByDefault ? 'yes' : '',
+                t.licenseStatus,
+            ]);
+            const header = ['id', 'page', 'lang', 'name', 'default', 'license'];
+            const widths = header.map((h, i) =>
+                Math.max(h.length, ...rows.map((r) => r[i].length))
+            );
+            const line = (r: string[]) =>
+                r
+                    .map((c, i) => c.padEnd(widths[i]))
+                    .join('  ')
+                    .trimEnd();
+            console.log(line(header));
+            console.log(line(widths.map((w) => '-'.repeat(w))));
+            for (const r of rows) {
+                console.log(line(r));
+            }
+        });
+
+    program
+        .command('convert-osis-epub <file> <dir>')
+        .description(
+            'Converts an EPUB Bible that was made with osis-converters (like the ones from ibtrussia.org) to USX and places it in <dir>/<id>, ready for import-translations.'
+        )
+        .requiredOption(
+            '--id <id>',
+            'The ID of the translation (e.g. uzn_ibtc)'
+        )
+        .requiredOption(
+            '--language <language>',
+            'The ISO 639-3 code of the language (e.g. uzn)'
+        )
+        .option(
+            '--name <name>',
+            "The name of the translation in its own language. Defaults to the EPUB's title."
+        )
+        .option(
+            '--english-name <name>',
+            'The English name of the translation. Defaults to the name.'
+        )
+        .option(
+            '--short-name <name>',
+            'The short name of the translation. Defaults to the ID in upper case.'
+        )
+        .option('--website <url>', 'The website of the translation')
+        .option('--direction <direction>', 'ltr or rtl', 'ltr')
+        .action(async (file: string, dir: string, options: any) => {
+            const epub = await readEpub(new Uint8Array(await readFile(file)));
+            const conversion = convertOsisEpub(epub);
+            if (conversion.books.length === 0) {
+                throw new Error(`No books were found in ${file}`);
+            }
+            logOsisEpubConversion(options.id, conversion);
+            const catalogEntry = IBT_TRANSLATIONS.find(
+                (t) => t.id === options.id
+            );
+            const name = options.name ?? epub.metadata.title ?? options.id;
+            const metadata = catalogEntry
+                ? createIbtMetadata(catalogEntry, epub, conversion)
+                : {
+                      id: options.id,
+                      name,
+                      englishName: options.englishName ?? name,
+                      shortName: options.shortName ?? options.id.toUpperCase(),
+                      language: options.language,
+                      direction: options.direction,
+                      website: options.website ?? '',
+                      licenseUrl: conversion.licenseUrl ?? '',
+                      licenseNotice: conversion.licenseUrl
+                          ? `Licensed under ${conversion.licenseUrl}.`
+                          : '',
+                      license: conversion.license,
+                  };
+            if (!conversion.licenseUrl && !catalogEntry) {
+                log.getLogger().warn(
+                    `${options.id}: the EPUB states no license. Check the license of the text and fill in metadata.json before publishing it.`
+                );
+            }
+            const out = path.resolve(dir, options.id);
+            await writeOsisEpubTranslation(out, conversion, {
+                metadata,
+                marker: catalogEntry
+                    ? {
+                          name: IBT_MARKER_FILE,
+                          contents: `Source: ${path.resolve(file)}\nPage: ${getIbtPageUrl(catalogEntry)}\n`,
+                      }
+                    : undefined,
+            });
+            console.log(
+                `Saved ${options.id} (${conversion.books.length} books) to ${out}`
+            );
         });
 
     program

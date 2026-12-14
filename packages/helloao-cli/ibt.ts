@@ -1,0 +1,641 @@
+import path from 'node:path';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import fsExtra from 'fs-extra';
+import { DOMParser } from 'linkedom';
+import { log } from '@helloao/tools';
+import type {
+    InputTranslationMetadata,
+    License,
+} from '@helloao/tools/generation/common-types.js';
+import { fetchWithRetry } from './fetch-bible.js';
+import { ccLicenseFromCode } from './ebible-license.js';
+import {
+    convertOsisEpub,
+    readEpub,
+    type Epub,
+    type OsisEpubConversion,
+} from './osis-epub.js';
+
+const { exists } = fsExtra;
+
+/**
+ * The website of the Institute for Bible Translation (IBT) in Moscow, which publishes Bible translations
+ * in the languages of Russia and Central Asia.
+ */
+export const IBT_SITE_URL = 'https://ibtrussia.org/';
+
+/**
+ * IBT's terms of use for its Bible texts. Unless otherwise noted, the electronic texts on the website are
+ * licensed under CC BY-NC-ND 4.0.
+ */
+export const IBT_RULES_URL = 'https://ibtrussia.org/rules';
+
+/**
+ * The license that IBT's terms of use give its electronic texts, unless otherwise noted.
+ */
+export const IBT_LICENSE_URL =
+    'https://creativecommons.org/licenses/by-nc-nd/4.0/';
+
+/**
+ * The attribution that IBT's terms of use require.
+ */
+export const IBT_ATTRIBUTION =
+    '© Institute for Bible Translation, Russia/CIS. License CC BY-NC-ND 4.0: https://creativecommons.org/licenses/by-nc-nd/4.0/';
+
+/**
+ * The name of the file that is written into each translation directory that was fetched from IBT.
+ * It records where the text came from so that translations that were already fetched can be skipped.
+ */
+export const IBT_MARKER_FILE = 'ibt.txt';
+
+/**
+ * A Bible text that IBT publishes as an EPUB on ibtrussia.org.
+ */
+export interface IbtTranslation {
+    /**
+     * The page of the publication's ebooks on ibtrussia.org, relative to {@link IBT_SITE_URL}
+     * (like `uzbek/the-entire-bible/ebook/cyrillic`). The EPUB is found by its link on this page,
+     * since the EPUB's own URL changes when IBT publishes a new build.
+     */
+    page: string;
+
+    /**
+     * The ID of the translation in the API.
+     */
+    id: string;
+
+    /**
+     * The ISO 639-3 code of the language.
+     */
+    language: string;
+
+    /**
+     * The name of the translation in its own language. Defaults to the title of the EPUB.
+     */
+    name?: string;
+
+    /**
+     * The English name of the translation.
+     */
+    englishName: string;
+
+    /**
+     * The short name of the translation. Defaults to the ID in upper case.
+     */
+    shortName?: string;
+
+    /**
+     * The direction of the text. Defaults to `ltr`.
+     */
+    direction?: 'ltr' | 'rtl';
+
+    /**
+     * What is known about the license of the text:
+     * - `cc-by-nc-nd`: the EPUB states that the text is licensed under CC BY-NC-ND 4.0.
+     * - `ibt-terms`: the EPUB states no license, so IBT's terms of use apply, which license IBT's texts under CC BY-NC-ND 4.0 unless otherwise noted.
+     * - `copyrighted`: the EPUB names another copyright holder and doesn't state a license, so the text may not be published without permission.
+     */
+    licenseStatus: 'cc-by-nc-nd' | 'ibt-terms' | 'copyrighted';
+
+    /**
+     * The copyright statement of the text, when it is not IBT's.
+     */
+    copyright?: string;
+
+    /**
+     * Whether the translation is fetched when no translations are given.
+     * Only texts whose EPUB states the CC BY-NC-ND 4.0 license are.
+     */
+    includeByDefault?: boolean;
+
+    /**
+     * Notes about the text.
+     */
+    notes?: string;
+}
+
+/**
+ * The complete Bibles and New Testaments that IBT publishes as EPUBs.
+ * Each one was checked by converting it with {@link convertOsisEpub}: they all have every verse of their books.
+ */
+export const IBT_TRANSLATIONS: IbtTranslation[] = [
+    {
+        page: 'uzbek/the-entire-bible/ebook/cyrillic',
+        id: 'uzn_ibtc',
+        language: 'uzn',
+        englishName: 'Uzbek Bible, Cyrillic (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'uzbek/the-entire-bible/ebook',
+        id: 'uzn_ibtl',
+        language: 'uzn',
+        englishName: 'Uzbek Bible, Latin (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+        notes: 'The same text as uzn_ibtc, in the Latin script.',
+    },
+    {
+        page: 'bashkir/the-entire-bible/ebook',
+        id: 'bak_ibtc',
+        language: 'bak',
+        englishName: 'Bashkir Bible (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'buryat/the-entire-bible/ebook',
+        id: 'bxr_ibtc',
+        language: 'bxr',
+        englishName: 'Buryat Bible (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'karakalpak/the-entire-bible/ebook',
+        id: 'kaa_ibtc',
+        language: 'kaa',
+        englishName: 'Karakalpak Bible, Cyrillic (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'karakalpak/the-entire-bible/ebook/latin',
+        id: 'kaa_ibtl',
+        language: 'kaa',
+        englishName: 'Karakalpak Bible, Latin (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+        notes: 'The same text as kaa_ibtc, in the Latin script.',
+    },
+    {
+        page: 'ossetic/the-entire-bible/ebook',
+        id: 'oss_ibtc',
+        language: 'oss',
+        englishName: 'Ossetic Bible (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'tatar/the-new-testament/2025/ebook',
+        id: 'tat_ibtnt',
+        language: 'tat',
+        englishName: 'Tatar New Testament 2025 (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+        notes: 'A newer edition of the New Testament than the one in tat_ibtc.',
+    },
+    {
+        page: 'turkmen/the-entire-bible/ebook/cyrillic',
+        id: 'tuk_ibtc',
+        language: 'tuk',
+        englishName: 'Turkmen Bible, Cyrillic (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'turkmen/the-entire-bible/ebook',
+        id: 'tuk_ibtl',
+        language: 'tuk',
+        englishName: 'Turkmen Bible, Latin (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+        notes: 'The same text as tuk_ibtc, in the Latin script.',
+    },
+    {
+        page: 'tuvan/the-entire-bible/2025/ebook',
+        id: 'tyv_ibtc',
+        language: 'tyv',
+        englishName: 'Tuvan Bible 2025 (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    },
+    {
+        page: 'altai/the-new-testament/2017/ebook',
+        id: 'alt_ibtnt',
+        language: 'alt',
+        englishName: 'Altai New Testament 2017 (IBT)',
+        licenseStatus: 'ibt-terms',
+    },
+    {
+        page: 'bashkir/the-new-testament/ebook',
+        id: 'bak_ibtnt',
+        language: 'bak',
+        englishName: 'Bashkir New Testament (IBT)',
+        licenseStatus: 'ibt-terms',
+        notes: 'An older edition of the New Testament than the one in bak_ibtc.',
+    },
+    {
+        page: 'buryat/the-new-testament/ebook',
+        id: 'bxr_ibtnt',
+        language: 'bxr',
+        englishName: 'Buryat New Testament (IBT)',
+        licenseStatus: 'ibt-terms',
+        notes: 'An older edition of the New Testament (2010) than the one in bxr_ibtc.',
+    },
+    {
+        page: 'chechen/the-entire-bible/ebook',
+        id: 'che_ibtc',
+        language: 'che',
+        englishName: 'Chechen Bible (IBT)',
+        licenseStatus: 'ibt-terms',
+    },
+    {
+        page: 'chuvash/the-new-testament/ebook',
+        id: 'chv_ibtnt',
+        language: 'chv',
+        englishName: 'Chuvash New Testament (IBT)',
+        licenseStatus: 'ibt-terms',
+    },
+    {
+        page: 'crimean-tatar/the-entire-bible/ebook',
+        id: 'crh_ibtc',
+        language: 'crh',
+        englishName: 'Crimean Tatar Bible (IBT)',
+        licenseStatus: 'ibt-terms',
+    },
+    {
+        page: 'kazakh/the-entire-bible/ebook',
+        id: 'kaz_ibtc',
+        language: 'kaz',
+        englishName: 'Kazakh Bible (IBT)',
+        licenseStatus: 'copyrighted',
+        copyright:
+            '© Kazakh translation and design: Zhana Omir (New Life) publishers, Istanbul, 1993, 1996, 2000, 2010. All rights reserved.',
+        notes: 'Published by IBT, but the copyright belongs to the Zhana Omir (New Life) publishers.',
+    },
+    {
+        page: 'tajik/the-entire-bible/ebook',
+        id: 'tgk_ibtc',
+        language: 'tgk',
+        englishName: 'Tajik Bible (IBT)',
+        licenseStatus: 'ibt-terms',
+        notes: 'The API already has tgk_ibt from eBible, with 13 books of an IBT Tajik translation.',
+    },
+    {
+        page: 'tajik/the-new-testament/ebook',
+        id: 'tgk_ibtnt',
+        language: 'tgk',
+        englishName: 'Tajik New Testament (IBT)',
+        licenseStatus: 'ibt-terms',
+    },
+    {
+        page: 'tatar/the-entire-bible/ebook',
+        id: 'tat_ibtc',
+        language: 'tat',
+        englishName: 'Tatar Bible (IBT)',
+        licenseStatus: 'ibt-terms',
+    },
+];
+
+/**
+ * Gets the URL of the ebook page of an IBT translation.
+ */
+export function getIbtPageUrl(translation: IbtTranslation): string {
+    return new URL(translation.page, IBT_SITE_URL).href;
+}
+
+/**
+ * Finds the link to the EPUB on an ibtrussia.org ebook page.
+ * @param html The HTML of the page.
+ * @param pageUrl The URL of the page.
+ * @returns The absolute URL of the EPUB, or null if the page has none.
+ */
+export function findIbtEpubUrl(html: string, pageUrl: string): string | null {
+    const doc = new DOMParser().parseFromString(
+        html,
+        'text/html'
+    ) as unknown as Document;
+    for (const link of Array.from(doc.querySelectorAll('a[href]'))) {
+        const href = link.getAttribute('href') ?? '';
+        if (/\.epub(\?|#|$)/i.test(href)) {
+            return new URL(href, pageUrl).href;
+        }
+    }
+    return null;
+}
+
+/**
+ * Gets the short name of a Creative Commons license URL (like `CC BY-NC-ND 4.0`).
+ */
+function ccShortName(url: string): string {
+    const match = /\/(licenses|publicdomain)\/([a-z-]+)\/([0-9.]+)/i.exec(url);
+    if (!match) {
+        return url;
+    }
+    return match[2].toLowerCase() === 'zero'
+        ? `CC0 ${match[3]}`
+        : `CC ${match[2].toUpperCase()} ${match[3]}`;
+}
+
+/**
+ * Creates the metadata.json contents for an IBT translation.
+ * @param translation The translation.
+ * @param epub The EPUB of the translation, if it was downloaded.
+ * @param conversion The result of converting the EPUB, if it was converted.
+ */
+export function createIbtMetadata(
+    translation: IbtTranslation,
+    epub?: Epub | null,
+    conversion?: OsisEpubConversion | null
+): InputTranslationMetadata {
+    const website = getIbtPageUrl(translation);
+    let license: License | null = null;
+    let licenseUrl: string = IBT_RULES_URL;
+    let licenseNotice: string;
+    if (translation.licenseStatus === 'copyrighted') {
+        licenseNotice = `${translation.copyright ?? 'This text is copyrighted.'} Downloaded from the Institute for Bible Translation (${website}).`;
+    } else {
+        // The EPUB's own license wins over IBT's terms of use.
+        const url = conversion?.licenseUrl ?? IBT_LICENSE_URL;
+        license = conversion?.license ?? ccLicenseFromCode('by-nc-nd') ?? null;
+        licenseUrl = url;
+        licenseNotice =
+            url === IBT_LICENSE_URL
+                ? `${IBT_ATTRIBUTION}. Downloaded from ${website}.`
+                : `© Institute for Bible Translation, Russia/CIS. License ${ccShortName(url)}: ${url}. Downloaded from ${website}.`;
+    }
+    return {
+        id: translation.id,
+        name:
+            translation.name ?? epub?.metadata.title ?? translation.englishName,
+        englishName: translation.englishName,
+        shortName: translation.shortName ?? translation.id.toUpperCase(),
+        language: translation.language,
+        direction: translation.direction ?? 'ltr',
+        website,
+        licenseUrl,
+        licenseNotice,
+        license,
+    };
+}
+
+/**
+ * Finds the IBT translations with the given IDs or ibtrussia.org pages.
+ * @param ids The translation IDs (like `uzn_ibtc`) or pages (like `uzbek/the-entire-bible/ebook/cyrillic`).
+ */
+export function findIbtTranslations(
+    ids: string[],
+    translations: IbtTranslation[] = IBT_TRANSLATIONS
+): IbtTranslation[] {
+    const result: IbtTranslation[] = [];
+    for (const id of ids) {
+        const page = id
+            .replace(/^https?:\/\/(www\.)?ibtrussia\.org\//, '')
+            .replace(/[?#].*$/, '')
+            .replace(/\/$/, '');
+        const translation = translations.find(
+            (t) => t.id === id || t.page === page
+        );
+        if (!translation) {
+            throw new Error(
+                `Unknown IBT translation "${id}". Run list-ibt-translations to see the IDs.`
+            );
+        }
+        if (!result.includes(translation)) {
+            result.push(translation);
+        }
+    }
+    return result;
+}
+
+/**
+ * The options for fetching IBT translations.
+ */
+export interface FetchIbtTranslationsOptions {
+    /**
+     * The IDs (or ibtrussia.org pages) of the translations to fetch. Defaults to the ones that are included by default.
+     */
+    translations?: string[];
+
+    /**
+     * Whether every translation in the catalog should be fetched when no translations are given,
+     * instead of only the ones that are included by default (see {@link IbtTranslation.includeByDefault}).
+     */
+    all?: boolean;
+
+    /**
+     * Whether translations that were already fetched should be downloaded again.
+     */
+    overwrite?: boolean;
+
+    /**
+     * The catalog to pick translations from. Defaults to {@link IBT_TRANSLATIONS}.
+     */
+    catalog?: IbtTranslation[];
+
+    /**
+     * The function used to download pages and EPUBs. Defaults to {@link fetchWithRetry}.
+     */
+    fetch?: (url: string) => Promise<Response>;
+}
+
+/**
+ * Picks the translations that should be fetched.
+ */
+export function selectIbtTranslations(
+    options: FetchIbtTranslationsOptions
+): IbtTranslation[] {
+    const catalog = options.catalog ?? IBT_TRANSLATIONS;
+    return options.translations && options.translations.length > 0
+        ? findIbtTranslations(options.translations, catalog)
+        : catalog.filter((t) => options.all || t.includeByDefault);
+}
+
+/**
+ * The options for writing a converted EPUB to a translation directory.
+ */
+export interface WriteOsisEpubTranslationOptions {
+    /**
+     * The metadata of the translation.
+     */
+    metadata: InputTranslationMetadata;
+
+    /**
+     * The name and contents of a file that records where the text came from, if any.
+     */
+    marker?: { name: string; contents: string };
+}
+
+/**
+ * Writes the books of a converted EPUB to `<dir>` as USX files, plus a `metadata.json`.
+ * The files are written to `<dir>.partial` first, which replaces `<dir>` once every file is written.
+ * @param dir The directory of the translation.
+ * @param conversion The converted EPUB.
+ * @param options The options.
+ */
+export async function writeOsisEpubTranslation(
+    dir: string,
+    conversion: OsisEpubConversion,
+    options: WriteOsisEpubTranslationOptions
+): Promise<void> {
+    const partial = `${path.resolve(dir)}.partial`;
+    await rm(partial, { recursive: true, force: true });
+    await mkdir(partial, { recursive: true });
+    for (const book of conversion.books) {
+        await writeFile(
+            path.join(partial, `${book.bookId.toLowerCase()}.usx`),
+            book.usx,
+            'utf-8'
+        );
+    }
+    await writeFile(
+        path.join(partial, 'metadata.json'),
+        JSON.stringify(options.metadata, null, 4) + '\n',
+        'utf-8'
+    );
+    if (options.marker) {
+        await writeFile(
+            path.join(partial, options.marker.name),
+            options.marker.contents,
+            'utf-8'
+        );
+    }
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(path.dirname(path.resolve(dir)), { recursive: true });
+    await rename(partial, dir);
+}
+
+/**
+ * Logs a summary of a converted EPUB.
+ */
+export function logOsisEpubConversion(
+    id: string,
+    conversion: OsisEpubConversion
+) {
+    const logger = log.getLogger();
+    const chapters = conversion.books.reduce((n, b) => n + b.chapters, 0);
+    const verses = conversion.books.reduce((n, b) => n + b.verses, 0);
+    const combined = conversion.books.flatMap((b) => b.combinedVerses);
+    const empty = conversion.books.flatMap((b) => b.emptyVerses);
+    logger.log(
+        `${id}: ${conversion.books.length} books, ${chapters} chapters, ${verses} verses` +
+            (combined.length > 0
+                ? ` (${combined.length} of them combine verses, like ${combined.slice(0, 3).join(', ')})`
+                : '')
+    );
+    if (empty.length > 0) {
+        logger.warn(
+            `${id}: ${empty.length} verse(s) have no text: ${empty.slice(0, 20).join(', ')}${empty.length > 20 ? ', …' : ''}`
+        );
+    }
+    for (const warning of conversion.warnings.slice(0, 20)) {
+        logger.warn(`${id}: ${warning}`);
+    }
+    if (conversion.warnings.length > 20) {
+        logger.warn(
+            `${id}: ${conversion.warnings.length - 20} more warning(s).`
+        );
+    }
+}
+
+/**
+ * Downloads Bible texts from the Institute for Bible Translation (ibtrussia.org) and converts them into USX 3.0.
+ *
+ * Each translation is downloaded as the EPUB on its ebook page and written to `<dir>/<id>/` as one USX file
+ * per book plus a `metadata.json`, so the directory can be imported with the import-translations command.
+ * @param dir The directory that the translations should be written to.
+ * @param options The options.
+ * @returns The IDs of the translations that were downloaded.
+ */
+export async function fetchIbtTranslations(
+    dir: string,
+    options: FetchIbtTranslationsOptions = {}
+): Promise<string[]> {
+    const logger = log.getLogger();
+    const translations = selectIbtTranslations(options);
+    const fetchUrl = options.fetch ?? ((url: string) => fetchWithRetry(url));
+    const downloaded: string[] = [];
+    const failed: string[] = [];
+
+    const download = async (url: string): Promise<Response> => {
+        const response = await fetchUrl(url);
+        if (!response.ok) {
+            await response.body?.cancel();
+            throw new Error(
+                `Failed to download ${url}: ${response.status} ${response.statusText}`
+            );
+        }
+        return response;
+    };
+
+    logger.log(`Fetching ${translations.length} IBT translation(s).`);
+
+    for (const translation of translations) {
+        const translationDir = path.resolve(dir, translation.id);
+        if (
+            !options.overwrite &&
+            (await exists(path.join(translationDir, IBT_MARKER_FILE)))
+        ) {
+            logger.log(
+                `${translation.id} was already downloaded. Skipping. (Use --overwrite to download it again.)`
+            );
+            continue;
+        }
+        if (translation.licenseStatus === 'copyrighted') {
+            logger.warn(
+                `${translation.id}: this text is copyrighted by someone other than IBT (${translation.copyright ?? 'see the EPUB'}). Do not publish it without permission.`
+            );
+        }
+
+        try {
+            const pageUrl = getIbtPageUrl(translation);
+            const page = await (await download(pageUrl)).text();
+            const epubUrl = findIbtEpubUrl(page, pageUrl);
+            if (!epubUrl) {
+                throw new Error(`No EPUB was found on ${pageUrl}`);
+            }
+            logger.log(`Downloading ${translation.id} from ${epubUrl}`);
+            const data = new Uint8Array(
+                await (await download(epubUrl)).arrayBuffer()
+            );
+            const epub = await readEpub(data);
+            const conversion = convertOsisEpub(epub);
+            if (conversion.books.length === 0) {
+                throw new Error(`No books were found in ${epubUrl}`);
+            }
+            logOsisEpubConversion(translation.id, conversion);
+            if (
+                translation.licenseStatus === 'cc-by-nc-nd' &&
+                !conversion.licenseUrl
+            ) {
+                logger.warn(
+                    `${translation.id}: the EPUB no longer states a license, so IBT's terms of use (${IBT_RULES_URL}) are used for its license.`
+                );
+            } else if (
+                conversion.licenseUrl &&
+                conversion.licenseUrl !== IBT_LICENSE_URL
+            ) {
+                logger.warn(
+                    `${translation.id}: the EPUB states the license ${conversion.licenseUrl}, which is used instead of CC BY-NC-ND 4.0.`
+                );
+            }
+
+            await writeOsisEpubTranslation(translationDir, conversion, {
+                metadata: createIbtMetadata(translation, epub, conversion),
+                marker: {
+                    name: IBT_MARKER_FILE,
+                    contents: `Source: ${epubUrl}\nPage: ${pageUrl}\n`,
+                },
+            });
+            logger.log(
+                `Saved ${translation.id} (${conversion.books.length} books) to ${translationDir}`
+            );
+            downloaded.push(translation.id);
+        } catch (err) {
+            logger.error(
+                `Failed to download ${translation.id}: ${err instanceof Error ? err.message : err}`
+            );
+            failed.push(translation.id);
+        }
+    }
+
+    if (failed.length > 0) {
+        throw new Error(
+            `Failed to download ${failed.length} IBT translation(s): ${failed.join(', ')}.`
+        );
+    }
+
+    return downloaded;
+}
