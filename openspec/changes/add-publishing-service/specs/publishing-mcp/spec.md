@@ -39,7 +39,7 @@ The MCP server SHALL offer at least these tools:
 | `import_revision_from_url` | Fetch a zip or a file from an https URL | |
 | `list_revision_files`, `delete_revision_file` | Manage an open revision's files | |
 | `list_source_versions` | Every source version of a resource: number, message, author, import state, published or not | read-only |
-| `get_source_manifest`, `get_source_file` | One version's file list, or one file's content (text, or base64 up to 5 MB) | read-only |
+| `get_source_manifest`, `get_source_file` | One version's file list (from the database), or one file's content (text, or base64 up to 5 MB) | read-only |
 | `get_source_download_url` | Presigned URL for a large file or a whole version as a zip | read-only |
 | `purge_source_version` | Admin only. Requires `reason` and `confirm: true` | destructive |
 | `submit_revision` | Start validation, and return `job_id` | |

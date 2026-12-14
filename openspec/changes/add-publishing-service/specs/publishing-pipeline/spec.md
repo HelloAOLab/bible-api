@@ -26,7 +26,7 @@ A revision SHALL accept files through presigned R2 `PUT` URLs, as inline content
 - **THEN** the import stops, nothing is extracted to the revision, and the revision report names the limit
 
 ### Requirement: Source repository
-Submitting a revision SHALL store its files permanently in the R2 bucket `fubapi-sources` as a source version of the resource. The version SHALL have the same number as the revision and a manifest that lists every file's path, size and server-computed SHA-256. File contents SHALL be stored once per SHA-256 and shared between versions. Every submitted version SHALL be kept, whether its import succeeded or failed, and whether or not the resource is published, unpublished, deleted or moved to another group.
+Submitting a revision SHALL store its files permanently as a source version of the resource, with the same number as the revision. The version and its manifest (every file's path, size and server-computed SHA-256) SHALL be rows in Postgres, created in one transaction together with the revision's state change and the audit entry. File contents SHALL be stored in the R2 bucket `fubapi-sources`, once per SHA-256, and shared between versions. No version row SHALL refer to a blob that isn't in R2. Every submitted version SHALL be kept, whether its import succeeded or failed, and whether or not the resource is published, unpublished, deleted or moved to another group.
 
 #### Scenario: Older versions stay available
 - **WHEN** a group submits the BSB as versions 1, 2 and 3, and publishes version 3
@@ -35,6 +35,14 @@ Submitting a revision SHALL store its files permanently in the R2 bucket `fubapi
 #### Scenario: One book changed
 - **WHEN** version 4 is created from version 3 and only `GEN.usfm` is replaced
 - **THEN** version 4's manifest lists all 66 books plus `metadata.json`, and the only new blob stored is the new `GEN.usfm`
+
+#### Scenario: Crash while committing
+- **WHEN** the commit step fails after uploading some blobs but before its database transaction commits
+- **THEN** no version row exists for the revision, and retrying the step creates the version exactly once
+
+#### Scenario: Two submits at once
+- **WHEN** two revisions of the same resource are submitted at the same moment
+- **THEN** they get different version numbers, and each version's file list is complete
 
 #### Scenario: Failed import kept
 - **WHEN** a submitted revision fails validation
@@ -52,18 +60,22 @@ A member SHALL be able to create a revision from any earlier source version of t
 - **THEN** the new version holds version 2's files with the new `PSA.usfm`, and nothing else was uploaded again
 
 ### Requirement: Source access
-Group members and admins SHALL be able to list a resource's source versions and download a manifest, a single file or a whole version as a zip. When a resource's `sources_visibility` is `public`, anyone SHALL be able to do the same. The repository SHALL contain enough (manifests and a per-resource `versions.json`) to be read or restored without the database.
+Group members and admins SHALL be able to list a resource's source versions and download a version's file list, a single file or a whole version as a zip. When a resource's `sources_visibility` is `public`, anyone SHALL be able to do the same.
 
 #### Scenario: Non-member, group-only sources
 - **WHEN** a signed-in user outside the group requests `/v1/resources/translation/BSB/sources/2.zip` and the resource's sources are group-only
 - **THEN** the publisher responds `403`
 
 ### Requirement: Source purge
-Source versions SHALL be removable only by an admin's purge, which requires a reason and is written to the audit log. A purge SHALL delete the version's manifest and the blobs that no other version references. It SHALL keep a purged marker in `versions.json`, so the version number is never reused.
+Source versions SHALL be removable only by an admin's purge, which requires a reason and is written to the audit log. A purge SHALL, in one transaction, remove the version's file rows, mark the version as purged and write the audit entry. The version row SHALL remain, so its number is never reused. Blobs SHALL be deleted from R2 only by garbage collection, and only when no version refers to them.
 
 #### Scenario: Purge shared blob
 - **WHEN** an admin purges version 2, and version 3 shares 60 of its files
-- **THEN** only the blobs used by version 2 alone are deleted, and version 3 can still be downloaded in full
+- **THEN** after the next garbage collection only the blobs used by version 2 alone are gone, and version 3 can still be downloaded in full
+
+#### Scenario: Garbage collection races a commit
+- **WHEN** garbage collection picks a blob that no version uses, while a new submit contains a file with the same contents
+- **THEN** either the blob is kept because the new version now refers to it, or the commit stores the blob again before creating its version. The new version is never left referring to a deleted blob
 
 ### Requirement: Validation
 Submitting a revision SHALL start an import job. The job SHALL validate the metadata against the existing metadata schemas, require a license, parse every source file with the `@helloao/tools` parsers, and check the books against the canon. The revision SHALL become `ready` with a report of warnings, or `failed` with a report of errors that name each file and location.

@@ -58,7 +58,7 @@ The publisher must reproduce steps 1, 3 and 4 inside Cloudflare Workers. It must
                        └─────────────────────────────┘     sends fragments)
 ```
 
-A second R2 bucket, `fubapi-sources`, is the **source repository**. It keeps every source bundle ever submitted for every resource, each as a numbered version (decision 14).
+The **source repository** keeps every source bundle ever submitted for every resource, each as a numbered version (decision 14). Its manifests are rows in Postgres, and the file contents are in a second R2 bucket, `fubapi-sources`.
 
 The REST and MCP adapters stay thin: they parse input, call the same service function, and format the result. Every authorization decision is made in `policy.ts`, so neither adapter can be looser than the other.
 
@@ -129,14 +129,23 @@ jobs            (id uuid pk, type text, kind, resource_id, revision_id, workflow
                  state text /* queued | running | succeeded | failed | cancelled */,
                  progress jsonb, error text, created_by, created_at, finished_at)
                  -- partial unique index: one active job per (kind, resource_id)
--- source repository index (the source of truth is R2, decision 14)
+-- source repository (decision 14): manifests live here, file contents live in R2
 source_versions (kind, resource_id, number int,                       -- same number as the revision
-                 revision_id uuid, manifest_key text, origin text,
+                 revision_id uuid unique, from_version int null, origin text,
+                 source_format text, message text,
+                 import_state text, processor_version text, content_sha256 text,
                  file_count int, total_bytes bigint, new_bytes bigint, -- new_bytes: blobs first stored by this version
-                 message text, created_by, created_at,
+                 created_by uuid, via text, created_at,
                  purged_at, purged_by, purge_reason,
-                 pk (kind, resource_id, number))
-source_blobs    (sha256 text pk, size bigint, first_seen_at)
+                 pk (kind, resource_id, number),
+                 fk (kind, resource_id) → resources)
+source_version_files
+                (kind, resource_id, number, path text,
+                 sha256 text → source_blobs on delete restrict, size bigint, content_type text,
+                 pk (kind, resource_id, number, path),
+                 fk (kind, resource_id, number) → source_versions)
+                 -- index on (sha256), to find every version that uses a blob
+source_blobs    (sha256 text pk, size bigint, first_seen_at, last_claimed_at, deleting_at null)
 
 api_tokens      (id uuid pk, user_id, name, prefix text, token_hash text unique,
                  scopes text[], group_ids uuid[] null, expires_at, last_used_at, revoked_at, created_at)
@@ -317,41 +326,55 @@ The OpenAPI document is generated from the same zod schemas with `zod-openapi`, 
 - PATs are shown once, stored only as SHA-256, and have a visible prefix so they can be revoked by sight. GitHub secret scanning can be registered for `fubp_`.
 - Every service mutation writes `audit_log` in the same transaction as the change.
 
-### 14. Source repository in R2
+### 14. Source repository: manifests in Postgres, file contents in R2
 
-Every source bundle submitted for a resource is kept permanently in the R2 bucket `fubapi-sources` as a numbered version, together with every older version. If a group uploads the BSB three times, versions 1, 2 and 3 can each still be listed and downloaded in full, whichever one is live.
+Every source bundle submitted for a resource is kept permanently as a numbered version, together with every older version. If a group uploads the BSB three times, versions 1, 2 and 3 can each still be listed and downloaded in full, whichever one is live.
 
-```
-fubapi-sources/
-  blobs/sha256/{first 2 hex}/{sha256}        file contents, stored once by hash
-  {kind}/{id}/versions.json                  every version: number, revision, created at/by, message, state, published or not
-  {kind}/{id}/v{number}/manifest.json        one version: the full list of its files
-```
+The repository has two halves:
 
-```jsonc
-// translation/BSB/v3/manifest.json
-{
-  "kind": "translation", "id": "BSB", "version": 3,
-  "revisionId": "…", "fromVersion": 2, "origin": "publisher",
-  "sourceFormat": "usfm", "message": "Fix typos in Genesis 3",
-  "createdAt": "2027-02-01T12:00:00Z", "createdBy": { "userId": "…", "via": "mcp" },
-  "files": [
-    { "path": "metadata.json", "sha256": "…", "size": 812, "contentType": "application/json" },
-    { "path": "GEN.usfm", "sha256": "…", "size": 196433, "contentType": "text/plain" }
-    // … 64 more
-  ],
-  "import": { "state": "ready", "processorVersion": "…", "contentSha256": "…" }
-}
-```
+- **Postgres holds the manifests.** `source_versions` has one row per version, and `source_version_files` has one row per file: path, sha256, size and content type. These rows are the source of truth for which versions exist and what is in each one.
+- **R2 holds the file contents.** The bucket `fubapi-sources` stores each file's contents once, at `blobs/sha256/{first 2 hex}/{sha256}`. It holds no manifests and no per-resource keys. A blob is only bytes; the rows that refer to it give it meaning.
 
-- **Stored by hash.** A version is a manifest that points to blobs. If BSB v3 changes one book, it stores one new blob and a manifest. The other 65 books are shared with v2. Storage grows with what changes, not with the number of versions. At R2's price (about $0.015 per GB-month), 1,000 translations with 10 versions each cost cents to a few dollars a month.
-- **Hashes are computed on the server.** The `commit-sources` step streams each staged file through `crypto.DigestStream`. It writes the blob only if `blobs/sha256/…` doesn't exist yet. It then writes the manifest, updates `versions.json` and inserts the `source_versions` and `source_blobs` rows, and finally removes the staging copies. A hash sent by a client is never trusted. The step can be retried safely, because the blob keys depend only on the contents.
-- **Everything submitted is kept, including failed imports.** A version records exactly what was uploaded, and its `import.state` says whether it passed. Open revisions that were never submitted are drafts and are not kept.
-- **The repository describes itself.** Manifests and `versions.json` hold everything needed to read, mirror or restore the repository without Postgres. An admin `rebuild-source-index` job recreates `source_versions` and `source_blobs` from R2. Postgres only indexes the repository.
-- **Nothing is deleted in normal operation.** The Worker reaches the bucket only through a `SourceRepository` module that has no general delete. Unpublishing or deleting a resource, or moving it to another group, leaves its sources alone. The only removal is the admin action `purge_source_version`, for legal takedowns or uploads made by mistake. It requires a reason and is written to the audit log. It deletes the manifest and the blobs that no other manifest references, and marks the version as purged in `versions.json`, so the version number is never reused. An R2 bucket lock could be added as well, but then purging within the lock period would be impossible.
-- **Reading sources.** `GET /v1/resources/{kind}/{id}/sources` lists the versions. `…/sources/{n}` returns a manifest, `…/sources/{n}/files/{path}` returns one file, and `…/sources/{n}.zip` streams the whole version as a zip, built on the fly with `@zip.js/zip.js`. Large files are served through presigned GET URLs. By default only the group's members and admins can read a resource's sources. A resource setting, `sources_visibility: 'group' | 'public'`, lets a group open them to everyone, which suits openly licensed texts such as the BSB.
-- **Reprocessing.** Every version is kept, so parser improvements can be applied to existing content. When the processor version changes (the CLI's rule in `sync-pipeline`), an admin `reprocess` job imports each resource's live source version again and republishes it if the output changes.
-- **CLI sources (phase 4, optional).** The CLI sync already hashes each source directory (`SyncSource.sha256`). It could push changed directories as `origin: 'cli'` versions, so the repository would cover every translation in the API, not only the self-service ones.
+**Why Postgres.** R2 can't change two keys atomically. Postgres can:
+- Creating a version, recording its files, updating the revision's state and writing the audit entry all happen in one transaction. Either the whole version exists or none of it does.
+- Version numbers are allocated under the `(kind, resource_id, number)` primary key, so two submits can't claim the same number.
+- The foreign key from `source_version_files` to `source_blobs` (`on delete restrict`) makes it impossible to delete the record of a blob that any version still uses.
+- A purge is a single transaction.
+- Permission checks, listings and storage reports per group are plain SQL joins against `resources` and `groups`.
+
+**Stored by hash.** If BSB v3 changes one book, it adds 67 `source_version_files` rows but only one new blob. The other 65 books and `metadata.json` point to blobs that v2 already stored. Storage grows with what changes, not with the number of versions. At R2's price (about $0.015 per GB-month), 1,000 translations with 10 versions each cost cents to a few dollars a month. The file rows are small: about 70 rows per version, and on the order of a million rows even with full history.
+
+**The commit protocol.** The `commit-sources` step is the first step of ImportRevision. Blob writes can't be inside a database transaction, so the step writes blobs first and refers to them second. A crash can leave a blob that nothing uses, but never a row that refers to a missing blob.
+1. **Hash and store blobs.** The step streams each staged file through `crypto.DigestStream`. A hash sent by a client is never trusted. Then, in a short transaction, it runs `INSERT INTO source_blobs … ON CONFLICT (sha256) DO UPDATE SET last_claimed_at = now() WHERE source_blobs.deleting_at IS NULL`. If the row is new, the step PUTs the blob to R2. If the row exists but is being deleted (`deleting_at` set), the step fails, and the Workflow retries it after the cleanup has finished.
+2. **Record the version.** One transaction does all of this:
+   - Lock the version's blobs with `SELECT … FROM source_blobs WHERE sha256 = ANY($1) AND deleting_at IS NULL FOR SHARE`. If any blob is missing, roll back and redo step 1.
+   - Insert the `source_versions` row and its `source_version_files` rows.
+   - Set the revision's state to `queued`.
+   - Write the audit entry.
+3. **Clean up.** Delete the staging copies. This can be retried, and doing it twice is harmless.
+
+The import job later updates `import_state`, `processor_version` and `content_sha256` on the version row, in the same transaction that sets the revision to `ready` or `failed`.
+
+**Garbage collection.** A daily job removes blobs that no version uses. It works in three phases, so a commit and a cleanup can never both act on the same blob at once:
+1. In a transaction, take `SELECT … FOR UPDATE` on the candidate rows, re-check that no `source_version_files` row refers to them and that `last_claimed_at` is older than 24 hours, then set `deleting_at`.
+2. Delete those objects from R2.
+3. Delete their `source_blobs` rows.
+
+If a commit locks a blob `FOR SHARE` first, the job's `FOR UPDATE` waits, then sees the new reference and skips the blob. If the job marks the blob first, the commit's `FOR SHARE` query no longer matches the row (because of `deleting_at IS NULL`), so the commit stores the blob again. The 24-hour grace period only reduces how much work gets redone. The row locks are what make it correct.
+
+**Everything submitted is kept, including failed imports.** A version records exactly what was uploaded, and `import_state` says whether it passed. Open revisions that were never submitted are drafts and are not kept.
+
+**Nothing is deleted in normal operation.** The Worker reaches the bucket only through a `SourceRepository` module. Its only delete is the garbage collector's, and that deletes only blobs with no references. Unpublishing or deleting a resource, or moving it to another group, leaves its versions alone, because its rows stay. The only removal is the admin action `purge_source_version`, for legal takedowns or uploads made by mistake. It requires a reason. In one transaction, it deletes the version's `source_version_files` rows, sets `purged_at`, `purged_by` and `purge_reason` on the version (the row stays, so the number is never reused), and writes the audit entry. The garbage collector then removes the blobs that no other version uses.
+
+**Backups.** The manifests now exist only in Postgres, so the Supabase project should have point-in-time recovery enabled. A nightly job also exports every version and its file list as gzipped JSONL to `fubapi-sources/exports/{date}/`. That export is a disaster-recovery snapshot, not a source of truth. With it plus the blobs, the repository can be rebuilt without the database.
+
+**Reading sources.** `GET /v1/resources/{kind}/{id}/sources` lists the versions. `…/sources/{n}` returns a version's file list, `…/sources/{n}/files/{path}` returns one file, and `…/sources/{n}.zip` streams the whole version as a zip, built from the file rows with `@zip.js/zip.js`. Large files are served through presigned GET URLs. By default only the group's members and admins can read a resource's sources. A resource setting, `sources_visibility: 'group' | 'public'`, lets a group open them to everyone, which suits openly licensed texts such as the BSB.
+
+**Starting from an earlier version.** `create_revision` with `from_version` copies that version's file rows into the open revision, as references to existing blobs. Only the files that are then replaced or added get uploaded.
+
+**Reprocessing.** Every version is kept, so parser improvements can be applied to existing content. When the processor version changes (the CLI's rule in `sync-pipeline`), an admin `reprocess` job imports each resource's live source version again and republishes it if the output changes.
+
+**CLI sources (phase 4, optional).** The CLI sync already hashes each source directory (`SyncSource.sha256`). It could push changed directories as `origin: 'cli'` versions, so the repository would cover every translation in the API, not only the self-service ones.
 
 ## Risks / Trade-offs
 
@@ -362,6 +385,7 @@ fubapi-sources/
 - **OAuth for MCP is new ground.** Client support differs. PATs are the fallback that always works.
 - **Supabase outage** blocks publishing but never serving: the API stays static S3 files.
 - **Keeping every upload forever** includes uploads that later turn out to be unlicensed. The admin purge path (decision 14) is the remedy, and every purge is in the audit log.
+- **Manifests exist only in Postgres.** Losing the database without a backup would leave the blobs without meaning. Supabase point-in-time recovery plus the nightly JSONL export to R2 (decision 14) cover this.
 
 ## Migration Plan
 
