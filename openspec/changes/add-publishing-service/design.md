@@ -30,7 +30,8 @@ The publisher must reproduce steps 1, 3 and 4 inside Cloudflare Workers. It must
 ```
             ┌──────────────┐   ┌─────────────────┐   ┌──────────────────┐
             │  Dashboard   │   │  MCP clients    │   │ Scripts / CLI    │
-            │ (static SPA) │   │ (Claude, etc.)  │   │ (PAT / admin)    │
+            │ (TanStack    │   │ (Claude, etc.)  │   │ (PAT / admin)    │
+            │  SPA)        │   │                 │   │                  │
             └──────┬───────┘   └────────┬────────┘   └────────┬─────────┘
    Supabase JWT    │      OAuth 2.1 / PAT│               PAT    │
                    ▼                    ▼                      ▼
@@ -386,6 +387,7 @@ The publisher handles untrusted input and permissions, so the type checker has t
 | Database | **Drizzle ORM** + `drizzle-kit`, **`drizzle-zod`** | The table types are inferred from the TypeScript schema, and migrations are generated from it. Queries are typed, including the row locks the commit and GC protocols need (`.for('share')`, `.for('update')`) and `onConflictDoUpdate({ where })`. `drizzle-zod` derives insert and select schemas for API responses. RLS is declared in the schema (`.enableRLS()`) |
 | MCP tools | **`@modelcontextprotocol/sdk`** `McpServer.registerTool`, served by the `agents` package's `createMcpHandler` | Each tool has a zod `inputSchema` and `outputSchema`. Arguments arrive validated and typed, and the `structuredContent` a tool returns is checked against its output schema. Tools reuse the REST route schemas wherever they overlap |
 | Clients (dashboard, CLI) | **`openapi-typescript`** + **`openapi-fetch`** | A `@helloao/publisher-client` package generated from the OpenAPI document. Paths, params, bodies and responses are typed end to end. CI regenerates it and fails if it differs from the committed copy |
+| Dashboard (React) | **TanStack Router**, **TanStack Query** (through **`openapi-react-query`**), **TanStack Form**, **TanStack Table** | Routes, path params and search params are typed, and search params are parsed with zod, so a link to a route that doesn't exist, or with a wrong param, fails to compile. Query hooks are generated from the same OpenAPI types as the client, so `useQuery('get', '/v1/revisions/{r}')` knows its params and response. Forms validate with the same zod schemas as the API, such as the resource metadata form with `TranslationSchema`. Table columns are typed against the row type, for resources, versions, members and the audit log |
 | Cloudflare bindings | **`wrangler types`** | `Env` (Hyperdrive, R2, KV, Workflows, rate limiter, secrets) is generated from `wrangler.jsonc`. CI checks that it's up to date |
 | Workflows | `WorkflowEntrypoint<Env, Params>` | `Params` is inferred from a zod schema and parsed again when the workflow starts. Step results are typed, and a type helper limits them to serializable values |
 | Tokens | **`jose`** | JWT signature and claims are verified, then the payload is parsed with a zod schema before it becomes a `Principal` |
@@ -407,6 +409,8 @@ The publisher handles untrusted input and permissions, so the type checker has t
 The new `@helloao/tools/publishing` module (decision 6) follows the same compiler settings, because the Worker imports it.
 
 *Considered:* **Prisma**, which the CLI already uses. Prisma now runs on Workers, but its typed API has no row-level locks, and `ON CONFLICT … WHERE` needs `$queryRaw`, which is untyped. Those two features are the core of the commit and garbage-collection protocols (decision 14). *Considered:* **Kysely** with `kysely-codegen`. It is equally type-safe for queries, but its types come from the live database, while Drizzle generates the migrations and the types from one TypeScript source. *Considered:* Hono's own `hc` RPC client instead of `openapi-fetch`. It needs no code generation, but the CLI would then import the Worker's types, and with them the Workers runtime types. A generated client from the OpenAPI document keeps the CLI independent of the Worker.
+
+*Considered:* **TanStack Start** for the dashboard, or even for the whole publisher. It runs on Workers and has typed server functions, but those server functions are a second, private API next to `/v1`. The dashboard would then reach the service layer by a path that agents and the CLI don't use, with its own validation and authorization to keep in step. The dashboard is a signed-in tool with nothing to index, so server rendering adds little. The dashboard uses the TanStack client libraries above as a client-rendered SPA, and talks only to the public `/v1` API, like every other client. If server rendering is ever needed, moving the same routes to Start is a small change, because Start is built on TanStack Router.
 
 ## Risks / Trade-offs
 

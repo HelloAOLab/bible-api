@@ -48,6 +48,6 @@
 
 ## 5. Dashboard and docs
 
-- [ ] 5.1 A static SPA in Workers assets: Supabase sign-in, groups and members, resources, revision upload (presigned), the validation report, preview browser, publish/rollback, tokens, the audit log
+- [ ] 5.1 `packages/publisher-dashboard`: a React SPA with TanStack Router (zod-validated search params), TanStack Query via `openapi-react-query`, TanStack Form (validated with the API's zod schemas) and TanStack Table, served from the Worker's static assets. Screens: Supabase sign-in, groups and members, resources, revision upload (presigned), the validation report, preview browser, source versions, publish/rollback, tokens, the audit log
 - [ ] 5.2 Docs: `docs/ha/guide/publishing.md` (groups, formats, licensing, the flow) and `docs/ha/guide/publishing-mcp.md` (connecting Claude or another MCP client, and PAT setup)
 - [ ] 5.3 Runbook: secrets, IAM policy, Hyperdrive setup, staging-to-production cut-over checklist (design: Migration Plan, phase 3)

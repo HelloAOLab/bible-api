@@ -32,7 +32,8 @@ Not in this change: billing, public self sign-up of new groups (an admin creates
 ## Impact
 
 - New package `packages/publisher`: a Worker built on libraries that enforce types at every boundary: Hono with `@hono/zod-openapi`, Drizzle ORM with `drizzle-kit` and `drizzle-zod` (postgres.js over Hyperdrive), the MCP SDK with zod input and output schemas, `wrangler types`, `jose`, `aws4fetch`, `linkedom` and `@cloudflare/workers-oauth-provider`. It uses stricter `tsconfig` settings and typescript-eslint `strictTypeChecked`, and has SQL migrations generated from the Drizzle schema.
-- New package `packages/publisher-client`: a typed client (`openapi-typescript` + `openapi-fetch`) for the dashboard and the CLI, and a `wrangler.jsonc` with R2, Hyperdrive, KV, Workflows and rate limiting bindings.
+- New package `packages/publisher-client`: a typed client (`openapi-typescript` + `openapi-fetch`) for the dashboard and the CLI.
+- New package `packages/publisher-dashboard`: a React SPA on TanStack Router, Query (through `openapi-react-query`), Form and Table, served from the Worker's static assets. and a `wrangler.jsonc` with R2, Hyperdrive, KV, Workflows and rate limiting bindings.
 - `packages/helloao-tools`: a new `publishing/` module (merged-file fragments, serialization, generator version, content hashing) with no Node APIs.
 - `packages/helloao-cli`: `sync-upload.ts` and `files.ts` use the shared module. A new `publisher` destination option is added to the sync config.
 - Infrastructure: a Supabase project, a Cloudflare account (Workers Paid, for Workflows and longer CPU limits), R2 buckets `fubapi-publisher-staging` (regenerable working files) and `fubapi-sources` (the permanent source repository), and an IAM user that can only write and delete under `ao-bible-api/api/*` and `ao-bible-api/preview/*`.
