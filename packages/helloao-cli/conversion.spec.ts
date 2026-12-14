@@ -45,6 +45,47 @@ describe('preprocessUsfm()', () => {
             '\\v 1 In the beginning \\f + \\fr 1:1 \\ft text|with pipe\\f*\n\\rem \\refx';
         expect(preprocessUsfm(usfm)).toBe(usfm);
     });
+
+    it('should remove bracketed closing quotes at the end of a chapter', () => {
+        expect(
+            preprocessUsfm(
+                '\\v 37 cast five bronze bases for them.[’’]\n\\c 27\n\\p\n\\v 1 You are to build the altar'
+            )
+        ).toBe(
+            '\\v 37 cast five bronze bases for them.\n\\c 27\n\\p\n\\v 1 You are to build the altar'
+        );
+    });
+
+    it('should remove bracketed closing quotes at the end of the file', () => {
+        expect(
+            preprocessUsfm(
+                '\\v 26 lest your nakedness be exposed on it.’[’’]\n'
+            )
+        ).toBe('\\v 26 lest your nakedness be exposed on it.’\n');
+        expect(preprocessUsfm('\\v 48 is perfect. [”]')).toBe(
+            '\\v 48 is perfect.'
+        );
+    });
+
+    it('should remove bracketed closing quotes followed by closing character markers and empty paragraphs', () => {
+        expect(
+            preprocessUsfm(
+                '\\v 31 \\wj Let us go on from here.[’’]\\wj*\n\\b\n\\c 15\n\\p'
+            )
+        ).toBe('\\v 31 \\wj Let us go on from here.\\wj*\n\\b\n\\c 15\n\\p');
+    });
+
+    it('should keep bracketed closing quotes that are not at the end of a chapter', () => {
+        const usfm =
+            '\\v 1 He said.[’’]\n\\v 2 More text.\n\\c 2\n\\p\n\\v 1 Text [’’]\n\\s1 Heading';
+        expect(preprocessUsfm(usfm)).toBe(usfm);
+    });
+
+    it('should keep brackets that contain more than closing quotes', () => {
+        const usfm =
+            '\\v 1 And he said, [“Go.”]\n\\c 2\n\\v 1 Text [a]\n\\c 3\n\\v 1 Empty []';
+        expect(preprocessUsfm(usfm)).toBe(usfm);
+    });
 });
 
 describe('preprocessUsfmDirectory()', () => {
