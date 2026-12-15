@@ -1,7 +1,12 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { preprocessUsfm, preprocessUsfmDirectory } from './conversion.js';
+import {
+    getBibleMultiConverterArgs,
+    parseJavaMemorySize,
+    preprocessUsfm,
+    preprocessUsfmDirectory,
+} from './conversion.js';
 
 describe('preprocessUsfm()', () => {
     it('should replace \\ref with its display text', () => {
@@ -127,5 +132,54 @@ describe('preprocessUsfmDirectory()', () => {
         expect(await readFile(path.join(input, 'MAT.usfm'), 'utf-8')).toBe(
             original
         );
+    });
+});
+
+describe('parseJavaMemorySize()', () => {
+    it('should accept sizes that Java -Xmx accepts', () => {
+        expect(parseJavaMemorySize('512m')).toBe('512m');
+        expect(parseJavaMemorySize(' 2G ')).toBe('2G');
+        expect(parseJavaMemorySize('1048576')).toBe('1048576');
+        expect(parseJavaMemorySize('4096k')).toBe('4096k');
+    });
+
+    it('should reject invalid sizes', () => {
+        for (const value of [
+            '',
+            '0',
+            '0m',
+            '-1g',
+            '1.5g',
+            '512mb',
+            'abc',
+            '2 g',
+        ]) {
+            expect(() => parseJavaMemorySize(value)).toThrow(
+                /Invalid Java memory size/
+            );
+        }
+    });
+});
+
+describe('getBibleMultiConverterArgs()', () => {
+    it('should run the jar without -Xmx by default', () => {
+        expect(getBibleMultiConverterArgs('in', 'out', 'bmc.jar')).toEqual([
+            '-jar',
+            'bmc.jar',
+            'ParatextConverter',
+            'USFM',
+            'in',
+            'USX3',
+            'out',
+            '*.usx',
+        ]);
+    });
+
+    it('should pass the max memory to Java before -jar', () => {
+        expect(
+            getBibleMultiConverterArgs('in', 'out', 'bmc.jar', {
+                javaMaxMemory: '512m',
+            }).slice(0, 3)
+        ).toEqual(['-Xmx512m', '-jar', 'bmc.jar']);
     });
 });

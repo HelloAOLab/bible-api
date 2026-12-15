@@ -46,6 +46,7 @@ import {
     uploadTypesenseVerses,
 } from './actions.js';
 import { getPrismaDb } from './db.js';
+import { parseJavaMemorySize } from './conversion.js';
 import { sync } from './sync.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
@@ -96,6 +97,14 @@ function parsePositiveInteger(value: string): number {
         throw new InvalidArgumentError('Must be a positive integer.');
     }
     return parsed;
+}
+
+function parseJavaMaxMemory(value: string): string {
+    try {
+        return parseJavaMemorySize(value);
+    } catch (err) {
+        throw new InvalidArgumentError((err as Error).message);
+    }
 }
 
 async function findProjectRoot(startDir: string): Promise<string> {
@@ -1140,6 +1149,11 @@ async function start() {
             `The maximum number of BibleMultiConverter processes to run at once. Lower it to reduce memory usage. (default: ${DEFAULT_CONVERSION_CONCURRENCY})`,
             parsePositiveInteger
         )
+        .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
+        )
         .option('--overwrite', 'Overwrite existing files in output directory')
         .option('--no-database', 'Disable database tracking for downloads')
         .action(async (dir, translations, options) => {
@@ -1147,6 +1161,7 @@ async function start() {
                 convertToUsx3: options.convertToUsx3,
                 bibleMultiConverterPath: options.bibleMultiConverterPath,
                 conversionConcurrency: options.conversionConcurrency,
+                javaMaxMemory: options.javaMaxMemory,
                 useDatabase: options.database !== false,
                 overwrite: options.overwrite,
                 conversionOptions: {
@@ -1177,6 +1192,11 @@ async function start() {
             '--conversion-concurrency <n>',
             `The maximum number of BibleMultiConverter processes to run at once. Lower it to reduce memory usage. (default: ${DEFAULT_CONVERSION_CONCURRENCY})`,
             parsePositiveInteger
+        )
+        .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
         )
         .option(
             '--overwrite',
@@ -1212,6 +1232,7 @@ async function start() {
                 convertToUsx3: options.convertToUsx3,
                 bibleMultiConverterPath: options.bibleMultiConverterPath,
                 conversionConcurrency: options.conversionConcurrency,
+                javaMaxMemory: options.javaMaxMemory,
                 useDatabase: options.database !== false,
                 overwrite: options.overwrite,
                 ebibleDir: options.ebibleDir,
@@ -1244,6 +1265,11 @@ async function start() {
             '--conversion-concurrency <n>',
             `The maximum number of BibleMultiConverter processes to run at once. Lower it to reduce memory usage. (default: ${DEFAULT_CONVERSION_CONCURRENCY})`,
             parsePositiveInteger
+        )
+        .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
         )
         .option(
             '--overwrite',
@@ -1321,6 +1347,7 @@ async function start() {
                     convertToUsx3: options.convertToUsx3,
                     bibleMultiConverterPath: options.bibleMultiConverterPath,
                     conversionConcurrency: options.conversionConcurrency,
+                    javaMaxMemory: options.javaMaxMemory,
                     useDatabase: options.database !== false,
                     overwrite: options.overwrite,
                 };
@@ -1534,6 +1561,11 @@ async function start() {
             'Path to BibleMultiConverter.jar file'
         )
         .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of the BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
+        )
+        .option(
             '--overwrite',
             'Replace the translation even if the download has not changed'
         )
@@ -1542,6 +1574,7 @@ async function start() {
                 url: options.url,
                 convertToUsx3: options.convertToUsx3,
                 bibleMultiConverterPath: options.bibleMultiConverterPath,
+                javaMaxMemory: options.javaMaxMemory,
                 overwrite: options.overwrite,
             });
         });

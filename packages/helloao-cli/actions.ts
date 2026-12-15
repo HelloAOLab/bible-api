@@ -238,6 +238,12 @@ export interface SourceTranslationsOptions {
     conversionConcurrency?: number;
 
     /**
+     * The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. "512m" or "2g").
+     * Defaults to Java's own default.
+     */
+    javaMaxMemory?: string;
+
+    /**
      * Whether to overwrite existing files in output directory.
      *
      * If database tracking is enabled, this will prevent overwriting files that were not tracked in the database.
@@ -1815,6 +1821,7 @@ export async function sourceTranslations(
         bibleMultiConverterPath,
         overwrite = false,
         conversionConcurrency = DEFAULT_CONVERSION_CONCURRENCY,
+        javaMaxMemory,
     } = options;
 
     const result: SourceTranslationsResult = {
@@ -2268,7 +2275,8 @@ export async function sourceTranslations(
                     const success = await convertUsfmToUsx3(
                         tempPath,
                         outputPath,
-                        jarPath!
+                        jarPath!,
+                        { javaMaxMemory }
                     );
 
                     if (success) {
@@ -2334,6 +2342,7 @@ export async function sourceFetchBibleTranslations(
         overwrite = false,
         includeEBible = false,
         conversionConcurrency = DEFAULT_CONVERSION_CONCURRENCY,
+        javaMaxMemory,
     } = options;
     const hasTranslations = !!translations && translations.length > 0;
 
@@ -2699,7 +2708,8 @@ export async function sourceFetchBibleTranslations(
                     const success = await convertUsfmToUsx3(
                         tempPath,
                         outputPath,
-                        jarPath!
+                        jarPath!,
+                        { javaMaxMemory }
                     );
                     if (success) {
                         recordDownload(entry, outputPath, true);
@@ -3096,6 +3106,7 @@ export async function sourceAllTranslations(
                 await fetchBsbTranslation(bsbDir, {
                     convertToUsx3,
                     bibleMultiConverterPath,
+                    javaMaxMemory: options.javaMaxMemory,
                     overwrite: options.overwrite,
                 })
             ) {
