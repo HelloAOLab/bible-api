@@ -51,6 +51,14 @@ export const IBT_ATTRIBUTION =
 export const IBT_MARKER_FILE = 'ibt.txt';
 
 /**
+ * The name of the copy of the EPUB that is kept in each translation directory that was fetched from IBT.
+ * It lets a translation be converted again (e.g. after a fix to the converter) without downloading the EPUB again,
+ * since the EPUB is only downloaded when ibtrussia.org says that it changed (see {@link sourceIbtTranslations}).
+ * import-translations only reads USFM, USX, and JSON files, so it is ignored there.
+ */
+export const IBT_EPUB_FILE = 'source.epub';
+
+/**
  * A Bible text that IBT publishes as an EPUB on ibtrussia.org.
  */
 export interface IbtTranslation {
@@ -431,7 +439,7 @@ export interface FetchIbtTranslationsOptions {
     /**
      * The function used to download pages and EPUBs. Defaults to {@link fetchWithRetry}.
      */
-    fetch?: (url: string) => Promise<Response>;
+    fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 /**
@@ -459,6 +467,11 @@ export interface WriteOsisEpubTranslationOptions {
      * The name and contents of a file that records where the text came from, if any.
      */
     marker?: { name: string; contents: string };
+
+    /**
+     * Other files to write into the directory, like a copy of the EPUB.
+     */
+    files?: { name: string; contents: Uint8Array | string }[];
 }
 
 /**
@@ -494,6 +507,9 @@ export async function writeOsisEpubTranslation(
             options.marker.contents,
             'utf-8'
         );
+    }
+    for (const file of options.files ?? []) {
+        await writeFile(path.join(partial, file.name), file.contents);
     }
     await rm(dir, { recursive: true, force: true });
     await mkdir(path.dirname(path.resolve(dir)), { recursive: true });
@@ -566,7 +582,8 @@ export function createIbtMarker(
     pageUrl: string,
     epub: Uint8Array,
     conversion: OsisEpubConversion,
-    metadata: InputTranslationMetadata
+    metadata: InputTranslationMetadata,
+    validators: IbtEpubValidators = {}
 ): string {
     const output = createHash('sha256');
     output.update(JSON.stringify(metadata));
@@ -576,9 +593,134 @@ export function createIbtMarker(
     return (
         `Source: ${source}\n` +
         `Page: ${pageUrl}\n` +
-        `SHA-256: ${createHash('sha256').update(epub).digest('hex')}\n` +
+        `SHA-256: ${sha256(epub)}\n` +
+        (validators.etag ? `ETag: ${validators.etag}\n` : '') +
+        (validators.lastModified
+            ? `Last-Modified: ${validators.lastModified}\n`
+            : '') +
         `Output SHA-256: ${output.digest('hex')}\n`
     );
+}
+
+/**
+ * The HTTP validators of a downloaded EPUB, which are sent back to ask the server whether the EPUB changed.
+ */
+export interface IbtEpubValidators {
+    /**
+     * The `ETag` header of the response.
+     */
+    etag?: string;
+
+    /**
+     * The `Last-Modified` header of the response.
+     */
+    lastModified?: string;
+}
+
+/**
+ * Reads the fields of an IBT marker file (see {@link createIbtMarker}).
+ */
+export function parseIbtMarker(
+    marker: string
+): { source?: string; sha256?: string } & IbtEpubValidators {
+    const fields = new Map<string, string>();
+    for (const line of marker.split('\n')) {
+        const i = line.indexOf(': ');
+        if (i > 0) fields.set(line.slice(0, i), line.slice(i + 2).trim());
+    }
+    return {
+        source: fields.get('Source'),
+        sha256: fields.get('SHA-256'),
+        etag: fields.get('ETag'),
+        lastModified: fields.get('Last-Modified'),
+    };
+}
+
+function sha256(data: Uint8Array): string {
+    return createHash('sha256').update(data).digest('hex');
+}
+
+/**
+ * Gets the EPUB of a translation: from the server when it is new or changed, or from the copy that was kept
+ * the last time when the server says that it hasn't changed (304 Not Modified).
+ * @param url The URL of the EPUB.
+ * @param translationDir The directory that the translation was written to last time.
+ * @param fetchUrl The function that downloads the EPUB.
+ * @param conditional Whether the server may be asked if the EPUB changed. When false, the EPUB is always downloaded.
+ */
+async function getIbtEpub(
+    url: string,
+    translationDir: string,
+    fetchUrl: (url: string, init?: RequestInit) => Promise<Response>,
+    conditional: boolean
+): Promise<{
+    data: Uint8Array;
+    validators: IbtEpubValidators;
+    notModified: boolean;
+}> {
+    const previous = conditional
+        ? await readPreviousIbtEpub(url, translationDir)
+        : null;
+    const headers: Record<string, string> = {};
+    if (previous?.etag) headers['If-None-Match'] = previous.etag;
+    if (previous?.lastModified)
+        headers['If-Modified-Since'] = previous.lastModified;
+
+    const response = await fetchUrl(
+        url,
+        Object.keys(headers).length > 0 ? { headers } : undefined
+    );
+    if (response.status === 304 && previous) {
+        await response.body?.cancel();
+        return {
+            data: previous.data,
+            validators: {
+                // A 304 may send newer validators
+                etag: response.headers.get('etag') ?? previous.etag,
+                lastModified:
+                    response.headers.get('last-modified') ??
+                    previous.lastModified,
+            },
+            notModified: true,
+        };
+    }
+    if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(
+            `Failed to download ${url}: ${response.status} ${response.statusText}`
+        );
+    }
+    return {
+        data: new Uint8Array(await response.arrayBuffer()),
+        validators: {
+            etag: response.headers.get('etag') ?? undefined,
+            lastModified: response.headers.get('last-modified') ?? undefined,
+        },
+        notModified: false,
+    };
+}
+
+/**
+ * Reads the EPUB that was kept the last time the translation was fetched from the given URL,
+ * if it is intact and the server's validators for it were recorded.
+ */
+async function readPreviousIbtEpub(
+    url: string,
+    translationDir: string
+): Promise<({ data: Uint8Array } & IbtEpubValidators) | null> {
+    const marker = await readFileIfExists(
+        path.join(translationDir, IBT_MARKER_FILE)
+    );
+    if (!marker) return null;
+    const fields = parseIbtMarker(marker);
+    if (fields.source !== url || (!fields.etag && !fields.lastModified)) {
+        return null;
+    }
+    const file = path.join(translationDir, IBT_EPUB_FILE);
+    if (!(await exists(file))) return null;
+    const data = new Uint8Array(await readFile(file));
+    if (sha256(data) !== fields.sha256) return null;
+    return { data, etag: fields.etag, lastModified: fields.lastModified };
 }
 
 /**
@@ -596,7 +738,9 @@ export async function sourceIbtTranslations(
 ): Promise<SourceIbtTranslationsResult> {
     const logger = log.getLogger();
     const translations = selectIbtTranslations(options);
-    const fetchUrl = options.fetch ?? ((url: string) => fetchWithRetry(url));
+    const fetchUrl =
+        options.fetch ??
+        ((url: string, init?: RequestInit) => fetchWithRetry(url, init));
     const result: SourceIbtTranslationsResult = {
         downloaded: [],
         unchanged: [],
@@ -625,9 +769,17 @@ export async function sourceIbtTranslations(
             if (!epubUrl) {
                 throw new Error(`No EPUB was found on ${pageUrl}`);
             }
-            logger.log(`Downloading ${translation.id} from ${epubUrl}`);
-            const data = new Uint8Array(
-                await (await download(epubUrl)).arrayBuffer()
+            logger.log(`Checking ${translation.id} at ${epubUrl}`);
+            const { data, validators, notModified } = await getIbtEpub(
+                epubUrl,
+                translationDir,
+                fetchUrl,
+                !options.overwrite
+            );
+            logger.log(
+                notModified
+                    ? `${translation.id}: the EPUB has not changed, so the copy from last time is used.`
+                    : `Downloaded ${translation.id} (${data.length} bytes).`
             );
             const epub = await readEpub(data);
             const conversion = convertOsisEpub(epub);
@@ -640,13 +792,20 @@ export async function sourceIbtTranslations(
                 pageUrl,
                 data,
                 conversion,
-                metadata
+                metadata,
+                validators
             );
             if (
                 !options.overwrite &&
                 (await readFileIfExists(
                     path.join(translationDir, IBT_MARKER_FILE)
-                )) === marker
+                )) === marker &&
+                // The kept copy must be intact too, or it would never be repaired
+                (notModified ||
+                    (await isIntactCopy(
+                        path.join(translationDir, IBT_EPUB_FILE),
+                        data
+                    )))
             ) {
                 logger.log(`${translation.id} is up to date. Skipping.`);
                 result.unchanged.push(translation.id);
@@ -678,6 +837,7 @@ export async function sourceIbtTranslations(
             await writeOsisEpubTranslation(translationDir, conversion, {
                 metadata,
                 marker: { name: IBT_MARKER_FILE, contents: marker },
+                files: [{ name: IBT_EPUB_FILE, contents: data }],
             });
             logger.log(
                 `Saved ${translation.id} (${conversion.books.length} books) to ${translationDir}`
@@ -711,6 +871,16 @@ export async function fetchIbtTranslations(
         );
     }
     return result.downloaded;
+}
+
+/**
+ * Determines whether the given file has the same contents as the given data.
+ */
+async function isIntactCopy(file: string, data: Uint8Array): Promise<boolean> {
+    return (
+        (await exists(file)) &&
+        Buffer.from(await readFile(file)).equals(Buffer.from(data))
+    );
 }
 
 async function readFileIfExists(file: string): Promise<string | null> {

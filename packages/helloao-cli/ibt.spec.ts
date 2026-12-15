@@ -21,10 +21,12 @@ import {
     createIbtMarker,
     createIbtMetadata,
     fetchIbtTranslations,
+    parseIbtMarker,
     findIbtEpubUrl,
     findIbtTranslations,
     getIbtPageUrl,
     IBT_ATTRIBUTION,
+    IBT_EPUB_FILE,
     IBT_MARKER_FILE,
     IBT_TRANSLATIONS,
     IBT_RULES_URL,
@@ -105,17 +107,52 @@ ${books}
     return await writer.getData();
 }
 
-function mockFetch(pages: Record<string, string | Uint8Array>) {
+/**
+ * A file that the mock server sends with HTTP validators, answering conditional requests like Apache does.
+ */
+interface MockFile {
+    body: string | Uint8Array;
+    etag?: string;
+    lastModified?: string;
+}
+
+function mockFetch(pages: Record<string, string | Uint8Array | MockFile>) {
     const requested: string[] = [];
-    const fetch = async (url: string) => {
+    const requests: { url: string; headers: Record<string, string> }[] = [];
+    const fetch = async (url: string, init?: RequestInit) => {
         requested.push(url);
-        const body = pages[url];
-        if (body === undefined) {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        requests.push({ url, headers });
+        const page = pages[url];
+        if (page === undefined) {
             return new Response('Not found', { status: 404 });
         }
-        return new Response(body as any, { status: 200 });
+        const file: MockFile =
+            typeof page === 'string' || page instanceof Uint8Array
+                ? { body: page }
+                : page;
+        const responseHeaders: Record<string, string> = {};
+        if (file.etag) responseHeaders['ETag'] = file.etag;
+        if (file.lastModified)
+            responseHeaders['Last-Modified'] = file.lastModified;
+        const ifNoneMatch = headers['If-None-Match'];
+        const notModified =
+            ifNoneMatch !== undefined
+                ? ifNoneMatch === file.etag
+                : headers['If-Modified-Since'] !== undefined &&
+                  headers['If-Modified-Since'] === file.lastModified;
+        if (notModified) {
+            return new Response(null, {
+                status: 304,
+                headers: responseHeaders,
+            });
+        }
+        return new Response(file.body as any, {
+            status: 200,
+            headers: responseHeaders,
+        });
     };
-    return { fetch, requested };
+    return { fetch, requested, requests };
 }
 
 describe('IBT_TRANSLATIONS', () => {
@@ -250,6 +287,7 @@ describe('fetchIbtTranslations()', () => {
             'gen.usx',
             IBT_MARKER_FILE,
             'metadata.json',
+            IBT_EPUB_FILE,
         ]);
         expect(existsSync(`${translationDir}.partial`)).toBe(false);
         const metadata = JSON.parse(
@@ -666,7 +704,7 @@ describe('fetchIbtTranslations() details', () => {
             })
         );
         expect(logs).toContain('Fetching 1 IBT translation(s).');
-        expect(logs).toContain(`Downloading uzn_ibtc from ${EPUB_URL}`);
+        expect(logs).toContain(`Checking uzn_ibtc at ${EPUB_URL}`);
         expect(logs).toContain('uzn_ibtc: 2 books, 2 chapters, 2 verses');
         expect(warnings).toEqual([]);
         expect(errors).toEqual([]);
@@ -1362,5 +1400,240 @@ describe('createIbtMarker()', () => {
                 name: 'Бошқа',
             })
         ).not.toBe(base);
+    });
+});
+
+describe('sourceIbtTranslations() conditional requests', () => {
+    let dir: string;
+    let out: string;
+    const ETAG = '"9956ce-64b4c4cff0c6a"';
+    const LAST_MODIFIED = 'Sat, 21 Feb 2026 02:29:01 GMT';
+
+    beforeEach(async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'ibt-etag-'));
+        out = path.join(dir, 'ibt');
+    });
+
+    afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    const pagesWith = async (
+        file: Partial<MockFile> = {}
+    ): Promise<Record<string, string | MockFile>> => ({
+        [getIbtPageUrl(translation)]: ebookPage,
+        [EPUB_URL]: {
+            body: await createEpub(),
+            etag: ETAG,
+            lastModified: LAST_MODIFIED,
+            ...file,
+        },
+    });
+
+    async function run(
+        pages: Record<string, string | Uint8Array | MockFile>,
+        options: Parameters<typeof sourceIbtTranslations>[1] = {}
+    ) {
+        const mock = mockFetch(pages);
+        const result = await sourceIbtTranslations(out, {
+            catalog: [translation],
+            fetch: mock.fetch,
+            ...options,
+        });
+        const epubRequest = mock.requests.find((r) => r.url === EPUB_URL);
+        return { result, epubRequest, mock };
+    }
+
+    const readMarker = async () =>
+        parseIbtMarker(
+            await readFile(path.join(out, 'uzn_ibtc', IBT_MARKER_FILE), 'utf-8')
+        );
+
+    it('should record the validators and keep a copy of the EPUB', async () => {
+        const pages = await pagesWith();
+        const { epubRequest } = await run(pages);
+        // Nothing to compare with yet
+        expect(epubRequest!.headers).toEqual({});
+        expect(await readMarker()).toEqual({
+            source: EPUB_URL,
+            sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+            etag: ETAG,
+            lastModified: LAST_MODIFIED,
+        });
+        expect(
+            new Uint8Array(
+                await readFile(path.join(out, 'uzn_ibtc', IBT_EPUB_FILE))
+            )
+        ).toEqual((pages[EPUB_URL] as MockFile).body);
+    });
+
+    it('should ask whether the EPUB changed, and use the copy when it has not', async () => {
+        const pages = await pagesWith();
+        await run(pages);
+        // A file that a rewrite would remove
+        await writeFile(path.join(out, 'uzn_ibtc', 'kept.txt'), 'kept');
+
+        const { result, epubRequest } = await run(pages);
+        expect(epubRequest!.headers).toEqual({
+            'If-None-Match': ETAG,
+            'If-Modified-Since': LAST_MODIFIED,
+        });
+        expect(result).toEqual({
+            downloaded: [],
+            unchanged: ['uzn_ibtc'],
+            failed: [],
+        });
+        expect(existsSync(path.join(out, 'uzn_ibtc', 'kept.txt'))).toBe(true);
+    });
+
+    it('should convert the kept copy again when the metadata changes, without downloading it', async () => {
+        const pages = await pagesWith();
+        await run(pages);
+        const renamed = { ...translation, englishName: 'Uzbek Bible (IBT)' };
+        const { result, mock } = await run(pages, { catalog: [renamed] });
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+        expect(
+            JSON.parse(
+                await readFile(
+                    path.join(out, 'uzn_ibtc', 'metadata.json'),
+                    'utf-8'
+                )
+            ).englishName
+        ).toBe('Uzbek Bible (IBT)');
+        // The rewritten directory still has the EPUB and the validators for next time
+        expect(existsSync(path.join(out, 'uzn_ibtc', IBT_EPUB_FILE))).toBe(
+            true
+        );
+        expect((await readMarker()).etag).toBe(ETAG);
+        // The 304 had no body, so the EPUB was not downloaded again
+        expect(mock.requests.find((r) => r.url === EPUB_URL)!.headers).toEqual(
+            expect.objectContaining({ 'If-None-Match': ETAG })
+        );
+    });
+
+    it('should download the EPUB when it changed', async () => {
+        await run(await pagesWith());
+        const changed = await pagesWith({
+            body: await createEpub(
+                true,
+                BOOKS.replace('яратди', 'яратган эди')
+            ),
+            etag: '"new"',
+            lastModified: 'Sun, 01 Mar 2026 00:00:00 GMT',
+        });
+        const { result } = await run(changed);
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+        expect(
+            await readFile(path.join(out, 'uzn_ibtc', 'gen.usx'), 'utf-8')
+        ).toContain('яратган эди');
+        expect(await readMarker()).toMatchObject({
+            etag: '"new"',
+            lastModified: 'Sun, 01 Mar 2026 00:00:00 GMT',
+        });
+    });
+
+    it('should use Last-Modified when the server sends no ETag', async () => {
+        const pages = await pagesWith({ etag: undefined });
+        await run(pages);
+        const { result, epubRequest } = await run(pages);
+        expect(epubRequest!.headers).toEqual({
+            'If-Modified-Since': LAST_MODIFIED,
+        });
+        expect(result.unchanged).toEqual(['uzn_ibtc']);
+    });
+
+    it('should not send a conditional request when the server sent no validators', async () => {
+        const pages = await pagesWith({
+            etag: undefined,
+            lastModified: undefined,
+        });
+        await run(pages);
+        const { result, epubRequest } = await run(pages);
+        expect(epubRequest!.headers).toEqual({});
+        expect(result.unchanged).toEqual(['uzn_ibtc']);
+    });
+
+    it('should download the EPUB again when the kept copy is missing or damaged', async () => {
+        const pages = await pagesWith();
+        await run(pages);
+
+        await writeFile(path.join(out, 'uzn_ibtc', IBT_EPUB_FILE), 'damaged');
+        let { epubRequest, result } = await run(pages);
+        expect(epubRequest!.headers).toEqual({});
+        // Downloading it again gives the same output, so only the copy needs fixing
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+        expect(existsSync(path.join(out, 'uzn_ibtc', IBT_EPUB_FILE))).toBe(
+            true
+        );
+
+        await rm(path.join(out, 'uzn_ibtc', IBT_EPUB_FILE));
+        ({ epubRequest } = await run(pages));
+        expect(epubRequest!.headers).toEqual({});
+    });
+
+    it('should not send a conditional request when IBT links a different EPUB', async () => {
+        await run(await pagesWith());
+        const movedUrl = 'https://ibtrussia.org/files/new/uzn.epub';
+        const { mock, result } = await run({
+            [getIbtPageUrl(translation)]:
+                '<a href="/files/new/uzn.epub">EPUB</a>',
+            [movedUrl]: {
+                body: await createEpub(),
+                etag: ETAG,
+                lastModified: LAST_MODIFIED,
+            },
+        });
+        expect(mock.requests.find((r) => r.url === movedUrl)!.headers).toEqual(
+            {}
+        );
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+    });
+
+    it('should not send a conditional request with overwrite', async () => {
+        const pages = await pagesWith();
+        await run(pages);
+        const { epubRequest, result } = await run(pages, { overwrite: true });
+        expect(epubRequest!.headers).toEqual({});
+        expect(result.downloaded).toEqual(['uzn_ibtc']);
+    });
+
+    it('should fail when the server answers 304 to an unconditional request', async () => {
+        const { result } = await run({
+            [getIbtPageUrl(translation)]: ebookPage,
+        });
+        expect(result.failed).toEqual(['uzn_ibtc']);
+        const odd = async (url: string) =>
+            url === EPUB_URL
+                ? new Response(null, { status: 304 })
+                : new Response(ebookPage);
+        const second = await sourceIbtTranslations(out, {
+            catalog: [translation],
+            fetch: odd,
+        });
+        expect(second.failed).toEqual(['uzn_ibtc']);
+    });
+});
+
+describe('parseIbtMarker()', () => {
+    it('should read the fields of a marker', () => {
+        expect(
+            parseIbtMarker(
+                'Source: https://a/b.epub\nPage: https://a\nSHA-256: abc\nETag: "x-y"\nLast-Modified: Sat, 21 Feb 2026 02:29:01 GMT\nOutput SHA-256: def\n'
+            )
+        ).toEqual({
+            source: 'https://a/b.epub',
+            sha256: 'abc',
+            etag: '"x-y"',
+            lastModified: 'Sat, 21 Feb 2026 02:29:01 GMT',
+        });
+    });
+
+    it('should leave out the fields that older markers do not have', () => {
+        expect(parseIbtMarker('Source: x\nPage: y\n')).toEqual({
+            source: 'x',
+            sha256: undefined,
+            etag: undefined,
+            lastModified: undefined,
+        });
     });
 });
