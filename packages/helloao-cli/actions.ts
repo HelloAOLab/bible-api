@@ -76,6 +76,11 @@ import {
 import { loadMetadataOverride } from './meta.js';
 import { fetchBsbTranslation, BSB_TRANSLATION_ID } from './bsb.js';
 import {
+    IBT_TRANSLATIONS,
+    sourceIbtTranslations,
+    type FetchIbtTranslationsOptions,
+} from './ibt.js';
+import {
     chooseSources,
     copyBooksFromList,
     createSourceReport,
@@ -345,6 +350,24 @@ export interface SourceAllTranslationsOptions extends Omit<
      * Defaults to true.
      */
     includeBsb?: boolean;
+
+    /**
+     * The directory that the translations from ibtrussia.org (see fetch-ibt-translations) should be downloaded to.
+     * Defaults to the same directory as the eBible translations.
+     */
+    ibtDir?: string;
+
+    /**
+     * Whether translations should be downloaded from ibtrussia.org (the Institute for Bible Translation).
+     * Defaults to true.
+     */
+    includeIbt?: boolean;
+
+    /**
+     * The options for downloading from ibtrussia.org.
+     * `all` downloads every translation in the catalog instead of only the ones that are included by default.
+     */
+    ibtOptions?: Pick<FetchIbtTranslationsOptions, 'all' | 'catalog' | 'fetch'>;
 
     /**
      * The directory that the state, history, and report of the open.bible scan (see scan-open-bible) are kept in.
@@ -2748,6 +2771,9 @@ export async function sourceAllTranslations(
         osisSources = OSIS_TRANSLATIONS,
         bsbDir: ___,
         includeBsb = true,
+        ibtDir: ____,
+        includeIbt = true,
+        ibtOptions = {},
         openBibleDir,
         openBibleOptions,
         reportPath = path.resolve('source-report.md'),
@@ -2756,12 +2782,15 @@ export async function sourceAllTranslations(
     const fetchBibleDir = options.fetchBibleDir ?? outputDir;
     const osisDir = options.osisDir ?? outputDir;
     const bsbDir = options.bsbDir ?? outputDir;
+    const ibtDir = options.ibtDir ?? outputDir;
+    const ibtCatalog = ibtOptions.catalog ?? IBT_TRANSLATIONS;
     // The directories that translations are sourced into, without duplicates
     const sourceDirs = [
         outputDir,
         ...(includeFetchBible ? [fetchBibleDir] : []),
         ...(includeOsis ? [osisDir] : []),
         ...(includeBsb ? [bsbDir] : []),
+        ...(includeIbt ? [ibtDir] : []),
     ].filter(
         (dir, index, all) =>
             all.findIndex((d) => path.resolve(d) === path.resolve(dir)) ===
@@ -2832,11 +2861,22 @@ export async function sourceAllTranslations(
         !ignorelist.includes(BSB_TRANSLATION_ID) &&
         (requested.size === 0 ||
             requested.has(BSB_TRANSLATION_ID.toLowerCase()));
-    // The pinned OSIS translations and the BSB are never sourced from eBible or fetch.bible, so that they aren't imported twice.
+    // Translations given by ID are downloaded from ibtrussia.org even if they aren't included by default
+    const ibtSelected = includeIbt
+        ? ibtCatalog.filter(
+              (t) =>
+                  !ignorelist.includes(t.id) &&
+                  (requested.size === 0
+                      ? ibtOptions.all || t.includeByDefault
+                      : requested.has(t.id.toLowerCase()))
+          )
+        : [];
+    // The pinned OSIS translations, the BSB, and the IBT translations are never sourced from eBible or fetch.bible, so that they aren't imported twice.
     const otherSourcesIgnorelist = [
         ...ignorelist,
         ...(includeOsis ? osisSources.map((source) => source.metadata.id) : []),
         ...(includeBsb ? [BSB_TRANSLATION_ID] : []),
+        ...(includeIbt ? ibtCatalog.map((t) => t.id) : []),
     ];
 
     // eBible sources that source-translations is able to download
@@ -2905,6 +2945,11 @@ export async function sourceAllTranslations(
     }
     if (includeBsb) {
         logger.log(`   bereanbible.com: ${BSB_TRANSLATION_ID}`);
+    }
+    if (includeIbt) {
+        logger.log(
+            `   ibtrussia.org: ${ibtSelected.length} of ${ibtCatalog.length} translations`
+        );
     }
     if (openBibleDir) {
         logger.log(
@@ -3073,6 +3118,24 @@ export async function sourceAllTranslations(
         }
     }
 
+    const ibtResult: SourceTranslationsResult = {
+        downloaded: [],
+        failed: [],
+        unavailable: [],
+    };
+    if (ibtSelected.length > 0) {
+        logger.log('');
+        logger.log('=== Sourcing translations from ibtrussia.org ===');
+        const sourced = await sourceIbtTranslations(ibtDir, {
+            fetch: ibtOptions.fetch,
+            catalog: ibtCatalog,
+            translations: ibtSelected.map((t) => t.id),
+            overwrite: options.overwrite,
+        });
+        ibtResult.downloaded.push(...sourced.downloaded);
+        ibtResult.failed.push(...sourced.failed);
+    }
+
     if (openBibleDir) {
         logger.log('');
         logger.log('=== Scanning open.bible ===');
@@ -3134,12 +3197,14 @@ export async function sourceAllTranslations(
         ...fetchBibleResult.downloaded,
         ...osisResult.downloaded,
         ...bsbResult.downloaded,
+        ...ibtResult.downloaded,
     ];
     result.failed = [
         ...ebibleResult.failed,
         ...fetchBibleResult.failed,
         ...osisResult.failed,
         ...bsbResult.failed,
+        ...ibtResult.failed,
     ];
     result.unavailable = [
         ...ebibleResult.unavailable.filter(
@@ -3164,6 +3229,11 @@ export async function sourceAllTranslations(
     if (includeBsb) {
         logger.log(
             `   Downloaded from bereanbible.com: ${bsbResult.downloaded.length}`
+        );
+    }
+    if (includeIbt) {
+        logger.log(
+            `   Downloaded from ibtrussia.org: ${ibtResult.downloaded.length}`
         );
     }
     logger.log(`   Errored: ${result.failed.length}`);

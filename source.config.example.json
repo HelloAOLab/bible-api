@@ -7,6 +7,7 @@
         { "type": "fetch-bible", "path": "./sources/fetch-bible" },
         { "type": "osis", "path": "./sources/osis" },
         { "type": "bsb", "path": "./sources/bsb" },
+        { "type": "ibt", "path": "./sources/ibt" },
         { "type": "open-bible", "path": "./sources/open-bible" }
     ]
 }
