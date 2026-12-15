@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { parseJavaMemorySize } from './conversion.js';
 import {
     sourceAllTranslations,
     SourceAllTranslationsOptions,
@@ -101,6 +102,11 @@ export interface SourceConfig {
     conversionConcurrency?: number;
 
     /**
+     * The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. "512m" or "2g").
+     */
+    javaMaxMemory?: string;
+
+    /**
      * The path of the report of which source each translation was downloaded from (and what each copy is missing), relative to the config file.
      * Defaults to source-report.md next to the config file.
      */
@@ -139,6 +145,17 @@ const sourceConfigSchema = z.object({
     convertToUsx3: z.boolean().optional(),
     bibleMultiConverterPath: z.string().optional(),
     conversionConcurrency: z.number().int().positive().optional(),
+    javaMaxMemory: z
+        .string()
+        .refine((value) => {
+            try {
+                parseJavaMemorySize(value);
+                return true;
+            } catch {
+                return false;
+            }
+        }, 'Must be a Java memory size, such as 512m or 2g.')
+        .optional(),
     report: z.string().optional(),
     sources: z
         .array(
@@ -250,6 +267,7 @@ export function getSourceAllTranslationsOptions(
                 ? resolve(config.bibleMultiConverterPath)
                 : undefined,
             conversionConcurrency: config.conversionConcurrency,
+            javaMaxMemory: config.javaMaxMemory,
             ...withoutUndefined(options),
             db: options.db ?? (config.db ? resolve(config.db) : undefined),
             reportPath:

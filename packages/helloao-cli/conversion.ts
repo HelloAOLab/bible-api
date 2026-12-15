@@ -195,6 +195,64 @@ export async function preprocessUsfmDirectory(
     return changed;
 }
 
+const JAVA_MEMORY_SIZE_REGEX = /^([1-9]\d*)([kmgt])?$/i;
+
+/**
+ * Checks that the given value is a memory size that Java's -Xmx option accepts
+ * (a number of bytes, optionally followed by k, m, g or t, e.g. "512m" or "2g").
+ * @param value The memory size.
+ * @returns The memory size, without surrounding whitespace.
+ * @throws If the value isn't a valid memory size.
+ */
+export function parseJavaMemorySize(value: string): string {
+    const trimmed = value.trim();
+    if (!JAVA_MEMORY_SIZE_REGEX.test(trimmed)) {
+        throw new Error(
+            `Invalid Java memory size "${value}". Use a number of bytes, optionally followed by k, m, g or t (e.g. 512m or 2g).`
+        );
+    }
+    return trimmed;
+}
+
+/**
+ * The options for convertUsfmToUsx3().
+ */
+export interface ConvertUsfmToUsx3Options {
+    /**
+     * The maximum heap size of the BibleMultiConverter Java process, passed to Java as -Xmx (e.g. "512m" or "2g").
+     * Defaults to Java's own default.
+     */
+    javaMaxMemory?: string;
+}
+
+/**
+ * Gets the arguments that run BibleMultiConverter to convert the USFM files in the given directory to USX3.
+ * @param inputDir The directory that contains the USFM files.
+ * @param outputDir The directory that the USX3 files should be written to.
+ * @param jarPath The path to BibleMultiConverter.jar.
+ * @param options The options.
+ */
+export function getBibleMultiConverterArgs(
+    inputDir: string,
+    outputDir: string,
+    jarPath: string,
+    options: ConvertUsfmToUsx3Options = {}
+): string[] {
+    return [
+        ...(options.javaMaxMemory
+            ? [`-Xmx${parseJavaMemorySize(options.javaMaxMemory)}`]
+            : []),
+        '-jar',
+        jarPath,
+        'ParatextConverter',
+        'USFM',
+        inputDir,
+        'USX3',
+        outputDir,
+        '*.usx',
+    ];
+}
+
 /**
  * Converts USFM directory to USX3 using BibleMultiConverter.
  * The USFM files are first preprocessed with preprocessUsfm() in a temporary directory, so the input directory is not modified.
@@ -202,7 +260,8 @@ export async function preprocessUsfmDirectory(
 export async function convertUsfmToUsx3(
     inputDir: string,
     outputDir: string,
-    jarPath: string
+    jarPath: string,
+    options: ConvertUsfmToUsx3Options = {}
 ): Promise<boolean> {
     const logger = log.getLogger();
     let preprocessedDir: string | null = null;
@@ -230,16 +289,12 @@ export async function convertUsfmToUsx3(
         await mkdir(outputDir, { recursive: true });
 
         // Run BibleMultiConverter
-        const args = [
-            '-jar',
-            jarPath,
-            'ParatextConverter',
-            'USFM',
+        const args = getBibleMultiConverterArgs(
             preprocessedDir,
-            'USX3',
             outputDir,
-            '*.usx',
-        ];
+            jarPath,
+            options
+        );
 
         logger.log(`Running: java ${args.join(' ')}`);
 

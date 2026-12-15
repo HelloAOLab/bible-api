@@ -29,6 +29,7 @@ describe('source config', () => {
             db: './api.db',
             ignorelist: ['amh_amh'],
             conversionConcurrency: 2,
+            javaMaxMemory: '1g',
             bibleMultiConverterPath: './tools/BibleMultiConverter.jar',
             sources: [
                 { type: 'ebible', path: './sources/ebible' },
@@ -51,6 +52,7 @@ describe('source config', () => {
             db: path.resolve(dir, 'api.db'),
             ignorelist: ['amh_amh'],
             conversionConcurrency: 2,
+            javaMaxMemory: '1g',
             bibleMultiConverterPath: path.resolve(
                 dir,
                 'tools/BibleMultiConverter.jar'
@@ -200,6 +202,16 @@ describe('source config', () => {
         });
         await expect(loadSourceConfig(configPath)).rejects.toThrow(
             /only be one ebible source/
+        );
+    });
+
+    it('should reject an invalid javaMaxMemory', async () => {
+        writeConfig({
+            javaMaxMemory: '1.5gb',
+            sources: [{ type: 'ebible', path: 'ebible' }],
+        });
+        await expect(loadSourceConfig(configPath)).rejects.toThrow(
+            /Invalid source config/
         );
     });
 
