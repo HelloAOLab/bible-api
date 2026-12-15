@@ -1,0 +1,26 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`convertOsisEpub() should convert the books into USX 1`] = `
+"<?xml version="1.0" encoding="utf-8"?>
+<usx version="3.0">
+  <book code="GEN" style="id" />
+  <para style="h">Ибтидо</para>
+  <para style="toc1">Ибтидо</para>
+  <para style="toc2">Ибтидо</para>
+  <para style="mt1">Ибтидо</para>
+  <chapter number="1" style="c" sid="GEN 1" />
+  <para style="s1">Дунё яратилишининг тарихи</para>
+  <para style="p"><verse number="1" style="v" sid="GEN 1:1" />Худо азалда осмон билан ерни яратди<note caller="+" style="f"><char style="fr">1:1 </char><char style="fq">Худо азалда</char><char style="ft"> — бу оят кириш қисмидир.</char></note><note caller="+" style="x"><char style="xo">1:1 </char><char style="xt">Юҳн 1:1</char></note>.<verse eid="GEN 1:1" /> <verse number="2" style="v" sid="GEN 1:2" />Ер шаклсиз эди.<verse eid="GEN 1:2" /></para>
+  <para style="p"><verse number="3-4" style="v" sid="GEN 1:3-4" />Шундай қилиб,</para>
+  <para style="q1">Худо Ўз суратидай қилиб яратди инсон зотини,</para>
+  <para style="q1">Эркагу аёл қилиб яратди уларни.</para>
+  <para style="s1">Адан боғи</para>
+  <para style="p">давоми.<verse eid="GEN 1:3-4" /></para>
+  <chapter eid="GEN 1" />
+  <chapter number="2" style="c" sid="GEN 2" />
+  <para style="s1">Еттинчи кун</para>
+  <para style="p"><verse number="1" style="v" sid="GEN 2:1" />Осмон ва ер яратилди.<verse eid="GEN 2:1" /></para>
+  <chapter eid="GEN 2" />
+</usx>
+"
+`;
