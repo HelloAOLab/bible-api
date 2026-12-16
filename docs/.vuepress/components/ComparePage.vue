@@ -159,7 +159,7 @@ const FEATURE_GROUPS: {
             { id: 'reader', marks: ['y', 'd', 'y', 'd', 'y'] },
             { id: 'browser', marks: ['y', 'p', 'p', 'p', 'y'] },
             { id: 'ai', marks: ['y', 'p', 'p', 'd', 'd'] },
-            { id: 'users', marks: ['n', 'n', 'y', 'p', 'n'] },
+            { id: 'users', marks: ['p', 'n', 'y', 'p', 'n'] },
         ],
     },
 ];

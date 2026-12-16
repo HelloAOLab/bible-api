@@ -872,7 +872,7 @@
                 "reader": "React <BibleReader /> with highlight ribbons, plus Seed Bible links and embeds",
                 "browser": "Static files with open CORS and no key to hide",
                 "ai": "Hosted MCP server with no key, for Claude, ChatGPT, Cursor, and more",
-                "users": "None; your users’ data stays with you"
+                "users": "Not in the API; link or embed Seed Bible for free accounts, saved settings, playlists with notes, and shared highlights in live sessions"
             },
             "apiBible": {
                 "text": "Hundreds of versions, including the NIV, NLT, NASB, and NKJV",
