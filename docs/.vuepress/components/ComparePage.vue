@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    watch,
+} from 'vue';
 import { RouteLink, usePageLang, withBase } from 'vuepress/client';
 import SiteFooter from './SiteFooter.vue';
 import { fillLabel, labelHtml } from '../composables/formatLabel';
@@ -197,6 +204,38 @@ const featuresHead = ref<HTMLElement | null>(null);
 // On a phone the feature names scroll away with the first column. Once they
 // have, each row's name is shown again above its cells (see .label-row).
 const pastFirstColumn = ref(false);
+
+// Only the rows on screen open or close their labels when the table is
+// scrolled sideways, so rows further down are not pushed by every label above
+// them. A row off screen catches up when it is scrolled into view.
+const featuresBody = ref<HTMLElement | null>(null);
+const openLabels = reactive<Record<string, boolean>>({});
+const rowsInView = new Set<string>();
+let rowObserver: IntersectionObserver | null = null;
+
+watch(pastFirstColumn, (past) => {
+    rowsInView.forEach((id) => (openLabels[id] = past));
+});
+
+onMounted(() => {
+    if (!featuresBody.value || !('IntersectionObserver' in window)) return;
+    rowObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset.feature!;
+            if (entry.isIntersecting) {
+                rowsInView.add(id);
+                openLabels[id] = pastFirstColumn.value;
+            } else {
+                rowsInView.delete(id);
+            }
+        }
+    });
+    featuresBody.value
+        .querySelectorAll('tr[data-feature]')
+        .forEach((row) => rowObserver!.observe(row));
+});
+onBeforeUnmount(() => rowObserver?.disconnect());
+
 const onFeaturesScroll = (event: Event) => {
     const body = event.target as HTMLElement;
     if (featuresHead.value) {
@@ -411,7 +450,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                         </div>
                         <div
                             class="matrix-wrap features-body"
-                            :class="{ 'past-first': pastFirstColumn }"
+                            ref="featuresBody"
                             @scroll.passive="onFeaturesScroll"
                         >
                             <table class="matrix features">
@@ -463,6 +502,9 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                     >
                                         <tr
                                             class="label-row"
+                                            :class="{
+                                                open: openLabels[row.id],
+                                            }"
                                             aria-hidden="true"
                                         >
                                             <td
@@ -470,10 +512,16 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                                     FEATURE_COLUMNS.length + 1
                                                 "
                                             >
-                                                <span>{{ row.name }}</span>
+                                                <div class="label-grow">
+                                                    <div>
+                                                        <span>{{
+                                                            row.name
+                                                        }}</span>
+                                                    </div>
+                                                </div>
                                             </td>
                                         </tr>
-                                        <tr>
+                                        <tr :data-feature="row.id">
                                             <th scope="row">{{ row.name }}</th>
                                             <td
                                                 v-for="(cell, i) in row.cells"
@@ -918,7 +966,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
     // A cell spanning every column is not painted with the column's shading,
     // so paint our column's band (15% to 32%, from the <col> widths) here.
     .matrix.features .label-row td {
-        padding: 12px 0 0;
+        padding: 0;
         border-bottom: 0;
         background: linear-gradient(
             90deg,
@@ -928,11 +976,30 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
             transparent 32%
         );
     }
+    // Opens from no height: a grid row animating from 0fr to 1fr. The inner box
+    // clips with overflow: clip, which (unlike hidden) leaves the label free
+    // to stick to the table's scrolling box.
+    .matrix.features .label-grow {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition:
+            grid-template-rows 0.25s ease,
+            opacity 0.25s ease;
+    }
+    .matrix.features .label-grow > div {
+        min-height: 0;
+        overflow: clip;
+    }
+    .matrix.features .label-row.open .label-grow {
+        grid-template-rows: 1fr;
+        opacity: 1;
+    }
     .matrix.features .label-row span {
         position: sticky;
         left: 0;
         display: inline-block;
-        padding: 0 14px;
+        padding: 12px 14px 0;
         font-size: 13px;
         font-weight: 700;
         color: var(--text);
@@ -1161,10 +1228,13 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
     @media (max-width: 720px) {
         // Once the feature names have scrolled away, show each above its
         // cells, pinned to the left edge of what is in view.
-        .features-body.past-first .matrix.features .label-row {
+        .matrix.features .label-row {
             display: table-row;
         }
-        .features-body.past-first .matrix.features .label-row + tr > * {
+        .matrix.features .label-row + tr > * {
+            transition: padding-top 0.25s ease;
+        }
+        .matrix.features .label-row.open + tr > * {
             padding-top: 6px;
         }
         // On a phone a pinned name column takes too much of the width, so
@@ -1197,6 +1267,12 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
         }
         .prov-rights p {
             font-size: 15px;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .matrix.features .label-grow,
+        .matrix.features .label-row + tr > * {
+            transition: none;
         }
     }
 }
