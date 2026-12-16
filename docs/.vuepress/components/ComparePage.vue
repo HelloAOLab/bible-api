@@ -915,9 +915,18 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
     .matrix.features .label-row {
         display: none;
     }
+    // A cell spanning every column is not painted with the column's shading,
+    // so paint our column's band (15% to 32%, from the <col> widths) here.
     .matrix.features .label-row td {
         padding: 12px 0 0;
         border-bottom: 0;
+        background: linear-gradient(
+            90deg,
+            transparent 15%,
+            var(--surface-2) 15%,
+            var(--surface-2) 32%,
+            transparent 32%
+        );
     }
     .matrix.features .label-row span {
         position: sticky;
