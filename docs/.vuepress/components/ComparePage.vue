@@ -16,6 +16,7 @@ const c = computed(() => labels.value.compare);
 
 const {
     translationCount,
+    languageCount,
     forbidAdaptationsCount,
     nonCommercialCount,
 } = useCounts();
@@ -105,6 +106,95 @@ const matrixRows = computed(() => {
     }));
 });
 
+/* ---------- the feature table ---------- */
+
+type FeatureId = keyof Labels['compare']['featureNames'];
+type FeatureGroup = keyof Labels['compare']['featureGroups'];
+type FeatureColumn = keyof Labels['compare']['featureCells'];
+
+// The providers across the top, in the same order as the access table.
+const FEATURE_COLUMNS: { id: FeatureColumn; name: string; ours?: boolean }[] = [
+    { id: 'ours', name: 'Free Use Bible API', ours: true },
+    { id: 'apiBible', name: 'API.Bible' },
+    { id: 'youVersion', name: 'YouVersion Platform' },
+    { id: 'bibleBrain', name: 'Bible Brain' },
+    { id: 'fetchBible', name: 'fetch(bible)' },
+];
+
+// One mark per provider, in FEATURE_COLUMNS order. The note for each cell is
+// in labels.json under compare.featureCells.<provider>.<feature>.
+const FEATURE_GROUPS: {
+    id: FeatureGroup;
+    rows: { id: FeatureId; marks: Mark[] }[];
+}[] = [
+    {
+        id: 'content',
+        rows: [
+            { id: 'text', marks: ['y', 'y', 'y', 'y', 'y'] },
+            { id: 'structure', marks: ['y', 'y', 'y', 'd', 'y'] },
+            { id: 'audio', marks: ['p', 'p', 'y', 'y', 'n'] },
+            { id: 'timings', marks: ['y', 'd', 'd', 'p', 'n'] },
+            { id: 'video', marks: ['n', 'n', 'y', 'y', 'n'] },
+            { id: 'votd', marks: ['y', 'n', 'y', 'd', 'd'] },
+        ],
+    },
+    {
+        id: 'study',
+        rows: [
+            { id: 'commentaries', marks: ['y', 'n', 'n', 'n', 'p'] },
+            { id: 'crossrefs', marks: ['y', 'n', 'n', 'n', 'y'] },
+            { id: 'original', marks: ['y', 'n', 'n', 'n', 'p'] },
+            { id: 'entities', marks: ['y', 'n', 'n', 'n', 'n'] },
+        ],
+    },
+    {
+        id: 'dev',
+        rows: [
+            { id: 'formats', marks: ['y', 'y', 'y', 'y', 'y'] },
+            { id: 'search', marks: ['p', 'y', 'y', 'y', 'p'] },
+            { id: 'download', marks: ['y', 'n', 'n', 'p', 'y'] },
+            { id: 'selfHost', marks: ['y', 'n', 'n', 'p', 'y'] },
+            { id: 'spec', marks: ['y', 'y', 'd', 'y', 'n'] },
+            { id: 'sdks', marks: ['y', 'y', 'y', 'd', 'p'] },
+            { id: 'reader', marks: ['y', 'd', 'y', 'd', 'y'] },
+            { id: 'browser', marks: ['y', 'p', 'p', 'p', 'y'] },
+            { id: 'ai', marks: ['y', 'p', 'p', 'd', 'd'] },
+            { id: 'users', marks: ['n', 'n', 'y', 'p', 'n'] },
+        ],
+    },
+];
+
+const featureMarkLabel = computed<Record<Mark, string>>(
+    () => c.value.featureMarks
+);
+
+const featureGroups = computed(() => {
+    const counts = {
+        total: fmt(translationCount.value),
+        languages: fmt(languageCount.value),
+    };
+    return FEATURE_GROUPS.map((group) => ({
+        id: group.id,
+        title: c.value.featureGroups[group.id],
+        rows: group.rows.map((row) => ({
+            id: row.id,
+            name: c.value.featureNames[row.id],
+            cells: FEATURE_COLUMNS.map(({ id, ours }, i) => {
+                const raw = c.value.featureCells[id][row.id];
+                const note = ours ? fillLabel(raw, counts) : raw;
+                return { ours, mark: row.marks[i], note };
+            }),
+        })),
+    }));
+});
+
+const JUMPS: { anchor: string; key: keyof Labels['compare'] }[] = [
+    { anchor: '#access', key: 'jumpAccess' },
+    { anchor: '#features', key: 'jumpFeatures' },
+    { anchor: '#providers', key: 'jumpProviders' },
+    { anchor: '#choose', key: 'jumpChoose' },
+];
+
 type ProviderId = keyof Labels['compare']['providers'];
 const PROVIDERS: {
     id: ProviderId;
@@ -168,10 +258,18 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
             <section class="hero compare-hero">
                 <div class="shell">
                     <h1>{{ c.title }}</h1>
+                    <nav class="jump" :aria-label="c.jumpLabel">
+                        <a
+                            v-for="jump in JUMPS"
+                            :key="jump.anchor"
+                            :href="jump.anchor"
+                            >{{ c[jump.key] }}</a
+                        >
+                    </nav>
                 </div>
             </section>
 
-            <section class="section compare-top">
+            <section class="section compare-top" id="access">
                 <div class="shell">
                     <div class="matrix-wrap">
                         <table class="matrix">
@@ -251,7 +349,96 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                         </p>
                         <p class="legend-note" v-html="storageLegend"></p>
                     </div>
+                </div>
+            </section>
 
+            <section class="section alt" id="features">
+                <div class="shell">
+                    <div class="head">
+                        <h2>{{ c.featuresTitle }}</h2>
+                        <p>{{ c.featuresSub }}</p>
+                    </div>
+                    <div class="matrix-wrap">
+                        <table class="matrix features">
+                            <caption class="vh">
+                                {{
+                                    c.featuresCaption
+                                }}
+                            </caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="matrix-corner">
+                                        {{ c.featuresCorner }}
+                                    </th>
+                                    <th
+                                        v-for="col in FEATURE_COLUMNS"
+                                        :key="col.id"
+                                        scope="col"
+                                        :class="{ 'ours-col': col.ours }"
+                                    >
+                                        <span>{{ col.name }}</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody
+                                v-for="group in featureGroups"
+                                :key="group.id"
+                            >
+                                <tr class="group-row">
+                                    <th
+                                        scope="colgroup"
+                                        :colspan="FEATURE_COLUMNS.length + 1"
+                                    >
+                                        {{ group.title }}
+                                    </th>
+                                </tr>
+                                <tr v-for="row in group.rows" :key="row.id">
+                                    <th scope="row">{{ row.name }}</th>
+                                    <td
+                                        v-for="(cell, i) in row.cells"
+                                        :key="i"
+                                        :class="{ 'ours-col': cell.ours }"
+                                    >
+                                        <span class="cell">
+                                            <span
+                                                class="m"
+                                                :class="cell.mark"
+                                                aria-hidden="true"
+                                            ></span>
+                                            <span class="vh"
+                                                >{{
+                                                    featureMarkLabel[cell.mark]
+                                                }}.</span
+                                            >
+                                            <span class="note">{{
+                                                cell.note
+                                            }}</span>
+                                        </span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="scroll-hint">{{ c.scrollHint }}</p>
+                    <div class="matrix-foot">
+                        <p class="legend">
+                            <span
+                                v-for="mark in ['y', 'p', 'n', 'd'] as Mark[]"
+                                :key="mark"
+                                ><span class="m" :class="mark"></span>
+                                {{ featureMarkLabel[mark] }}</span
+                            >
+                        </p>
+                    </div>
+                    <p class="cmp-note">
+                        {{ c.featuresNote }}
+                        <span class="cmp-date">{{ c.featuresDate }}</span>
+                    </p>
+                </div>
+            </section>
+
+            <section class="section" id="providers">
+                <div class="shell">
                     <div class="head prov-head">
                         <h2>{{ c.providersTitle }}</h2>
                         <p>{{ c.providersSub }}</p>
@@ -273,7 +460,9 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                     :href="prov.termsUrl"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    >{{ c.providers[prov.id].linkLabel }}
+                                    >{{
+                                        c.providers[prov.id].linkLabel
+                                    }}
                                     &#8599;</a
                                 >
                             </div>
@@ -313,7 +502,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                 </div>
             </section>
 
-            <section class="section">
+            <section class="section" id="choose">
                 <div class="shell">
                     <div class="head">
                         <h2>{{ c.chooseTitle }}</h2>
@@ -532,8 +721,108 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
         text-underline-offset: 3px;
     }
 
+    .jump {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        margin-top: 22px;
+    }
+    .jump a {
+        padding: 6px 14px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted);
+        text-decoration: none;
+    }
+    .jump a:hover {
+        color: var(--text);
+        border-color: var(--line-strong);
+    }
+    #access,
+    #features,
+    #providers,
+    #choose {
+        scroll-margin-top: 64px;
+    }
+
+    /* ---------- the feature table ---------- */
+    .matrix.features {
+        min-width: 1080px;
+        table-layout: fixed;
+    }
+    .matrix.features thead th {
+        width: 17%;
+        text-align: left;
+        padding-left: 14px;
+    }
+    .matrix.features thead th span {
+        max-width: none;
+        margin: 0;
+    }
+    .matrix.features thead th.matrix-corner {
+        width: 15%;
+    }
+    .matrix.features tbody th {
+        white-space: normal;
+        font-size: 14px;
+        vertical-align: top;
+    }
+    .matrix.features tbody td {
+        padding: 12px 14px;
+        text-align: left;
+        vertical-align: top;
+    }
+    .matrix.features .cell {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+    }
+    .matrix.features .cell .m {
+        flex: none;
+        margin-top: 3px;
+        cursor: default;
+    }
+    .matrix.features .note {
+        font-size: 13.5px;
+        line-height: 1.45;
+        color: var(--muted);
+    }
+    .matrix.features .ours-col {
+        background: var(--surface-2);
+    }
+    .matrix.features td.ours-col .note {
+        color: var(--text);
+    }
+    .matrix.features thead th.ours-col {
+        color: var(--text);
+    }
+    .matrix.features tbody + tbody .group-row th {
+        border-top: 1px solid var(--line);
+    }
+    .matrix.features .group-row th {
+        position: static;
+        padding: 18px 16px 8px;
+        background: var(--surface);
+        border-right: 0;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+    }
+    .matrix.features tbody:last-child tr:last-child th,
+    .matrix.features tbody:last-child tr:last-child td {
+        border-bottom: 0;
+    }
+    .matrix.features tbody tr:last-child th,
+    .matrix.features tbody tr:last-child td {
+        border-bottom: 1px solid var(--line);
+    }
+
     .prov-head {
-        margin-top: clamp(44px, 5vw, 72px);
+        margin-top: 0;
     }
     .cmp {
         border-top: 1px solid var(--line);
