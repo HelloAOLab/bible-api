@@ -1,0 +1,17 @@
+{
+    "id": "matthew-poole",
+    "name": "Matthew Poole's Commentary on the Holy Bible",
+    "englishName": "Matthew Poole's Commentary on the Holy Bible",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://biblehub.com/commentaries/poole/",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}

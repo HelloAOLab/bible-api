@@ -1,0 +1,17 @@
+{
+    "id": "robert-leighton",
+    "name": "Robert Leighton's Practical Commentary upon First Peter",
+    "englishName": "Robert Leighton's Practical Commentary upon First Peter",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://github.com/textcreationpartnership/A47642",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}
