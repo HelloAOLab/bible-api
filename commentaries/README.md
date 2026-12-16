@@ -34,7 +34,7 @@ Each author's section headings ("VERSES 1, 2.", "Ver. 17.", …) mark the commen
 
 Poole wrote the notes as far as Isaiah 58. The rest was completed from his papers by his colleagues after his death in 1679, and has always been printed as part of Poole's _Annotations_.
 
-- biblehub's "No text from Poole on this verse." lines are left out, so verses that Poole has no note on have no row.
+- biblehub's "No text from Poole on this verse." lines are left out, together with the verse label ("Ver. 7.") that a few of them carry, so verses that Poole has no note on have no row.
 - The chapter argument is the chapter introduction in 1,113 chapters. In most of the rest it is a one-line summary that doesn't cite the chapter's verses, and it still opens the note on verse 1.
 - The arguments of Nahum, Haggai, Zechariah, and Malachi, which the source only has inside a chapter's notes, are the book introductions. The repeated copies of the page that the source has in Micah 5, Nahum 1, Haggai 1, and Zechariah 1, 2, 4, and 6, and the Malachi 1 notes that it repeats in Zechariah 14:20, are left out.
 
