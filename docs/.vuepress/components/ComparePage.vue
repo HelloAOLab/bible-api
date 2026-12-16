@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { RouteLink, usePageLang, withBase } from 'vuepress/client';
 import SiteFooter from './SiteFooter.vue';
 import { fillLabel, labelHtml } from '../composables/formatLabel';
@@ -190,6 +190,18 @@ const featureGroups = computed(() => {
     }));
 });
 
+// The provider names stay in view: a copy of the header row sticks under the
+// navbar (a sticky header inside the scrolling table could not), and follows
+// the table when it is scrolled sideways.
+const featuresHead = ref<HTMLElement | null>(null);
+const onFeaturesScroll = (event: Event) => {
+    if (featuresHead.value) {
+        featuresHead.value.scrollLeft = (
+            event.target as HTMLElement
+        ).scrollLeft;
+    }
+};
+
 const JUMPS: { anchor: string; key: keyof Labels['compare'] }[] = [
     { anchor: '#access', key: 'jumpAccess' },
     { anchor: '#features', key: 'jumpFeatures' },
@@ -360,67 +372,113 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                         <h2>{{ c.featuresTitle }}</h2>
                         <p>{{ c.featuresSub }}</p>
                     </div>
-                    <div class="matrix-wrap">
-                        <table class="matrix features">
-                            <caption class="vh">
-                                {{
-                                    c.featuresCaption
-                                }}
-                            </caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col" class="matrix-corner">
-                                        {{ c.featuresCorner }}
-                                    </th>
-                                    <th
+                    <div class="features-table">
+                        <div
+                            ref="featuresHead"
+                            class="features-head"
+                            aria-hidden="true"
+                        >
+                            <table class="matrix features">
+                                <colgroup>
+                                    <col class="col-feature" />
+                                    <col
                                         v-for="col in FEATURE_COLUMNS"
                                         :key="col.id"
-                                        scope="col"
-                                        :class="{ 'ours-col': col.ours }"
-                                    >
-                                        <span>{{ col.name }}</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody
-                                v-for="group in featureGroups"
-                                :key="group.id"
-                            >
-                                <tr class="group-row">
-                                    <th
-                                        scope="colgroup"
-                                        :colspan="FEATURE_COLUMNS.length + 1"
-                                    >
-                                        {{ group.title }}
-                                    </th>
-                                </tr>
-                                <tr v-for="row in group.rows" :key="row.id">
-                                    <th scope="row">{{ row.name }}</th>
-                                    <td
-                                        v-for="(cell, i) in row.cells"
-                                        :key="i"
-                                        :class="{ 'ours-col': cell.ours }"
-                                    >
-                                        <span class="cell">
-                                            <span
-                                                class="m"
-                                                :class="cell.mark"
-                                                aria-hidden="true"
-                                            ></span>
-                                            <span class="vh"
-                                                >{{
-                                                    featureMarkLabel[cell.mark]
-                                                }}.</span
-                                            >
-                                            <span
-                                                class="note"
-                                                v-html="cell.note"
-                                            ></span>
-                                        </span>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                                    />
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="matrix-corner">
+                                            {{ c.featuresCorner }}
+                                        </th>
+                                        <th
+                                            v-for="col in FEATURE_COLUMNS"
+                                            :key="col.id"
+                                            scope="col"
+                                            :class="{ 'ours-col': col.ours }"
+                                        >
+                                            <span>{{ col.name }}</span>
+                                        </th>
+                                    </tr>
+                                </thead>
+                            </table>
+                        </div>
+                        <div
+                            class="matrix-wrap features-body"
+                            @scroll.passive="onFeaturesScroll"
+                        >
+                            <table class="matrix features">
+                                <caption class="vh">
+                                    {{
+                                        c.featuresCaption
+                                    }}
+                                </caption>
+                                <colgroup>
+                                    <col class="col-feature" />
+                                    <col
+                                        v-for="col in FEATURE_COLUMNS"
+                                        :key="col.id"
+                                    />
+                                </colgroup>
+                                <thead class="real-head">
+                                    <tr>
+                                        <th scope="col" class="matrix-corner">
+                                            {{ c.featuresCorner }}
+                                        </th>
+                                        <th
+                                            v-for="col in FEATURE_COLUMNS"
+                                            :key="col.id"
+                                            scope="col"
+                                            :class="{ 'ours-col': col.ours }"
+                                        >
+                                            <span>{{ col.name }}</span>
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody
+                                    v-for="group in featureGroups"
+                                    :key="group.id"
+                                >
+                                    <tr class="group-row">
+                                        <th
+                                            scope="colgroup"
+                                            :colspan="
+                                                FEATURE_COLUMNS.length + 1
+                                            "
+                                        >
+                                            {{ group.title }}
+                                        </th>
+                                    </tr>
+                                    <tr v-for="row in group.rows" :key="row.id">
+                                        <th scope="row">{{ row.name }}</th>
+                                        <td
+                                            v-for="(cell, i) in row.cells"
+                                            :key="i"
+                                            :class="{ 'ours-col': cell.ours }"
+                                        >
+                                            <span class="cell">
+                                                <span
+                                                    class="m"
+                                                    :class="cell.mark"
+                                                    aria-hidden="true"
+                                                ></span>
+                                                <span class="vh"
+                                                    >{{
+                                                        featureMarkLabel[
+                                                            cell.mark
+                                                        ]
+                                                    }}.</span
+                                                >
+                                                <span
+                                                    class="note"
+                                                    v-html="cell.note"
+                                                ></span>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                     <p class="scroll-hint">{{ c.scrollHint }}</p>
                     <div class="matrix-foot">
@@ -755,17 +813,47 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
         min-width: 1080px;
         table-layout: fixed;
     }
-    .matrix.features thead th {
+    .features-table {
+        position: relative;
+    }
+    // The visible header: sticks under the navbar, scrolled by script.
+    .features-head {
+        position: sticky;
+        top: var(--navbar-height, 3.6rem);
+        z-index: 4;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        border-radius: 12px 12px 0 0;
+        background: var(--surface);
+    }
+    .features-body {
+        border-top: 0;
+        border-radius: 0 0 12px 12px;
+    }
+    // The table's own header stays for screen readers but takes no space.
+    .features-body .real-head th {
+        height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        border: 0;
+        line-height: 0;
+        font-size: 0;
+        overflow: hidden;
+    }
+    .matrix.features col {
         width: 17%;
+    }
+    .matrix.features col.col-feature {
+        width: 15%;
+    }
+    .matrix.features thead th {
         text-align: left;
         padding-left: 14px;
     }
     .matrix.features thead th span {
         max-width: none;
         margin: 0;
-    }
-    .matrix.features thead th.matrix-corner {
-        width: 15%;
     }
     .matrix.features tbody th {
         white-space: normal;
