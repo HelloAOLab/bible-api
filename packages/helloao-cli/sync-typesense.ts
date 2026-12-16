@@ -10,6 +10,7 @@ import {
 import { DestinationSyncResult, getItemHashes } from './sync-upload.js';
 import type { SyncItem, SyncOptions } from './sync.js';
 import { createIdFilter } from './sync.js';
+import { appendDeletionLog } from './sync-deletion-log.js';
 
 /**
  * The version of the code that uploads verses to Typesense.
@@ -257,6 +258,14 @@ export async function syncTypesenseDestination(
                     item.id,
                     collection
                 );
+                await appendDeletionLog(options.deletionLog, [
+                    {
+                        action: 'delete-verses',
+                        target: url,
+                        subject: `translation ${item.id}`,
+                        details: collection,
+                    },
+                ]);
             }
             deleteUpload.run({ destination: key, itemId: item.id });
         } catch (err) {

@@ -43,6 +43,11 @@ import {
     SyncTypesenseDestinationConfig,
     syncTypesenseDestination,
 } from './sync-typesense.js';
+import {
+    appendDeletionLog,
+    DEFAULT_DELETION_LOG,
+    DeletionLogEntry,
+} from './sync-deletion-log.js';
 
 /**
  * The kinds of items that sources produce.
@@ -138,6 +143,12 @@ export interface SyncConfig {
      * and the Typesense instances that the verses should be uploaded to.
      */
     destinations?: (SyncDestinationConfig | SyncTypesenseDestinationConfig)[];
+
+    /**
+     * The path to the log that records everything the sync deletes, relative to the config file.
+     * Defaults to "sync-deletions.log" next to the config file.
+     */
+    deletionLog?: string;
 }
 
 /**
@@ -209,6 +220,7 @@ const syncConfigSchema = z.object({
             ])
         )
         .optional(),
+    deletionLog: z.string().optional(),
 });
 
 /**
@@ -290,6 +302,14 @@ export interface SyncOptions {
     verbose?: boolean;
 
     /**
+     * The path to the log that records the sources, items, files, and verses that the sync deletes.
+     * Overrides the deletionLog from the config. syncWithConfig() defaults it to "sync-deletions.log" next to the config file.
+     * Null (or, when syncImport() or syncDestination() are called directly, undefined) disables the log.
+     * Dry runs never write to it.
+     */
+    deletionLog?: string | null;
+
+    /**
      * The code hashes that identify the processor and API generator.
      * Defaults to the ones that were injected by the build.
      */
@@ -339,6 +359,16 @@ export async function syncWithConfig(
     options: SyncOptions = {}
 ): Promise<SyncResult> {
     const logger = log.getLogger();
+    options = {
+        ...options,
+        deletionLog:
+            options.deletionLog === undefined
+                ? path.resolve(
+                      config.baseDir,
+                      config.deletionLog ?? DEFAULT_DELETION_LOG
+                  )
+                : options.deletionLog && path.resolve(options.deletionLog),
+    };
     const dbPath =
         options.db ??
         (config.db ? path.resolve(config.baseDir, config.db) : null);
@@ -591,6 +621,16 @@ export async function syncImport(
         });
         removeSource();
         result.removed.push(source.key);
+        await appendDeletionLog(options.deletionLog, [
+            {
+                action: 'remove-source',
+                target: 'database',
+                subject: source.key,
+                details: source.items
+                    .map((i) => `${i.kind} ${i.id}`)
+                    .join(', '),
+            } satisfies DeletionLogEntry,
+        ]);
     }
 
     const updateStatHash = db.prepare(

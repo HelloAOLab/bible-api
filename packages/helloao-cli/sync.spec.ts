@@ -464,6 +464,56 @@ describe('sync', () => {
         ).toEqual(['AAA']);
     });
 
+    it('should record deleted sources, items, and files in the deletion log', async () => {
+        await runSync();
+        const logPath = path.resolve(dir, 'sync-deletions.log');
+        expect(existsSync(logPath)).toBe(false);
+
+        rmSync(path.resolve(dir, 'sources', 'bbb'), { recursive: true });
+        await runSync({ dryRun: true });
+        expect(existsSync(logPath)).toBe(false);
+
+        const result = await runSync();
+        const lines = readFileSync(logPath, 'utf-8')
+            .trim()
+            .split('\n')
+            .map((l) => l.split('\t'));
+
+        expect(lines[0].slice(1)).toEqual([
+            'remove-source',
+            'database',
+            'translation:sources/bbb',
+            'translation BBB',
+        ]);
+        expect(lines).toContainEqual([
+            expect.any(String),
+            'remove-item',
+            config.destinations![0].url,
+            'translation BBB',
+        ]);
+        const files = lines.filter((l) => l[1] === 'delete-file');
+        expect(files.length).toBe(result.uploads[0].deletedFiles);
+        expect(files).toContainEqual([
+            expect.any(String),
+            'delete-file',
+            config.destinations![0].url,
+            '/api/BBB/GEN/1.json',
+            'translation BBB',
+        ]);
+    });
+
+    it('should write the deletion log to the given path', async () => {
+        await runSync();
+        rmSync(path.resolve(dir, 'sources', 'aaa', 'EXO.usfm'));
+        const logPath = path.resolve(dir, 'logs', 'deleted.log');
+        await runSync({ deletionLog: logPath });
+
+        expect(existsSync(path.resolve(dir, 'sync-deletions.log'))).toBe(false);
+        const log = readFileSync(logPath, 'utf-8');
+        expect(log).toContain('\tdelete-file\t');
+        expect(log).toContain('/api/AAA/EXO/1.json\ttranslation AAA');
+    });
+
     it('should never import or upload excluded sources', async () => {
         config.exclude = ['bbb'];
         const result = await runSync();

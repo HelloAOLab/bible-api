@@ -27,6 +27,7 @@ import {
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
+import { appendDeletionLog } from './sync-deletion-log.js';
 
 /**
  * The configuration for a destination in the sync config.
@@ -290,9 +291,22 @@ export async function syncDestination(
         // The files of removed items are only deleted after the merged files no longer list them,
         // so the API never links to files that don't exist.
         markRemovedItems(db, url, toRemove, isZip);
+        await appendDeletionLog(
+            options.deletionLog,
+            toRemove.map((item) => ({
+                action: 'remove-item',
+                target: url,
+                subject: `${item.kind} ${item.id}`,
+            }))
+        );
 
         if (!isZip) {
-            result.deletedFiles = await deletePendingFiles(db, uploader, url);
+            result.deletedFiles = await deletePendingFiles(
+                db,
+                uploader,
+                url,
+                options.deletionLog
+            );
         }
     } catch (err) {
         const message = `Failed to sync ${url}: ${(err as Error)?.message ?? err}`;
@@ -721,16 +735,20 @@ function markRemovedItems(
 async function deletePendingFiles(
     db: Database,
     uploader: Uploader,
-    destination: string
+    destination: string,
+    deletionLog: string | null | undefined
 ): Promise<number> {
     const logger = log.getLogger();
-    const paths = (
-        db
-            .prepare(
-                'SELECT path FROM SyncPendingDelete WHERE destination = ? ORDER BY path ASC;'
-            )
-            .all(destination) as { path: string }[]
-    ).map((r) => r.path);
+    const rows = db
+        .prepare(
+            'SELECT path, itemKind, itemId FROM SyncPendingDelete WHERE destination = ? ORDER BY path ASC;'
+        )
+        .all(destination) as {
+        path: string;
+        itemKind: string;
+        itemId: string;
+    }[];
+    const paths = rows.map((r) => r.path);
 
     if (paths.length <= 0) {
         return 0;
@@ -753,10 +771,19 @@ async function deletePendingFiles(
         }
     });
 
-    for (let i = 0; i < paths.length; i += 1000) {
-        const chunk = paths.slice(i, i + 1000);
-        await uploader.delete(chunk);
-        forget(chunk);
+    for (let i = 0; i < rows.length; i += 1000) {
+        const chunk = rows.slice(i, i + 1000);
+        await uploader.delete(chunk.map((r) => r.path));
+        forget(chunk.map((r) => r.path));
+        await appendDeletionLog(
+            deletionLog,
+            chunk.map((r) => ({
+                action: 'delete-file',
+                target: destination,
+                subject: r.path,
+                details: `${r.itemKind} ${r.itemId}`,
+            }))
+        );
     }
 
     return paths.length;

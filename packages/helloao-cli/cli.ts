@@ -1069,6 +1069,10 @@ async function start() {
             'The number of items to load from the database and upload at a time.',
             '10'
         )
+        .option(
+            '--deletion-log <path>',
+            'The file to append a record of every deleted source, item, file, and Typesense translation to. Defaults to deletionLog in the config, or sync-deletions.log next to the config.'
+        )
         .option('--verbose', 'Log details about every source and item.')
         .action(async (config: string | undefined, options: any) => {
             const result = await sync(config ?? './sync.config.json', {
@@ -1082,6 +1086,7 @@ async function start() {
                 ignoreProcessorChanges: options.ignoreProcessorChanges,
                 batchSize: parseInt(options.batchSize),
                 verbose: options.verbose,
+                deletionLog: options.deletionLog,
             });
 
             if (result.errors.length > 0) {
