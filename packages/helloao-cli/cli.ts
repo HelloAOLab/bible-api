@@ -48,6 +48,11 @@ import {
 import { getPrismaDb } from './db.js';
 import { parseJavaMemorySize } from './conversion.js';
 import { sync } from './sync.js';
+import {
+    getDefaultLogFilePath,
+    getLogDirectory,
+    startLogFile,
+} from './log-file.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
 import {
@@ -1073,24 +1078,57 @@ async function start() {
             '--deletion-log <path>',
             'The file to append a record of every deleted source, item, file, and Typesense translation to. Defaults to deletionLog in the config, or sync-deletions.log next to the config.'
         )
+        .option(
+            '--log-file <path>',
+            `The file to write a copy of the output to. Defaults to a new sync-<time>.log file in ${getLogDirectory()} (set HELLOAO_LOG_DIR to change the directory).`
+        )
+        .option('--no-log-file', 'Do not write the output to a log file.')
         .option('--verbose', 'Log details about every source and item.')
         .action(async (config: string | undefined, options: any) => {
-            const result = await sync(config ?? './sync.config.json', {
-                db: program.opts().db,
-                dryRun: options.dryRun,
-                skipImport: options.skipImport,
-                skipUpload: options.skipUpload,
-                destinations: options.destination,
-                reprocessAll: options.reprocessAll,
-                reuploadAll: options.reuploadAll,
-                ignoreProcessorChanges: options.ignoreProcessorChanges,
-                batchSize: parseInt(options.batchSize),
-                verbose: options.verbose,
-                deletionLog: options.deletionLog,
-            });
+            const logFile =
+                options.logFile === false
+                    ? null
+                    : startLogFile(
+                          typeof options.logFile === 'string'
+                              ? options.logFile
+                              : getDefaultLogFilePath('sync'),
+                          [
+                              `Command: ${process.argv.slice(2).join(' ')}`,
+                              `Directory: ${process.cwd()}`,
+                          ]
+                      );
+            const logger = log.getLogger();
+            if (logFile) {
+                logger.log(`Writing the output to ${logFile.path}`);
+            }
 
-            if (result.errors.length > 0) {
+            try {
+                const result = await sync(config ?? './sync.config.json', {
+                    db: program.opts().db,
+                    dryRun: options.dryRun,
+                    skipImport: options.skipImport,
+                    skipUpload: options.skipUpload,
+                    destinations: options.destination,
+                    reprocessAll: options.reprocessAll,
+                    reuploadAll: options.reuploadAll,
+                    ignoreProcessorChanges: options.ignoreProcessorChanges,
+                    batchSize: parseInt(options.batchSize),
+                    verbose: options.verbose,
+                    deletionLog: options.deletionLog,
+                });
+
+                if (result.errors.length > 0) {
+                    process.exitCode = 1;
+                }
+            } catch (err) {
+                // Log the error here instead of letting it escape, so that it ends up in the log file.
+                logger.error(String((err as Error)?.stack ?? err));
                 process.exitCode = 1;
+            } finally {
+                if (logFile) {
+                    logger.log(`The output was written to ${logFile.path}`);
+                    logFile.stop(Number(process.exitCode ?? 0));
+                }
             }
         });
 
