@@ -872,7 +872,7 @@
                 "reader": "React <BibleReader /> with highlight ribbons, plus Seed Bible links and embeds",
                 "browser": "Static files with open CORS and no key to hide",
                 "ai": "Hosted MCP server with no key, for Claude, ChatGPT, Cursor, and more",
-                "users": "Not in the API; link or embed Seed Bible for free accounts, saved settings, playlists with notes, and shared highlights in live sessions"
+                "users": "Not in the API; {{ seedBible }} for user accounts, settings, playlists, and more"
             },
             "apiBible": {
                 "text": "Hundreds of versions, including the NIV, NLT, NASB, and NKJV",
@@ -963,6 +963,7 @@
                 "users": "None"
             }
         },
+        "featureSeedBibleLink": "Build on Seed Bible",
         "featuresNote": "Checked against each provider’s own documentation, official SDK packages, and published source code. “Not found” means we could not find the feature, not that it does not exist. Features change faster than terms do, so check the provider before you rely on one.",
         "featuresDate": "Feature research checked 16 December 2026.",
         "providersTitle": "What each provider lets you do.",

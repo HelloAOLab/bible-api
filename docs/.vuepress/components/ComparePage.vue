@@ -169,9 +169,11 @@ const featureMarkLabel = computed<Record<Mark, string>>(
 );
 
 const featureGroups = computed(() => {
-    const counts = {
+    // Our cells may hold counts and a link; every cell is escaped by labelHtml.
+    const ourValues = {
         total: fmt(translationCount.value),
         languages: fmt(languageCount.value),
+        seedBible: `<a href="${withBase('/seed-bible/')}">${labelHtml(c.value.featureSeedBibleLink)}</a>`,
     };
     return FEATURE_GROUPS.map((group) => ({
         id: group.id,
@@ -181,7 +183,7 @@ const featureGroups = computed(() => {
             name: c.value.featureNames[row.id],
             cells: FEATURE_COLUMNS.map(({ id, ours }, i) => {
                 const raw = c.value.featureCells[id][row.id];
-                const note = ours ? fillLabel(raw, counts) : raw;
+                const note = labelHtml(raw, ours ? ourValues : {});
                 return { ours, mark: row.marks[i], note };
             }),
         })),
@@ -410,9 +412,10 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                                     featureMarkLabel[cell.mark]
                                                 }}.</span
                                             >
-                                            <span class="note">{{
-                                                cell.note
-                                            }}</span>
+                                            <span
+                                                class="note"
+                                                v-html="cell.note"
+                                            ></span>
                                         </span>
                                     </td>
                                 </tr>
@@ -795,6 +798,12 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
     .matrix.features td.ours-col .note {
         color: var(--text);
     }
+    .matrix.features .note a {
+        font-weight: 600;
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
     .matrix.features thead th.ours-col {
         color: var(--text);
     }
@@ -1008,13 +1017,17 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
         }
     }
     @media (max-width: 720px) {
+        // On a phone a pinned name column takes too much of the width, so
+        // the first column scrolls with the rest of the table.
         .matrix tbody th {
+            position: static;
             white-space: normal;
             max-width: 126px;
             padding: 11px 12px;
             font-size: 13px;
         }
         .matrix thead th.matrix-corner {
+            left: auto;
             padding-left: 12px;
             font-size: 10px;
         }
