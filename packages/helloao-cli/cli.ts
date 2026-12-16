@@ -63,7 +63,6 @@ import {
 import { confirm, input } from '@inquirer/prompts';
 import { log } from '@helloao/tools';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
-import { createClient } from '@hey-api/openapi-ts';
 import {
     FREE_USE_BIBLE_API_KOTLIN_MODEL_OPTIONS,
     generateKotlinModels,
@@ -354,6 +353,10 @@ async function start() {
                         'free-use-bible-api',
                         'tsconfig.json'
                     );
+                    // @hey-api/openapi-ts is ESM-only, so it has to be imported dynamically
+                    // to work from the CommonJS build of the CLI.
+                    const { createClient } =
+                        await import('@hey-api/openapi-ts');
                     await createClient({
                         input: openApiPath,
                         output: {
