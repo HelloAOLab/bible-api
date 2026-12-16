@@ -739,7 +739,7 @@
         "corner": "Bible API",
         "markNotDocumented": "Not documented",
         "scrollHint": "Scroll the table sideways to see every column.",
-        "storageLegend": "**\\*Store & cache:** copy and store on your own hardware, servers, or on a device so it works offline and does not have to fetch it again. {{ correct }}",
+        "storageLegend": "***Store & cache:** copy and store on your own hardware, servers, or on a device so it works offline and does not have to fetch it again. {{ correct }}",
         "correctUs": "Spot an error? Correct us.",
         "columns": {
             "account": "No account",
