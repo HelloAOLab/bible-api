@@ -194,12 +194,17 @@ const featureGroups = computed(() => {
 // navbar (a sticky header inside the scrolling table could not), and follows
 // the table when it is scrolled sideways.
 const featuresHead = ref<HTMLElement | null>(null);
+// On a phone the feature names scroll away with the first column. Once they
+// have, each row's name is shown again above its cells (see .label-row).
+const pastFirstColumn = ref(false);
 const onFeaturesScroll = (event: Event) => {
+    const body = event.target as HTMLElement;
     if (featuresHead.value) {
-        featuresHead.value.scrollLeft = (
-            event.target as HTMLElement
-        ).scrollLeft;
+        featuresHead.value.scrollLeft = body.scrollLeft;
     }
+    const nameCell = body.querySelector<HTMLElement>('tbody th[scope="row"]');
+    pastFirstColumn.value =
+        !!nameCell && body.scrollLeft > nameCell.offsetWidth - 24;
 };
 
 const JUMPS: { anchor: string; key: keyof Labels['compare'] }[] = [
@@ -384,6 +389,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                     <col
                                         v-for="col in FEATURE_COLUMNS"
                                         :key="col.id"
+                                        :class="{ 'ours-col': col.ours }"
                                     />
                                 </colgroup>
                                 <thead>
@@ -405,6 +411,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                         </div>
                         <div
                             class="matrix-wrap features-body"
+                            :class="{ 'past-first': pastFirstColumn }"
                             @scroll.passive="onFeaturesScroll"
                         >
                             <table class="matrix features">
@@ -418,6 +425,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                     <col
                                         v-for="col in FEATURE_COLUMNS"
                                         :key="col.id"
+                                        :class="{ 'ours-col': col.ours }"
                                     />
                                 </colgroup>
                                 <thead class="real-head">
@@ -449,33 +457,52 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                                             {{ group.title }}
                                         </th>
                                     </tr>
-                                    <tr v-for="row in group.rows" :key="row.id">
-                                        <th scope="row">{{ row.name }}</th>
-                                        <td
-                                            v-for="(cell, i) in row.cells"
-                                            :key="i"
-                                            :class="{ 'ours-col': cell.ours }"
+                                    <template
+                                        v-for="row in group.rows"
+                                        :key="row.id"
+                                    >
+                                        <tr
+                                            class="label-row"
+                                            aria-hidden="true"
                                         >
-                                            <span class="cell">
-                                                <span
-                                                    class="m"
-                                                    :class="cell.mark"
-                                                    aria-hidden="true"
-                                                ></span>
-                                                <span class="vh"
-                                                    >{{
-                                                        featureMarkLabel[
-                                                            cell.mark
-                                                        ]
-                                                    }}.</span
-                                                >
-                                                <span
-                                                    class="note"
-                                                    v-html="cell.note"
-                                                ></span>
-                                            </span>
-                                        </td>
-                                    </tr>
+                                            <td
+                                                :colspan="
+                                                    FEATURE_COLUMNS.length + 1
+                                                "
+                                            >
+                                                <span>{{ row.name }}</span>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row">{{ row.name }}</th>
+                                            <td
+                                                v-for="(cell, i) in row.cells"
+                                                :key="i"
+                                                :class="{
+                                                    'ours-col': cell.ours,
+                                                }"
+                                            >
+                                                <span class="cell">
+                                                    <span
+                                                        class="m"
+                                                        :class="cell.mark"
+                                                        aria-hidden="true"
+                                                    ></span>
+                                                    <span class="vh"
+                                                        >{{
+                                                            featureMarkLabel[
+                                                                cell.mark
+                                                            ]
+                                                        }}.</span
+                                                    >
+                                                    <span
+                                                        class="note"
+                                                        v-html="cell.note"
+                                                    ></span>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    </template>
                                 </tbody>
                             </table>
                         </div>
@@ -880,8 +907,26 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
         line-height: 1.45;
         color: var(--muted);
     }
-    .matrix.features .ours-col {
+    // Shaded on the column, so the full-width label rows are shaded too.
+    .matrix.features col.ours-col,
+    .matrix.features th.ours-col {
         background: var(--surface-2);
+    }
+    .matrix.features .label-row {
+        display: none;
+    }
+    .matrix.features .label-row td {
+        padding: 12px 0 0;
+        border-bottom: 0;
+    }
+    .matrix.features .label-row span {
+        position: sticky;
+        left: 0;
+        display: inline-block;
+        padding: 0 14px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text);
     }
     .matrix.features td.ours-col .note {
         color: var(--text);
@@ -1105,6 +1150,14 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
         }
     }
     @media (max-width: 720px) {
+        // Once the feature names have scrolled away, show each above its
+        // cells, pinned to the left edge of what is in view.
+        .features-body.past-first .matrix.features .label-row {
+            display: table-row;
+        }
+        .features-body.past-first .matrix.features .label-row + tr > * {
+            padding-top: 6px;
+        }
         // On a phone a pinned name column takes too much of the width, so
         // the first column scrolls with the rest of the table.
         .matrix tbody th {
