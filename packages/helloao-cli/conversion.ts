@@ -104,7 +104,7 @@ export async function promptForBibleMultiConverter(): Promise<string | null> {
  * Increase this when preprocessUsfm() changes so that fetchers that skip unchanged sources
  * (e.g. fetchBsbTranslation()) convert them again.
  */
-export const USFM_PREPROCESSING_VERSION = 2;
+export const USFM_PREPROCESSING_VERSION = 3;
 
 /**
  * Determines whether a source that was converted to USX3 with the given preprocessing version needs to be converted again,
@@ -126,14 +126,16 @@ const USFM_REF_REGEX =
     /\\(\+?)ref\s((?:(?!\\\+?ref\*)[^|])*?)(?:\|((?:(?!\\\+?ref\*)[\s\S])*?))?\\\1ref\*/g;
 
 /**
- * Matches a bracketed group of closing quotation marks (e.g. `[’’]` or `[”]`) at the end of a chapter.
+ * Matches a bracketed group of closing quotation marks (e.g. `[’’]` or `[”]`) or a bare pair of right single quotation marks
+ * (`’’`) at the end of a chapter. Two right single quotation marks in a row never close a real quotation in English, because
+ * nested quotations alternate between single and double quotation marks.
  *
  * The group may only be followed by whitespace, closing character markers (e.g. `\\wj*`) and paragraph markers
  * without text (e.g. `\\p` or `\\b`) before the next chapter (`\\c`) or the end of the file.
  * Whitespace before the group is matched too, so that it is removed along with it.
  */
 const CHAPTER_END_IMPLIED_QUOTES_REGEX =
-    /[ \t\u00a0]*\[[’”'"\u2009\u200a\u202f ]*[’”'"][’”'"\u2009\u200a\u202f ]*\](?=(?:\s|\\\+?[a-z]+\d*\*|\\(?:p|m|nb|b|q\d*|pi\d*|mi|li\d*|pmo)(?![a-z0-9*]))*(?:\\c\s|$))/g;
+    /[ \t\u00a0]*(?:\[[’”'"\u2009\u200a\u202f ]*[’”'"][’”'"\u2009\u200a\u202f ]*\]|’’)(?=(?:\s|\\\+?[a-z]+\d*\*|\\(?:p|m|nb|b|q\d*|pi\d*|mi|li\d*|pmo)(?![a-z0-9*]))*(?:\\c\s|$))/g;
 
 /**
  * The extensions of the files that are treated as USFM by preprocessUsfmDirectory().
@@ -147,9 +149,10 @@ const USFM_EXTENSIONS = new Set(['.usfm', '.sfm']);
  * - `\\ref TEXT|TARGET\\ref*` is replaced by `TEXT`. BibleMultiConverter doesn't know the `\\ref` marker, so it drops
  *   the markers and keeps the text on both sides of the pipe (e.g. "Psalm 91:11–12|PSA 91:11-12"), and it adds a space
  *   where the opening marker was (e.g. "( 1 Enoch 1:9|1:9)"). See https://github.com/HelloAOLab/bible-api/issues/144.
- * - A bracketed group of closing quotation marks at the end of a chapter (e.g. `[’’]`) is removed.
+ * - A bracketed group of closing quotation marks at the end of a chapter (e.g. `[’’]`) is removed, and so is a bare `’’`.
  *   The Berean Standard Bible puts these at the end of a chapter whose speech goes on in the next chapter
- *   (e.g. Exodus 26:37 "…cast five bronze bases for them.[’’]") to show where the quotation would close.
+ *   (e.g. Exodus 26:37 "…cast five bronze bases for them.’’", which eBible's copy has as "[’’]") to show where the
+ *   quotation would close. The official plain text of the BSB leaves them out.
  *   Readers see them as stray brackets at the end of the verse.
  *
  * @param usfm The USFM content.

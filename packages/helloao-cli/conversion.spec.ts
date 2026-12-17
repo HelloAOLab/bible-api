@@ -80,6 +80,33 @@ describe('preprocessUsfm()', () => {
         ).toBe('\\v 31 \\wj Let us go on from here.\\wj*\n\\b\n\\c 15\n\\p');
     });
 
+    it('should remove a bare pair of right single quotation marks at the end of a chapter', () => {
+        expect(
+            preprocessUsfm(
+                '\\v 37 cast five bronze bases for them.’’\n\\c 27\n\\p\n\\v 1 You are to build the altar'
+            )
+        ).toBe(
+            '\\v 37 cast five bronze bases for them.\n\\c 27\n\\p\n\\v 1 You are to build the altar'
+        );
+        expect(
+            preprocessUsfm('\\v 31 \\wj Let us go on from here.’’\\wj*\n\\b\n')
+        ).toBe('\\v 31 \\wj Let us go on from here.\\wj*\n\\b\n');
+        expect(preprocessUsfm('\\v 26 exposed on it.’’’\n\\c 21')).toBe(
+            '\\v 26 exposed on it.’\n\\c 21'
+        );
+    });
+
+    it('should keep other closing quotation marks at the end of a chapter', () => {
+        const usfm =
+            '\\v 1 He said, “Go.”\n\\c 2\n\\v 1 ‘Go,’ he said.’\n\\c 3\n\\v 1 “Text.’”';
+        expect(preprocessUsfm(usfm)).toBe(usfm);
+    });
+
+    it('should keep a pair of right single quotation marks that is not at the end of a chapter', () => {
+        const usfm = '\\v 1 He said.’’\n\\v 2 More text.\n\\c 2';
+        expect(preprocessUsfm(usfm)).toBe(usfm);
+    });
+
     it('should keep bracketed closing quotes that are not at the end of a chapter', () => {
         const usfm =
             '\\v 1 He said.[’’]\n\\v 2 More text.\n\\c 2\n\\p\n\\v 1 Text [’’]\n\\s1 Heading';
