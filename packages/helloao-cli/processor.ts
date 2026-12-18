@@ -44,6 +44,9 @@ export interface CodeHashes {
      * The hash of the code that generates the API files (@helloao/tools/generation/api.ts and its imports).
      */
     api: string;
+
+    /** Recording selection and attribution logic for audio-enabled exports. */
+    pronunciations?: string;
 }
 
 /**
@@ -58,7 +61,7 @@ export const IMPORT_VERSION = 1;
  * Increment this when a change causes different files to be generated for the same database,
  * so that every item gets re-uploaded on the next sync.
  */
-export const UPLOAD_VERSION = 1;
+export const UPLOAD_VERSION = 2;
 
 /**
  * The version of the code in this package that loads API files (see the load*FromDirectory functions in files.ts).

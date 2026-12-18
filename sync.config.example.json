@@ -19,7 +19,8 @@
     "destinations": [
         {
             "url": "s3://ao-bible-api",
-            "profile": "aolabs"
+            "profile": "aolabs",
+            "pronunciations": "published"
         },
         {
             "url": "./free-use-bible-api.zip"

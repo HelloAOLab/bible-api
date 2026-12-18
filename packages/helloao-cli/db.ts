@@ -39,7 +39,8 @@ import {
     serializeOutputFiles,
 } from './files.js';
 import type { DOMParser } from 'linkedom';
-import { Readable } from 'stream';
+import type { SerializedFile } from './files.js';
+export type { SerializedFile } from './files.js';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
 import { log } from '@helloao/tools';
 import { ParseMessage } from '@helloao/tools/parser/types.js';
@@ -1941,16 +1942,6 @@ interface Migration {
     checksum: string;
     finished_at: Date;
     migration_name: string;
-}
-
-export interface SerializedFile {
-    path: string;
-    content: string | Readable;
-
-    /**
-     * Gets the base64-encoded SHA256 hash of the content of the file.
-     */
-    sha256?(): string;
 }
 
 /**

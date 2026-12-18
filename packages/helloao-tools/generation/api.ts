@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STEPBIBLE_LEXICON_DATASET } from './interlinear.js';
 import {
     ChapterContent,
     ChapterData,
@@ -5008,6 +5009,16 @@ export function generateApiForDataset(
 
                 if (!api.datasetLexiconContents) {
                     api.datasetLexiconContents = [];
+                }
+                if (datasetInfo.id === STEPBIBLE_LEXICON_DATASET.id) {
+                    entry = {
+                        ...entry,
+                        senses: entry.senses.map((sense) =>
+                            sense.pronunciation === undefined
+                                ? { ...sense, pronunciation: null }
+                                : sense
+                        ),
+                    };
                 }
                 api.datasetLexiconContents.push({
                     dataset: apiDataset,

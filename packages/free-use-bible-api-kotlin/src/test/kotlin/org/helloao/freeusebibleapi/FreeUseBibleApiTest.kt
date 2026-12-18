@@ -261,6 +261,21 @@ class FreeUseBibleApiTest {
 
         val entry = api.getDatasetLexiconEntry("stepbible-lexicon", "H0430").entry
         assertEquals("God", entry.senses.single().gloss)
+        assertNull(api.getPronunciationUrl(entry.senses.single()))
+    }
+
+    @Test
+    fun `resolves a dictionary recording on the API origin without fetching it`() = runTest {
+        val client = FreeUseBibleApi(endpoint = "https://example.org", httpClient = http)
+        val sense = client.getDatasetLexiconEntry("stepbible-lexicon", "G3056").entry.senses.single()
+        assertEquals("imperialKoine", sense.pronunciation?.tradition)
+        assertEquals("https://example.org/api/audio/lexicon/v1/G3056.mp3", client.getPronunciationUrl(sense))
+        assertEquals(
+            "https://mirror.example/api/audio/lexicon/v1/G3056.mp3",
+            client.getPronunciationUrl(sense, "https://mirror.example/bible/"),
+        )
+        assertNull(client.getPronunciationUrl(sense.copy(pronunciation = null)))
+        assertEquals(1, http.requests.size)
     }
 
     @Test

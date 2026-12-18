@@ -567,7 +567,14 @@ describe('FreeUseBibleApi', () => {
         );
 
         expect(list).toEqual(listPayload);
-        expect(entry).toEqual(entryPayload);
+        expect(entry).toEqual({
+            ...entryPayload,
+            entry: {
+                ...entryPayload.entry,
+                senses: [{ id: 'H0430G', lemma: 'אֱלֹהִים', pronunciation: null }],
+            },
+        });
+        expect(api.getPronunciationUrl(entry.entry.senses[0])).toBeNull();
         expect(fetchMock).toHaveBeenNthCalledWith(
             1,
             'https://bible.helloao.org/api/d/stepbible-lexicon/lexicon.json'
@@ -576,6 +583,42 @@ describe('FreeUseBibleApi', () => {
             2,
             'https://bible.helloao.org/api/d/stepbible-lexicon/lexicon/H0430.json'
         );
+    });
+
+    it('resolves available recordings against the API origin without fetching audio', async () => {
+        const pronunciation = {
+            audioLink: '/api/audio/lexicon/v1/H2530A.mp3',
+            source: 'Hinneh / Love Jesus Software',
+            tradition: 'israeliHebrew',
+        };
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse({
+                entry: {
+                    senses: [
+                        { id: 'H2530A', pronunciation },
+                        { id: 'H2530B', pronunciation: null },
+                    ],
+                },
+            })
+        );
+        const api = new FreeUseBibleApi({
+            endpoint: 'https://example.org/bible/',
+        });
+        const { entry } = await api.getDatasetLexiconEntry(
+            'stepbible-lexicon',
+            'H2530'
+        );
+        const [recorded, silent] = entry.senses;
+        expect(recorded.pronunciation).toEqual(pronunciation);
+        expect(api.getPronunciationUrl(recorded)).toBe(
+            'https://example.org/api/audio/lexicon/v1/H2530A.mp3'
+        );
+        expect(
+            api.getPronunciationUrl(recorded, 'https://mirror.example/')
+        ).toBe('https://mirror.example/api/audio/lexicon/v1/H2530A.mp3');
+        expect(silent.pronunciation).toBeNull();
+        expect(api.getPronunciationUrl(silent)).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('gets every verse in a dataset', async () => {
