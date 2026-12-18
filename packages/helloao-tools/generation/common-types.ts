@@ -1381,6 +1381,40 @@ export const DatasetPeopleGroupSchema = z
 
 export type DatasetPeopleGroup = z.infer<typeof DatasetPeopleGroupSchema>;
 
+export const DatasetLexiconPronunciationSchema = z
+    .object({
+        audioLink: z
+            .string()
+            .regex(/^\/api\/audio\/lexicon\/v\d+\/[\w-]+\.mp3$/)
+            .meta({
+                description:
+                    'The link to the MP3 recording, relative to the API origin.',
+            }),
+        source: z.string().min(1).meta({
+            description: 'The recording provider or speech synthesizer.',
+        }),
+        tradition: z
+            .enum(['israeliHebrew', 'biblicalAramaic', 'imperialKoine'])
+            .meta({
+                description:
+                    'The pronunciation tradition used in the recording.',
+            }),
+        attributionUrl: z.httpUrl().optional().meta({
+            description: 'The source to credit when presenting the recording.',
+        }),
+        licenseUrl: z.httpUrl().optional().meta({
+            description: 'The license for this recording.',
+        }),
+    })
+    .meta({
+        id: 'DatasetLexiconPronunciation',
+        description: 'A recording of the dictionary form of a lexicon sense.',
+    });
+
+export type DatasetLexiconPronunciation = z.infer<
+    typeof DatasetLexiconPronunciationSchema
+>;
+
 /**
  * Defines a Zod schema for a sense of a lexicon entry in a dataset.
  */
@@ -1435,6 +1469,11 @@ export const DatasetLexiconSenseSchema = z
         definition: z.string().meta({
             description:
                 'The definition of the sense as plain text. Paragraphs are separated by blank lines.',
+        }),
+
+        pronunciation: DatasetLexiconPronunciationSchema.nullish().meta({
+            description:
+                'The dictionary pronunciation. Null when no recording is available and omitted in older exports.',
         }),
     })
     .meta({

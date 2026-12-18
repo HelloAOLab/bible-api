@@ -305,3 +305,16 @@ const outputFiles = generation.api.generateFilesForApi(api);
 // const dest = 's3://my-bucket';
 // await uploads.serializeAndUploadDatasets(dest, toAsyncIterable(outputFiles));
 ```
+
+### Export dictionary recordings
+
+[Publish the recordings](../../scripts/pronunciation/README.md) once to the destination before exporting the lexicon. For example, stage both locally with the following commands.
+
+```sh
+pnpm pronunciations:publish --destination ./site
+helloao --db ./free-use-bible-api.db upload-api-files ./site --translations stepbible-lexicon --pronunciations published --overwrite
+```
+
+Use `--pronunciations published` or set `"pronunciations": "published"` in the sync destination to read the pinned manifest without uploading audio again. A prepared directory path is also supported for self-hosted exports. Omit the option for text-only output. Audio requires the complete lexicon. Include `stepbible-lexicon` when filtering by dataset and omit `--file-pattern`.
+
+Serve MP3s as `audio/mpeg` with immutable caching, byte ranges and cross-origin GET enabled. Verify that a range request with an Origin header returns HTTP 206 with Content-Range and Access-Control-Allow-Origin. Retain earlier audio paths when rolling back entry JSON.
