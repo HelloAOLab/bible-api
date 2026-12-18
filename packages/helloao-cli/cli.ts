@@ -1003,6 +1003,10 @@ async function start() {
             'Whether to use the common name for the book chapter API link. If false, then book IDs are used.'
         )
         .option(
+            '--pronunciations <published-or-directory>',
+            'Use published recordings at the destination or upload a local corpus directory. Omit for text-only output.'
+        )
+        .option(
             '--generate-audio-files',
             'Whether to replace the audio URLs in the dataset with ones that are hosted locally.'
         )

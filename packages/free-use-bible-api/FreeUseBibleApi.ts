@@ -37,6 +37,7 @@ import type {
     ApiTranslationComplete,
     ChapterVerse,
     ChapterWord,
+    DatasetLexiconSense,
     SimpleChapterVerse,
     SimpleChapterWord,
     SimpleTranslationCompleteChapter,
@@ -578,11 +579,31 @@ export class FreeUseBibleApi {
     ): Promise<ApiDatasetLexiconEntry> {
         const encodedDataset = encodeURIComponent(dataset);
         const encodedStrongs = encodeURIComponent(strongs);
-        return this._getJson<ApiDatasetLexiconEntry>(
+        const result = await this._getJson<ApiDatasetLexiconEntry>(
             `api/d/${encodedDataset}/lexicon/${encodedStrongs}.json`,
             endpoint,
             options
         );
+        // Older exports omitted pronunciation on every sense.
+        for (const sense of result.entry.senses) {
+            if (sense.pronunciation === undefined) {
+                sense.pronunciation = null;
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Resolve a dictionary recording without fetching it. Pass the same
+     * endpoint override used to request the entry, if any.
+     */
+    getPronunciationUrl(
+        sense: DatasetLexiconSense,
+        endpoint?: string
+    ): string | null {
+        return sense.pronunciation
+            ? this._buildUrl(sense.pronunciation.audioLink, endpoint)
+            : null;
     }
 
     /**

@@ -3487,6 +3487,42 @@ public data class DatasetLexiconSense(
      * The definition of the sense as plain text. Paragraphs are separated by blank lines.
      */
     public val definition: String,
+
+    /**
+     * The dictionary pronunciation. Null when no recording is available and omitted in older exports.
+     */
+    public val pronunciation: DatasetLexiconPronunciation? = null,
+)
+
+/**
+ * A recording of the dictionary form of a lexicon sense.
+ */
+@Serializable
+public data class DatasetLexiconPronunciation(
+    /**
+     * The link to the MP3 recording, relative to the API origin.
+     */
+    public val audioLink: String,
+
+    /**
+     * The recording provider or speech synthesizer.
+     */
+    public val source: String,
+
+    /**
+     * The pronunciation tradition used in the recording.
+     */
+    public val tradition: String,
+
+    /**
+     * The source to credit when presenting the recording.
+     */
+    public val attributionUrl: String? = null,
+
+    /**
+     * The license for this recording.
+     */
+    public val licenseUrl: String? = null,
 )
 
 /**

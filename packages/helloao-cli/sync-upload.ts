@@ -1,3 +1,4 @@
+import { STEPBIBLE_LEXICON_DATASET } from '@helloao/tools/generation/interlinear.js';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -18,6 +19,7 @@ import {
     SerializedFile,
     serializeFile,
     Uploader,
+    ZipUploader,
 } from './files.js';
 import {
     createUploader,
@@ -26,7 +28,14 @@ import {
 } from './uploads.js';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
+import { resolvePronunciations } from './pronunciation-release.js';
+import { withPronunciations } from './pronunciations.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
+
+const lexiconKey = `dataset:${STEPBIBLE_LEXICON_DATASET.id}`;
+type Recordings = NonNullable<
+    Awaited<ReturnType<typeof resolvePronunciations>>
+>;
 
 /**
  * The configuration for a destination in the sync config.
@@ -38,6 +47,7 @@ export interface SyncDestinationConfig extends Pick<
     | 'pretty'
     | 'useCommonName'
     | 'generateAudioFiles'
+    | 'pronunciations'
     | 'generateOpenApiDocument'
 > {
     /**
@@ -180,6 +190,30 @@ export async function syncDestination(
         }
     }
     const presentKeys = new Set(present.map((i) => `${i.kind}:${i.id}`));
+    let recordings: Recordings | undefined;
+    if (destination.pronunciations && presentKeys.has(lexiconKey)) {
+        try {
+            recordings = (await resolvePronunciations(
+                target,
+                destination,
+                baseDir
+            ))!;
+        } catch (err) {
+            result.errors.push(
+                `Failed to load pronunciations for ${url}: ${err}`
+            );
+            return result;
+        }
+        // A recording refresh must invalidate only this destination's lexicon.
+        currentHashes.set(
+            lexiconKey,
+            createHash('sha256')
+                .update(currentHashes.get(lexiconKey)!)
+                .update(recordings.baselineDigest)
+                .update(codeHashes?.pronunciations ?? '')
+                .digest('hex')
+        );
+    }
 
     let toUpload = present.filter((item) => {
         const key = `${item.kind}:${item.id}`;
@@ -281,7 +315,8 @@ export async function syncDestination(
             generatorVersion,
             generateOptions,
             isZip,
-            options
+            options,
+            recordings
         );
 
         result.uploadedMergedFiles = await uploadMergedFiles(
@@ -308,7 +343,7 @@ export async function syncDestination(
         result.errors.push(message);
     } finally {
         if (uploader.dispose) {
-            await uploader.dispose();
+            await uploader.dispose(result.errors.length === 0);
         }
     }
 
@@ -353,7 +388,8 @@ async function uploadItems(
     generatorVersion: string,
     generateOptions: GenerateApiOptions & { pretty?: boolean },
     isZip: boolean,
-    options: SyncOptions
+    options: SyncOptions,
+    recordings?: Recordings
 ) {
     const logger = log.getLogger();
     const batchSize = options.batchSize ?? 10;
@@ -442,7 +478,25 @@ async function uploadItems(
             `Uploading items ${i + 1}-${i + batch.length} of ${items.length}`
         );
 
-        for (let output of await loadItems(prisma, batch)) {
+        const outputs = await loadItems(prisma, batch);
+        const audio = batch.some(
+            (item) => `${item.kind}:${item.id}` === lexiconKey
+        )
+            ? recordings
+            : undefined;
+        if (audio) {
+            // Finish every immutable asset before publishing links. Keep MP3s
+            // out of recordUpload's paths so cleanup preserves old versions.
+            await uploadFilesUsingUploader(
+                uploader,
+                { verbose: options.verbose },
+                audio.assets()
+            );
+        }
+        for await (let output of withPronunciations(
+            toAsyncIterable(outputs),
+            audio
+        )) {
             const item = getSingleItem(output);
             const api = generateApiForDataset(output, apiOptions);
             const files = generateFilesForApi(api);
@@ -575,6 +629,8 @@ async function uploadMergedFiles(
         toAsyncIterable([files])
     );
 
+    // Only mark the ZIP current after the complete archive replaced its predecessor.
+    if (uploader instanceof ZipUploader) await uploader.dispose();
     db.prepare(
         `INSERT INTO SyncDestination(destination, mergedSha256, uploadedAt) VALUES (@destination, @mergedSha256, @uploadedAt)
         ON CONFLICT(destination) DO UPDATE SET mergedSha256=excluded.mergedSha256, uploadedAt=excluded.uploadedAt;`

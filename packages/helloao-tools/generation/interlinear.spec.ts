@@ -702,6 +702,25 @@ describe('generateDatasetsFromInterlinear()', () => {
             ).toEqual(['H0001G', 'H0001H', 'H0001I']);
         });
 
+        it('preserves recordings and emits null for legacy senses without changing the input', () => {
+            const input = createDatasetOutput();
+            const senses = input.datasets![1].lexicon![1].senses;
+            senses[0].pronunciation = {
+                audioLink: '/api/audio/lexicon/v1/H0001G.mp3',
+                source: 'eSpeak NG',
+                tradition: 'israeliHebrew',
+            };
+            senses[1].pronunciation = null;
+
+            const api = generateApiForDataset(input);
+            expect(api.datasetLexiconContents![1].entry.senses).toEqual([
+                senses[0],
+                senses[1],
+                { ...senses[2], pronunciation: null },
+            ]);
+            expect(senses[2]).not.toHaveProperty('pronunciation');
+        });
+
         it('should generate files for the lexicon endpoints', () => {
             const api = generateApiForDataset(createDatasetOutput());
             const files = generateFilesForApi(api);
