@@ -104,7 +104,7 @@ export async function promptForBibleMultiConverter(): Promise<string | null> {
  * Increase this when preprocessUsfm() changes so that fetchers that skip unchanged sources
  * (e.g. fetchBsbTranslation()) convert them again.
  */
-export const USFM_PREPROCESSING_VERSION = 2;
+export const USFM_PREPROCESSING_VERSION = 3;
 
 /**
  * Determines whether a source that was converted to USX3 with the given preprocessing version needs to be converted again,
@@ -136,6 +136,359 @@ const CHAPTER_END_IMPLIED_QUOTES_REGEX =
     /[ \t\u00a0]*\[[’”'"\u2009\u200a\u202f ]*[’”'"][’”'"\u2009\u200a\u202f ]*\](?=(?:\s|\\\+?[a-z]+\d*\*|\\(?:p|m|nb|b|q\d*|pi\d*|mi|li\d*|pmo)(?![a-z0-9*]))*(?:\\c\s|$))/g;
 
 /**
+ * Matches a USFM marker.
+ * Group 1 is the "+" of a nested marker, group 2 is the marker name (e.g. `wj`, `q1` or `qt-s`)
+ * and group 3 is the "*" of a closing marker.
+ */
+const USFM_MARKER_REGEX = /\\(\+?)([A-Za-z][A-Za-z0-9-]*)(\*?)/g;
+
+/**
+ * The character markers that normalizeNestedCharacterMarkers() can nest inside other character markers.
+ * See https://ubsicap.github.io/usfm/characters/index.html.
+ */
+const NESTABLE_CHARACTER_MARKERS = new Set([
+    // Special text
+    'add',
+    'addpn',
+    'bk',
+    'dc',
+    'k',
+    'nd',
+    'ord',
+    'pn',
+    'png',
+    'qt',
+    'sig',
+    'sls',
+    'tl',
+    'wj',
+    'qac',
+    'qs',
+    'ior',
+    'iqt',
+    'lik',
+    'liv',
+    'litl',
+    'ndx',
+    'rb',
+    'pro',
+    'w',
+    'wg',
+    'wh',
+    'wa',
+    'jmp',
+    // Character styling
+    'em',
+    'bd',
+    'it',
+    'bdit',
+    'no',
+    'sc',
+    'sup',
+]);
+
+/**
+ * The markers that start (and, with "*", end) a footnote or cross reference.
+ */
+const NOTE_MARKERS = new Set(['f', 'fe', 'ef', 'x', 'ex']);
+
+/**
+ * The character markers that are used inside footnotes and cross references (e.g. `\\ft` or `\\xt`).
+ * They are normally not closed: each one lasts until the next one or the end of the note.
+ */
+const NOTE_CONTENT_MARKERS = new Set([
+    'fr',
+    'fq',
+    'fqa',
+    'fk',
+    'fl',
+    'fw',
+    'fp',
+    'fv',
+    'ft',
+    'fdc',
+    'fm',
+    'xo',
+    'xk',
+    'xq',
+    'xt',
+    'xta',
+    'xop',
+    'xot',
+    'xnt',
+    'xdc',
+]);
+
+/**
+ * Markers that neither open nor close character formatting and so don't affect nesting (e.g. `\\fig`, custom `\\z` markers).
+ */
+function isIgnoredMarker(name: string): boolean {
+    return (
+        name.includes('-') ||
+        name === 'fig' ||
+        name.startsWith('z') ||
+        name === 'ca' ||
+        name === 'va' ||
+        name === 'vp' ||
+        name === 'rq' ||
+        name === 'cat'
+    );
+}
+
+interface UsfmMarkerToken {
+    index: number;
+    length: number;
+    plus: boolean;
+    name: string;
+    closing: boolean;
+}
+
+type MarkerKind =
+    | 'ignored'
+    | 'note'
+    | 'note-content'
+    | 'character'
+    | 'boundary';
+
+function getMarkerKind(name: string, inNote: boolean): MarkerKind {
+    if (isIgnoredMarker(name)) {
+        return 'ignored';
+    }
+    if (NOTE_MARKERS.has(name)) {
+        return 'note';
+    }
+    if (inNote && NOTE_CONTENT_MARKERS.has(name)) {
+        return 'note-content';
+    }
+    if (NESTABLE_CHARACTER_MARKERS.has(name)) {
+        return 'character';
+    }
+    if (!inNote && name === 'xt') {
+        // \xt can link a reference in the main text too.
+        return 'character';
+    }
+    // Paragraph, verse, chapter and other markers. BibleMultiConverter closes all character formatting at them.
+    return 'boundary';
+}
+
+/**
+ * The character formatting that is open in the main text or in one footnote / cross reference.
+ */
+interface CharacterScope {
+    /**
+     * The name of the note marker (e.g. `f`) or null for the main text.
+     */
+    note: string | null;
+    /**
+     * Whether a note content marker (e.g. `\\ft`) is open. Only used in notes.
+     */
+    noteContentOpen: boolean;
+    /**
+     * The open character markers, from the outermost to the innermost.
+     */
+    open: string[];
+}
+
+/**
+ * Normalizes character markers that are nested in another character marker without the `+` prefix,
+ * following https://ubsicap.github.io/usfm/characters/nesting.html.
+ *
+ * In USFM, a character marker without the `+` prefix closes all character markers that are open. Some texts
+ * (e.g. the Berean Standard Bible) nevertheless write nested markers without it, which loses the outer formatting
+ * after the inner marker. For example, BibleMultiConverter converts
+ * `\\wj For God so loved the world that He gave \\add His\\add* one and only Son\\wj*` so that only
+ * "For God so loved the world that He gave" are words of Jesus.
+ * See https://github.com/HelloAOLab/bible-api/issues/181.
+ *
+ * A character marker without `+` is treated as nested (and the `+` is added to it and its closing marker) when it is
+ * opened inside another character marker and closed before it:
+ *
+ * - In the main text, the outer marker must be closed explicitly after the inner one, in the same verse and paragraph
+ *   (e.g. `\\wj ... \\add His\\add* ...\\wj*`).
+ * - In a footnote or cross reference, the inner marker must be closed before the outer character marker is closed,
+ *   or, if it is directly inside a note content marker like `\\ft`, before the next note content marker or the end of the
+ *   note (e.g. `\\ft Or \\add his\\add* only\\f*`).
+ *
+ * Other markers are left unchanged, so a marker that really ends the previous formatting
+ * (e.g. `\\wj Go.\\wj* \\add He said\\add*`) keeps doing so.
+ *
+ * @param usfm The USFM content.
+ * @returns The USFM content with nested character markers prefixed with `+`.
+ */
+export function normalizeNestedCharacterMarkers(usfm: string): string {
+    const tokens: UsfmMarkerToken[] = [];
+    for (const match of usfm.matchAll(USFM_MARKER_REGEX)) {
+        tokens.push({
+            index: match.index!,
+            length: match[0].length,
+            plus: match[1] === '+',
+            name: match[2],
+            closing: match[3] === '*',
+        });
+    }
+
+    // The indexes of the tokens that need a "+" prefix.
+    const nested = new Set<number>();
+    const base: CharacterScope = {
+        note: null,
+        noteContentOpen: false,
+        open: [],
+    };
+    const scopes: CharacterScope[] = [base];
+
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        const scope = scopes[scopes.length - 1];
+        const kind = getMarkerKind(token.name, scope.note !== null);
+
+        if (kind === 'ignored') {
+            continue;
+        } else if (kind === 'note') {
+            if (!token.closing) {
+                scopes.push({
+                    note: token.name,
+                    noteContentOpen: false,
+                    open: [],
+                });
+            } else if (scope.note === token.name) {
+                scopes.pop();
+            }
+        } else if (kind === 'note-content') {
+            // A note content marker closes all character markers in the note.
+            scope.open = [];
+            scope.noteContentOpen = !token.closing;
+        } else if (kind === 'character') {
+            if (token.closing) {
+                const openIndex = scope.open.lastIndexOf(token.name);
+                if (openIndex >= 0) {
+                    // Closing a marker closes the markers nested in it too.
+                    scope.open.splice(openIndex);
+                }
+            } else if (token.plus) {
+                scope.open.push(token.name);
+            } else {
+                const closingIndex = findNestedClosingMarker(tokens, i, scope);
+                if (closingIndex !== null) {
+                    nested.add(i);
+                    if (!tokens[closingIndex].plus) {
+                        nested.add(closingIndex);
+                    }
+                    scope.open.push(token.name);
+                } else {
+                    // A character marker without "+" closes all character markers.
+                    scope.open = [token.name];
+                }
+            }
+        } else {
+            // BibleMultiConverter closes all character formatting (and unclosed notes) at other markers.
+            scopes.length = 1;
+            base.open = [];
+        }
+    }
+
+    if (nested.size === 0) {
+        return usfm;
+    }
+
+    let result = '';
+    let last = 0;
+    for (const i of [...nested].sort((a, b) => a - b)) {
+        const token = tokens[i];
+        result += usfm.slice(last, token.index + 1) + '+';
+        last = token.index + 1;
+    }
+    return result + usfm.slice(last);
+}
+
+/**
+ * Determines whether the character marker at the given token index (which has no "+" prefix) is nested in the open
+ * character formatting of the given scope.
+ * @returns The index of the token that closes the nested marker, or null if the marker isn't nested.
+ */
+function findNestedClosingMarker(
+    tokens: UsfmMarkerToken[],
+    start: number,
+    scope: CharacterScope
+): number | null {
+    const name = tokens[start].name;
+    const inNote = scope.note !== null;
+    if (scope.open.length === 0 && !(inNote && scope.noteContentOpen)) {
+        return null;
+    }
+    if (scope.open.includes(name)) {
+        // e.g. "\add a \add b\add* c\add*". It's unclear which closing marker belongs to which.
+        return null;
+    }
+
+    let closingIndex: number | null = null;
+    // Markers without "+" that were opened after the marker and not closed yet.
+    // The marker is only nested if they are nested (closed) too.
+    const pending: string[] = [];
+    // The depth of the notes inside the scope that are skipped (e.g. a footnote inside \wj).
+    let noteDepth = 0;
+    for (let i = start + 1; i < tokens.length; i++) {
+        const token = tokens[i];
+        const kind = getMarkerKind(token.name, inNote || noteDepth > 0);
+        if (kind === 'ignored') {
+            continue;
+        }
+        if (noteDepth > 0) {
+            if (kind === 'note') {
+                noteDepth += token.closing ? -1 : 1;
+            } else if (kind === 'boundary') {
+                return null;
+            }
+            continue;
+        }
+        if (kind === 'note') {
+            if (!token.closing) {
+                noteDepth++;
+                continue;
+            }
+            // The end of the note that the marker is in.
+            return inNote &&
+                token.name === scope.note &&
+                closingIndex !== null &&
+                pending.length === 0 &&
+                scope.open.length === 0
+                ? closingIndex
+                : null;
+        }
+        if (kind === 'boundary') {
+            return null;
+        }
+        if (kind === 'note-content') {
+            // The end of the note content marker that the marker is in.
+            return closingIndex !== null &&
+                pending.length === 0 &&
+                scope.open.length === 0
+                ? closingIndex
+                : null;
+        }
+        // A character marker.
+        if (!token.closing) {
+            if (!token.plus) {
+                pending.push(token.name);
+            }
+            continue;
+        }
+        const pendingIndex = pending.lastIndexOf(token.name);
+        if (pendingIndex >= 0) {
+            pending.splice(pendingIndex);
+        } else if (token.name === name) {
+            if (closingIndex === null) {
+                closingIndex = i;
+            }
+        } else if (scope.open.includes(token.name)) {
+            // The outer marker is closed. The marker is nested if it was closed before
+            // and no marker after it ended the outer formatting.
+            return pending.length === 0 ? closingIndex : null;
+        }
+    }
+    return null;
+}
+
+/**
  * The extensions of the files that are treated as USFM by preprocessUsfmDirectory().
  */
 const USFM_EXTENSIONS = new Set(['.usfm', '.sfm']);
@@ -151,14 +504,19 @@ const USFM_EXTENSIONS = new Set(['.usfm', '.sfm']);
  *   The Berean Standard Bible puts these at the end of a chapter whose speech goes on in the next chapter
  *   (e.g. Exodus 26:37 "…cast five bronze bases for them.[’’]") to show where the quotation would close.
  *   Readers see them as stray brackets at the end of the verse.
+ * - Character markers that are nested in another character marker without the `+` prefix
+ *   (e.g. `\\wj ... \\add His\\add* ...\\wj*`) get the prefix, so that the outer formatting isn't lost.
+ *   See normalizeNestedCharacterMarkers().
  *
  * @param usfm The USFM content.
  * @returns The preprocessed USFM content.
  */
 export function preprocessUsfm(usfm: string): string {
-    return usfm
-        .replace(USFM_REF_REGEX, (_match, _plus, text: string) => text)
-        .replace(CHAPTER_END_IMPLIED_QUOTES_REGEX, '');
+    return normalizeNestedCharacterMarkers(
+        usfm
+            .replace(USFM_REF_REGEX, (_match, _plus, text: string) => text)
+            .replace(CHAPTER_END_IMPLIED_QUOTES_REGEX, '')
+    );
 }
 
 /**

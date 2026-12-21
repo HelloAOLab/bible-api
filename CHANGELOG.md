@@ -32,6 +32,7 @@ This is the log of changes for the Free Use Bible API.
     -   `GET /api/c/{commentary}/complete.simple.json` (simplified chapter format)
     -   Commentaries have new `completeCommentaryApiLink` and `simpleCompleteCommentaryApiLink` fields that link to them.
 -   Fixed section headings (`\s`, `\s1`–`\s4`) in the middle of a verse being included in the verse text for translations imported from USX (including the BSB). They are now inline headings (`{ "heading": "..." }`), like they are for USFM. For example, the speaker headings in Song of Songs 1:4.
+-   Fixed words of Jesus (`wordsOfJesus`) and other character formatting ending early when the USFM source nests a character marker inside another one without the `+` prefix (e.g. `\add` inside `\wj` in BSB John 3:16–17). USFM imports now add the prefix to nested character markers before converting them to USX, following the [USFM nesting rules](https://ubsicap.github.io/usfm/characters/nesting.html).
 
 #### :warning: Changes
 

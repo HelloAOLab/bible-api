@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
     getBibleMultiConverterArgs,
+    normalizeNestedCharacterMarkers,
     parseJavaMemorySize,
     preprocessUsfm,
     preprocessUsfmDirectory,
@@ -86,10 +87,140 @@ describe('preprocessUsfm()', () => {
         expect(preprocessUsfm(usfm)).toBe(usfm);
     });
 
+    it('should normalize nested character markers', () => {
+        expect(preprocessUsfm('\\wj He gave \\add His\\add* Son\\wj*')).toBe(
+            '\\wj He gave \\+add His\\+add* Son\\wj*'
+        );
+    });
+
     it('should keep brackets that contain more than closing quotes', () => {
         const usfm =
             '\\v 1 And he said, [“Go.”]\n\\c 2\n\\v 1 Text [a]\n\\c 3\n\\v 1 Empty []';
         expect(preprocessUsfm(usfm)).toBe(usfm);
+    });
+});
+
+describe('normalizeNestedCharacterMarkers()', () => {
+    it('should add + to a character marker that is nested in \\wj (#181)', () => {
+        expect(
+            normalizeNestedCharacterMarkers(
+                '\\v 16 \\wj For God so loved the world that He gave \\add His\\add* one and only\\f + \\fr 3:16 \\ft Or \\fq his only begotten\\f* Son, ... eternal life.\\wj*'
+            )
+        ).toBe(
+            '\\v 16 \\wj For God so loved the world that He gave \\+add His\\+add* one and only\\f + \\fr 3:16 \\ft Or \\fq his only begotten\\f* Son, ... eternal life.\\wj*'
+        );
+    });
+
+    it('should support the examples from the USFM documentation', () => {
+        expect(
+            normalizeNestedCharacterMarkers(
+                "\\v 14 That is why \\bk The Book of the \\nd Lord\\nd*'s Battles\\bk* speaks of"
+            )
+        ).toBe(
+            "\\v 14 That is why \\bk The Book of the \\+nd Lord\\+nd*'s Battles\\bk* speaks of"
+        );
+        expect(
+            normalizeNestedCharacterMarkers(
+                '\\p When the \\nd Lord\\nd* \\f + \\fr 2.4: \\fk the \\nd Lord\\nd*: \\ft this translation employs \\nd Lord\\nd* with capital letters.\\f* God made'
+            )
+        ).toBe(
+            '\\p When the \\nd Lord\\nd* \\f + \\fr 2.4: \\fk the \\+nd Lord\\+nd*: \\ft this translation employs \\+nd Lord\\+nd* with capital letters.\\f* God made'
+        );
+    });
+
+    it('should support multiple levels of nesting', () => {
+        expect(
+            normalizeNestedCharacterMarkers(
+                '\\wj a \\add b \\nd c\\nd* d\\add* e\\wj*'
+            )
+        ).toBe('\\wj a \\+add b \\+nd c\\+nd* d\\+add* e\\wj*');
+    });
+
+    it('should support several nested markers in one outer marker', () => {
+        expect(
+            normalizeNestedCharacterMarkers(
+                '\\wj a \\add b\\add* c \\nd d\\nd* e\\wj* \\add f\\add*'
+            )
+        ).toBe('\\wj a \\+add b\\+add* c \\+nd d\\+nd* e\\wj* \\add f\\add*');
+    });
+
+    it('should support an inner marker that is closed together with the outer marker', () => {
+        expect(
+            normalizeNestedCharacterMarkers('\\wj a \\add b\\add*\\wj*')
+        ).toBe('\\wj a \\+add b\\+add*\\wj*');
+    });
+
+    it('should keep markers that are already nested with +', () => {
+        const usfm = '\\wj a \\+add b\\+add* c \\+nd d\\wj* e';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should keep markers that are not inside another character marker', () => {
+        const usfm =
+            '\\v 1 \\wj Go.\\wj* \\add He said\\add* \\nd Lord\\nd*\n\\p \\add a\\add*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should keep a marker that ends the previous formatting', () => {
+        // The \wj is never closed after the \add, so the \add ends it.
+        const usfm = '\\v 1 \\wj Go \\add away\\add* now\n\\v 2 Next\\wj*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should not nest across verses or paragraphs', () => {
+        const usfm =
+            '\\v 1 \\wj a \\add b\n\\v 2 c\\add* d\\wj*\n\\p \\wj e \\add f\n\\p g\\add* h\\wj*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should not nest a marker that is never closed', () => {
+        const usfm = '\\wj a \\add b c\\wj*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should not nest a marker that is followed by a marker without + that ends the outer marker', () => {
+        const usfm = '\\wj a \\add b\\add* \\nd c\\nd* d\\wj*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(
+            '\\wj a \\+add b\\+add* \\+nd c\\+nd* d\\wj*'
+        );
+        const notNested = '\\wj a \\add b\\add* \\nd c d\\wj*';
+        expect(normalizeNestedCharacterMarkers(notNested)).toBe(notNested);
+    });
+
+    it('should not nest a marker inside the same marker', () => {
+        const usfm = '\\add a \\add b\\add* c\\add*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should not count closing markers inside a footnote for the main text', () => {
+        const usfm = '\\wj a \\add b \\f + \\ft x\\add*\\f* c\\wj*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should keep the main text formatting separate from footnotes', () => {
+        expect(
+            normalizeNestedCharacterMarkers(
+                '\\wj a\\f + \\fr 1:1 \\ft see \\add b\\add* c\\f* d \\add e\\add* f\\wj*'
+            )
+        ).toBe(
+            '\\wj a\\f + \\fr 1:1 \\ft see \\+add b\\+add* c\\f* d \\+add e\\+add* f\\wj*'
+        );
+    });
+
+    it('should not nest note markers or markers that are closed after the next note marker', () => {
+        const usfm =
+            '\\f + \\fr 1:1 \\ft see \\fv 2\\fv* and \\add x \\fq y\\add*\\f*';
+        expect(normalizeNestedCharacterMarkers(usfm)).toBe(usfm);
+    });
+
+    it('should ignore milestones and attributes', () => {
+        expect(
+            normalizeNestedCharacterMarkers(
+                '\\qt-s |who="Jesus"\\*\\wj a \\w grace|lemma="charis"\\w* b\\wj*\\qt-e\\*'
+            )
+        ).toBe(
+            '\\qt-s |who="Jesus"\\*\\wj a \\+w grace|lemma="charis"\\+w* b\\wj*\\qt-e\\*'
+        );
     });
 });
 
