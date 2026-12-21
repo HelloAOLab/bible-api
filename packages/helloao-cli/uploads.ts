@@ -158,7 +158,10 @@ export async function uploadApiFilesFromDatabase(
     await serializeAndUploadDatasets(
         dest,
         loadDatasets(db, pageSize, options.translations),
-        options
+        {
+            ...options,
+            includeSpurgeonSermons: !options.translations?.length,
+        }
     );
 
     if (options.generateOpenApiDocument !== false) {

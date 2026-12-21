@@ -10,6 +10,7 @@ import {
     generateApiForDataset,
     GenerateApiOptions,
     generateFilesForApi,
+    spurgeonSermonsFile,
 } from '@helloao/tools/generation/api.js';
 import { PrismaClient } from './prisma-gen/client.js';
 import * as database from './db.js';
@@ -663,6 +664,14 @@ async function buildMergedFiles(
         if (file) {
             files.push(file);
         }
+    }
+
+    const sermons = spurgeonSermonsFile();
+    const sermonsFile = await serializeFile(sermons.path, sermons.content, {
+        pretty: config.pretty,
+    });
+    if (sermonsFile) {
+        files.push(sermonsFile);
     }
 
     if (config.generateOpenApiDocument !== false) {

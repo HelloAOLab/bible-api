@@ -3588,6 +3588,11 @@ export interface GenerateApiOptions {
     pathPrefix?: string;
 
     /**
+     * Include the hosted Spurgeon collection link with a full API export.
+     */
+    includeSpurgeonSermons?: boolean;
+
+    /**
      * Whether to generate complete translation files for each translation.
      */
     generateCompleteTranslationFiles?: boolean;
@@ -5630,6 +5635,29 @@ export async function* generateOutputFilesFromDatasets(
 
         yield files;
     }
+
+    if (options?.includeSpurgeonSermons) {
+        yield [spurgeonSermonsFile(options.pathPrefix)];
+    }
+}
+
+export const spurgeonSermonsPath = '/api/spurgeon-sermons.json';
+
+export const ApiSpurgeonSermonsSchema = z.object({
+    id: z.literal('spurgeon-sermons'),
+    title: z.string(),
+    catalogUrl: z.url(),
+});
+
+/** Links to the separately hosted collection without importing its content. */
+export function spurgeonSermonsFile(pathPrefix = ''): OutputFile {
+    const resource: z.infer<typeof ApiSpurgeonSermonsSchema> = {
+        id: 'spurgeon-sermons',
+        title: 'Spurgeon Sermons',
+        catalogUrl:
+            'https://audio.bible.helloao.org/api/c/spurgeon-sermons/index.json',
+    };
+    return jsonFile(`${pathPrefix}${spurgeonSermonsPath}`, resource);
 }
 
 /**

@@ -1,8 +1,10 @@
 import {
+    ApiSpurgeonSermonsSchema,
     completeTranslationApiLink,
     GenerateApiOptions,
     generateApiForDataset,
     generateFilesForApi,
+    generateOutputFilesFromDatasets,
     replaceSpacesWithUnderscores,
 } from './api.js';
 import Genesis from '../../../bible/bsb/01GENBSB.usfm';
@@ -17,6 +19,34 @@ import {
 } from './common-types.js';
 import { DOMParser, Element, Node } from 'linkedom';
 import { unparse } from 'papaparse';
+
+it('publishes the sermon catalog link once for a complete API export', async () => {
+    async function* datasets(): AsyncGenerator<DatasetOutput> {
+        yield { translations: [], commentaries: [] };
+        yield { translations: [], commentaries: [] };
+    }
+
+    const links: OutputFile[] = [];
+    for await (const files of generateOutputFilesFromDatasets(datasets(), {
+        includeSpurgeonSermons: true,
+        pathPrefix: '/preview',
+    })) {
+        links.push(
+            ...files.filter((file) =>
+                file.path.endsWith('/spurgeon-sermons.json')
+            )
+        );
+    }
+
+    expect(links).toHaveLength(1);
+    expect(links[0].path).toBe('/preview/api/spurgeon-sermons.json');
+    expect(ApiSpurgeonSermonsSchema.parse(links[0].content)).toEqual({
+        id: 'spurgeon-sermons',
+        title: 'Spurgeon Sermons',
+        catalogUrl:
+            'https://audio.bible.helloao.org/api/c/spurgeon-sermons/index.json',
+    });
+});
 
 describe('replaceSpacesWithUnderscores()', () => {
     const cases = [
