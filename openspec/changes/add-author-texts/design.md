@@ -1,0 +1,179 @@
+## Context
+
+- Translations live at `/api/{translation}/…`, commentaries at `/api/c/{commentary}/…` and datasets at `/api/d/{dataset}/…`. Each has an `available_*.json` index at `/api/`.
+- A chapter carries `thisChapterAudioLinks: Record<reader, url>` and `thisChapterAudioTimings: Record<reader, link>`, plus the next and previous chapters' maps. A timings file (`{chapter}.{reader}.audioTimings.json`) lists the second at which each verse starts.
+- Audio sources are plain data in `generation/audio-translations.ts` (`AudioSource`: `free-use-bible-api` or `open-bible-filename`). `audio.ts` turns them into URLs. API-hosted audio is at `https://audio.bible.helloao.org/api/{translation}/{book}/{chapter}/audio/{reader}.mp3`.
+- The DB has `ChapterAudioUrl` and `ChapterAudioTiming` keyed by `(translationId, bookId, number, reader)`. Translation hashes include audio sources and timings, so changing them re-uploads only the affected translation.
+- The `chapter-paragraphs` change showed that adding a content member breaks strict clients (the Kotlin `sealed interface` without a default). The Kotlin generator now emits `Unknown<Name>` fallbacks. This design relies on those fallbacks from the start.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Store and serve texts that aren't tied to the Bible's structure, grouped by author, with a URL shape of `/api/t/{author}/{id}/{partNumber}.json`.
+- Let clients play and follow audio with the same code they use for chapter audio.
+- Allow many authors per part.
+- Give each text an optional date and location.
+- Ship plain text now, in a content format that can gain formatting later without a breaking change.
+
+**Non-Goals:**
+
+- Formatted sources (Markdown, HTML, USFM) and the block types they would need. They're sketched in "Future formatting" only so the shape doesn't rule them out.
+- A `.simple.json` variant, Typesense search, or Bible-reference links.
+- Audio-only parts (see Open Questions).
+- Editing texts through the API: like everything else here, the API is a set of static, generated files.
+
+## Decisions
+
+### 1. Routes and the `t` prefix
+
+| File                                                                                 | Contents                                                              |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `/api/available_authors.json`                                                        | `{ authors: Author[] }`                                               |
+| `/api/t/{author}/texts.json`                                                         | `{ author, texts: AuthorText[], contributions: AuthorTextSummary[] }` |
+| `/api/t/{author}/{id}/{partNumber}.json`                                             | `AuthorTextPart`                                                      |
+| `/api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json`                        | `AuthorTextPartAudioTimings`                                          |
+| `https://audio.bible.helloao.org/api/t/{author}/{id}/{partNumber}/audio/{audio}.mp3` | API-hosted audio                                                      |
+
+`t` sits beside `c` and `d`. One-letter prefixes avoid clashes with translation IDs, which are case sensitive and appear at `/api/{translation}`. No translation is named `t`, and the sync SHALL refuse a translation with that ID.
+The index is called `available_authors.json`, not `available_texts.json`, because authors are what clients browse first. A text's list of parts sits in `texts.json` so that showing an author's page takes one request.
+_Alternative:_ a `/api/t/{author}/{id}.json` per text. That's one more request per text, and most authors have tens of texts, not thousands. If `texts.json` gets too big, a per-text file can be added later without changing the part files.
+
+### 2. IDs
+
+Author IDs and text IDs SHALL match `^[a-z0-9][a-z0-9_-]*$`. Text IDs are unique within an author. Part numbers are whole numbers from `1` to `numberOfParts`, with no gaps, so a client can compute the next and previous part. Each part also links to them, like chapters do.
+Lowercase slugs keep URLs stable and avoid case-only clashes on case-insensitive file systems and buckets.
+
+### 3. One owning author, many credited authors
+
+The `{author}` in a URL is the text's **owner**: the collection it is published under (usually a preacher or ministry). Each part has `authors: AuthorCredit[]`, which lists one or more authors in order. The owner doesn't have to be credited. For example, a ministry may own a guest speaker's sermon.
+
+```ts
+interface AuthorCredit {
+    id: string; // an Author.id in available_authors.json
+    name: string; // copied from the author, so a part can be shown alone
+    role?: string; // e.g. 'speaker', 'author', 'translator', 'interpreter'
+}
+```
+
+Every credited author SHALL be a record in `available_authors.json`, even if they own no texts. Their `texts.json` then has an empty `texts` array and lists the text under `contributions`, with links to the owner's files. Files are never copied under a second author.
+`AuthorText` has `authors: AuthorCredit[]`, which merges the credits of every part (each author once, in order of first appearance). Clients can show an author list without loading each part.
+`role` is free text with suggested values (`speaker`, `author`, `translator`, `interpreter`, `editor`), not an enum. New roles shouldn't break clients.
+_Alternative:_ a many-to-many with no owner, so URLs like `/api/t/{id}/…` aren't grouped. That breaks the URL the request asks for, and leaves no clear place for a text's files or its licence.
+
+### 4. Date and location
+
+```ts
+interface AuthorTextLocation {
+    name: string; // e.g. 'Grace Community Church'
+    locality?: string; // city or town
+    region?: string; // state, province
+    country?: string; // ISO 3166-1 alpha-2, e.g. 'US'
+    latitude?: number; // WGS 84
+    longitude?: number;
+}
+```
+
+`date` is an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with an offset (`2024-03-17T10:30:00-05:00`). A date-time SHALL have an offset, so the local time where the text was delivered is kept. Unknown is `null`, not a made-up day.
+Both are on the text. A part MAY override either one, for example day 2 of a conference. In a part file, `date` and `location` are the values that apply to that part (the override, or the text's value), so clients don't need to merge them.
+_Alternative:_ split `year`/`month`/`day` fields. ISO strings sort and parse with standard tools, and their length shows the precision.
+
+### 5. Part content: blocks of inline items
+
+```ts
+type AuthorTextContent = AuthorTextParagraph; // more block types later
+
+interface AuthorTextParagraph {
+    type: 'paragraph';
+    content: AuthorTextInline[];
+}
+
+type AuthorTextInline = string | InlineLineBreak; // InlineLineBreak = { lineBreak: true }
+```
+
+This follows chapter content: an array of typed items with a `type` field, and inline content as an array of strings or objects. It reuses `InlineLineBreak` so renderers can share code.
+Plain-text sources are converted like this:
+
+- Line endings are normalised to `\n`, and leading and trailing blank lines are removed.
+- One or more blank lines (lines with only whitespace) end a paragraph.
+- A single `\n` inside a paragraph becomes `{ lineBreak: true }`.
+- Runs of spaces and tabs inside a line are kept, but trailing whitespace on each line is removed.
+- An empty source produces `content: []`, and the import warns.
+  _Alternative:_ a single `text: string`. That's simpler today, but formatting would then need a second field or a breaking change. Making paragraphs into blocks now is also what timings need (decision 7).
+
+### 6. Forward compatibility
+
+Requirements on clients, written into the docs and the OpenAPI descriptions:
+
+- Skip any block whose `type` isn't known.
+- Render any inline object that isn't known but has a string `text` as that text. Ignore any other unknown inline object.
+- Ignore unknown fields.
+  The generated clients do this through the existing fallbacks (Kotlin `Unknown<Name>` members, Swift `case unknown(JSONValue)`): the block union is a discriminated union on `type`, and the inline union is shape-based. Adding a block or inline type is therefore not a breaking change, and doesn't need SDKs to be released in a particular order.
+
+### 7. Audio links and timings
+
+The part file has the same fields as a chapter, renamed from "chapter" to "part":
+
+```ts
+thisPartAudioLinks: Record<string, string>;            // audio ID -> URL
+thisPartAudioTimings: Record<string, string>;          // audio ID -> timings file link
+nextPartAudioLinks / previousPartAudioLinks: Record<string, string> | null;
+nextPartAudioTimings / previousPartAudioTimings: Record<string, string> | null;
+```
+
+The key is an **audio ID** (for example `original`, `spa-interpreted`) instead of a reader. Most recordings have one voice, and an interpreted version is a second recording. The OpenAPI document gives it its own schema, `AuthorTextPartAudioLinks`, with the same `Record<string, string>` shape as `TranslationBookChapterAudioLinks`, so a client's audio player can take either one.
+Each audio entry also has optional metadata in `thisPartAudio: Record<string, AuthorTextPartAudio>`, `{ language?: string; durationSeconds?: number; isTranscriptSource?: boolean }`. `isTranscriptSource` marks the recording that the text is a transcript of. A text that was written, not transcribed, has none.
+Audio sources are declared as data (`generation/text-audio.ts`, data only, left out of the processor code hash like `audio-translations.ts`). They are keyed by author, then text, then audio ID, and use the existing `AudioSource` union plus a new `{ type: 'url', urls: Record<partNumber, string> }` member for external files that don't follow a naming pattern. Files from `free-use-bible-api` sources are found at the path in decision 1.
+The timings file lists the time, in seconds, that each **content block** starts, indexed like `content` (`blocks: number[]`, `blocks.length === content.length`). A block's end is the next block's start, or the end of the file for the last block. This matches verse timings and lets a reader highlight paragraphs. Finer timings (sentence or word) can be added later as optional fields.
+_Alternative:_ timings keyed by character offset. More precise, but nothing produces them yet, and they would break whenever the text's formatting changed.
+
+### 8. Licence and language
+
+`Author` has `id`, `name`, `website?`, `description?`, `imageUrl?` and `numberOfTexts`.
+`AuthorText` has the licence fields from `Translation` (`licenseUrl`, `licenseNotes?`, `licenseNotice?`, `license?`), plus `language` (ISO 639-3, like translations), `textDirection`, `title`, `description?`, `date`, `location`, `authors`, `numberOfParts`, `parts: { number, title?, link }[]`, `firstPartApiLink` and `lastPartApiLink`.
+The licence is per text, because one author's works can be licensed in different ways.
+
+### 9. Source format and import
+
+```
+texts/{author}/author.json          { name, website?, description?, imageUrl? }
+texts/{author}/{id}/text.json       { title, language, license…, date?, location?, description?, authors?, parts?: { [n]: { title?, date?, location?, authors? } } }
+texts/{author}/{id}/{n}.txt         plain text of part n (UTF-8)
+```
+
+`authors` in `text.json` is the default credit list for every part, and a part entry can replace it. If neither gives one, the part is credited to the owning author with no role. `pnpm cli import-texts <dir>` checks IDs, part numbering, that each credited author exists, date formats and country codes. It loads everything into the DB in one transaction, and reports problems with the file path and field.
+A future formatted source would sit next to the `.txt` with another extension (`{n}.md`). Only one source per part is allowed.
+
+### 10. Storage
+
+New Prisma models, following the chapter audio models:
+
+- `Author(id, name, website?, description?, imageUrl?)`
+- `AuthorText(authorId, id, title, language, textDirection, description?, date?, locationJson?, license fields, sha256)` with id `(authorId, id)`
+- `AuthorTextPart(authorId, textId, number, title?, date?, locationJson?, contentJson, sha256)` with id `(authorId, textId, number)`
+- `AuthorTextPartCredit(authorId, textId, number, order, creditedAuthorId, role?)` with id `(authorId, textId, number, order)`
+- `AuthorTextPartAudioUrl(authorId, textId, number, audio, url, metadataJson?)`
+- `AuthorTextPartAudioTiming(authorId, textId, number, audio, timingsJson)`
+
+Content is stored as JSON, like chapters. Each author's hash covers their texts, parts, credits, audio sources and timings, so the sync re-uploads only the authors that changed. A credited author's `texts.json` also depends on the texts they contribute to, so those are included in their hash too.
+
+### Future formatting (not part of this change)
+
+Expected additions, all safe under decision 6:
+
+- Blocks: `{ type: 'heading', level?, content }`, `{ type: 'quote', content }`, `{ type: 'list', ordered, items }`, `{ type: 'footnotes' }`.
+- Inline: `{ text, bold?, italic?, underline? }`, `{ text, reference: VerseRef }` (a link to `/api/{translation}/{book}/{chapter}.json`), `{ noteId }`.
+- Sources: a small Markdown subset mapped onto these blocks.
+
+## Risks / Trade-offs
+
+- **The URL depends on the owner.** Moving a text to another author changes its URL. → The owner is the publishing collection, not a person, so it rarely changes. Redirects are out of scope.
+- **`texts.json` size.** An author with a thousand sermons gives a large file. → Parts are listed with only number, title and link. A per-text file can be added later (decision 1).
+- **Credited authors' hashes depend on other authors' texts.** → Covered by decision 10. A test checks that editing a text re-hashes every author it credits.
+- **Old SDKs.** Generated SDKs built before this change simply have no texts API. They don't fail on it.
+
+## Open Questions
+
+- Should a part be allowed to have audio but no text, so it's audio-only until a transcript exists? This design requires text. Allowing audio-only would make `content` empty and leave timings undefined.
+- Should a translated sermon be its own text with a `translationOf: { author, id }` link, or a language variant inside one text? This design assumes its own text, with no link field yet.
+- Is `available_authors.json` the right index name, or should it be `available_texts.json` to match the section?
