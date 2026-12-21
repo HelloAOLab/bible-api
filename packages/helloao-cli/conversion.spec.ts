@@ -7,6 +7,7 @@ import {
     parseJavaMemorySize,
     preprocessUsfm,
     preprocessUsfmDirectory,
+    splitCharacterMarkersAtVerses,
 } from './conversion.js';
 
 describe('preprocessUsfm()', () => {
@@ -90,6 +91,12 @@ describe('preprocessUsfm()', () => {
     it('should normalize nested character markers', () => {
         expect(preprocessUsfm('\\wj He gave \\add His\\add* Son\\wj*')).toBe(
             '\\wj He gave \\+add His\\+add* Son\\wj*'
+        );
+    });
+
+    it('should split character markers at verses before normalizing nested markers', () => {
+        expect(preprocessUsfm('\\v 1 \\wj a \\add b\\add* \\v 2 c\\wj*')).toBe(
+            '\\v 1 \\wj a \\+add b\\+add*\\wj* \\v 2 \\wj c\\wj*'
         );
     });
 
@@ -220,6 +227,61 @@ describe('normalizeNestedCharacterMarkers()', () => {
             )
         ).toBe(
             '\\qt-s |who="Jesus"\\*\\wj a \\+w grace|lemma="charis"\\+w* b\\wj*\\qt-e\\*'
+        );
+    });
+});
+
+describe('splitCharacterMarkersAtVerses()', () => {
+    it('should split \\wj at verse markers (BSB John 7:16-19)', () => {
+        expect(
+            splitCharacterMarkersAtVerses(
+                '\\p \\wj \\v 16 “My teaching is not My own,”\\wj* Jesus replied. \\wj “It comes from Him who sent Me. \\v 17 If anyone desires to do His will. \\v 18 He who speaks. \\v 19 Why are you trying to kill Me?”\\wj*\n\\p \\v 20 “You have a demon,”'
+            )
+        ).toBe(
+            '\\p \\v 16 \\wj “My teaching is not My own,”\\wj* Jesus replied. \\wj “It comes from Him who sent Me.\\wj* \\v 17 \\wj If anyone desires to do His will.\\wj* \\v 18 \\wj He who speaks.\\wj* \\v 19 \\wj Why are you trying to kill Me?”\\wj*\n\\p \\v 20 “You have a demon,”'
+        );
+    });
+
+    it('should split nested markers and keep their + prefix', () => {
+        expect(
+            splitCharacterMarkersAtVerses(
+                '\\v 1 \\wj a \\+add b \\v 2 c\\+add* d\\wj*'
+            )
+        ).toBe(
+            '\\v 1 \\wj a \\+add b\\+add*\\wj* \\v 2 \\wj \\+add c\\+add* d\\wj*'
+        );
+    });
+
+    it('should support verse ranges and verses without a space after the number', () => {
+        expect(
+            splitCharacterMarkersAtVerses('\\v 1 \\wj a\n\\v 2-3\nb\\wj*')
+        ).toBe('\\v 1 \\wj a\\wj*\n\\v 2-3 \\wj \nb\\wj*');
+    });
+
+    it('should not reopen a marker for an empty verse', () => {
+        expect(
+            splitCharacterMarkersAtVerses('\\v 1 \\wj a \\v 2 \\v 3 b\\wj*')
+        ).toBe('\\v 1 \\wj a\\wj* \\v 2 \\v 3 \\wj b\\wj*');
+    });
+
+    it('should leave markers that are closed in the same verse unchanged', () => {
+        const usfm =
+            '\\p \\v 1 \\wj a\\wj* b \\v 2 \\wj c \\add d\\add*\\wj*\n\\p \\v 3 \\wj e\\wj*';
+        expect(splitCharacterMarkersAtVerses(usfm)).toBe(usfm);
+    });
+
+    it('should leave markers that are not closed before the next paragraph unchanged', () => {
+        const usfm = '\\p \\v 1 \\wj a \\v 2 b\n\\p \\v 3 c\\wj*';
+        expect(splitCharacterMarkersAtVerses(usfm)).toBe(usfm);
+    });
+
+    it('should skip footnotes', () => {
+        expect(
+            splitCharacterMarkersAtVerses(
+                '\\v 1 \\wj a\\f + \\fr 1:1 \\ft x \\fv 2\\fv* y\\f* \\v 2 b\\f + \\ft z\\wj* q\\f* c\\wj*'
+            )
+        ).toBe(
+            '\\v 1 \\wj a\\f + \\fr 1:1 \\ft x \\fv 2\\fv* y\\f*\\wj* \\v 2 \\wj b\\f + \\ft z\\wj* q\\f* c\\wj*'
         );
     });
 });
