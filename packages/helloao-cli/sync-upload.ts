@@ -13,18 +13,17 @@ import {
 } from '@helloao/tools/generation/api.js';
 import { PrismaClient } from './prisma-gen/client.js';
 import * as database from './db.js';
-import {
-    mergeFileContents,
-    SerializedFile,
-    serializeFile,
-    Uploader,
-} from './files.js';
+import { SerializedFile, serializeFile, Uploader } from './files.js';
 import {
     createUploader,
     UploadApiOptions,
     uploadFilesUsingUploader,
 } from './uploads.js';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
+import {
+    buildMergedFileContents,
+    splitMergableFiles,
+} from '@helloao/tools/publishing/merge.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
 
@@ -447,13 +446,9 @@ async function uploadItems(
             const api = generateApiForDataset(output, apiOptions);
             const files = generateFilesForApi(api);
 
-            const merged: Record<string, any> = {};
+            const { files: ownFiles, merged } = splitMergableFiles(files);
             const serialized: SerializedFile[] = [];
-            for (let file of files) {
-                if (file.mergable) {
-                    merged[file.path] = file.content;
-                    continue;
-                }
+            for (let file of ownFiles) {
                 const s = await serializeFile(file.path, file.content, {
                     pretty: generateOptions.pretty,
                 });
@@ -588,24 +583,6 @@ async function uploadMergedFiles(
 }
 
 /**
- * Gets a copy of the given mergable file content (like `{ translations: [...] }`) with its lists emptied.
- */
-function emptyLists(content: any): any {
-    if (Array.isArray(content)) {
-        return [];
-    }
-    if (content && typeof content === 'object') {
-        return Object.fromEntries(
-            Object.entries(content).map(([key, value]) => [
-                key,
-                emptyLists(value),
-            ])
-        );
-    }
-    return content;
-}
-
-/**
  * Builds the mergable files (like available_translations.json) from the parts that were recorded for each item in the destination,
  * and the OpenAPI document, if enabled.
  * Items are merged in order of their kind and ID, so the files only change when the items do.
@@ -626,38 +603,16 @@ async function buildMergedFiles(
         mergedJson: string;
     }[];
 
-    const contents = new Map<string, any[]>();
-    // The files that only removed items contributed to, with their lists emptied,
-    // so that the files stop listing the removed items instead of being left as they were.
-    const emptied = new Map<string, any>();
-    for (let row of rows) {
-        const merged = JSON.parse(row.mergedJson) as Record<string, any>;
-        if (!presentKeys.has(`${row.itemKind}:${row.itemId}`)) {
-            for (let [p, content] of Object.entries(merged)) {
-                emptied.set(p, emptyLists(content));
-            }
-            continue;
-        }
-        for (let [p, content] of Object.entries(merged)) {
-            let list = contents.get(p);
-            if (!list) {
-                list = [];
-                contents.set(p, list);
-            }
-            list.push(content);
-        }
-    }
-    for (let [p, content] of emptied) {
-        if (!contents.has(p)) {
-            contents.set(p, [content]);
-        }
-    }
+    const merged = buildMergedFileContents(
+        rows.map((row) => ({
+            merged: JSON.parse(row.mergedJson) as Record<string, unknown>,
+            present: presentKeys.has(`${row.itemKind}:${row.itemId}`),
+        }))
+    );
 
     const files: SerializedFile[] = [];
-    for (let [p, list] of [...contents.entries()].sort(([a], [b]) =>
-        a < b ? -1 : a > b ? 1 : 0
-    )) {
-        const file = await serializeFile(p, mergeFileContents(list), {
+    for (let { path: p, content } of merged) {
+        const file = await serializeFile(p, content, {
             pretty: config.pretty,
         });
         if (file) {

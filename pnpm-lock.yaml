@@ -266,9 +266,15 @@ importers:
 
     packages/helloao-tools:
         dependencies:
+            aws4fetch:
+                specifier: 1.0.20
+                version: 1.0.20
             es-toolkit:
                 specifier: 1.46.1
                 version: 1.46.1
+            hash.js:
+                specifier: 1.1.7
+                version: 1.1.7
             papaparse:
                 specifier: 5.4.1
                 version: 5.4.1
@@ -279,9 +285,6 @@ importers:
             '@types/jest':
                 specifier: ^29.4.0
                 version: 29.5.14
-            hash.js:
-                specifier: 1.1.7
-                version: 1.1.7
             linkedom:
                 specifier: 0.18.4
                 version: 0.18.4
@@ -5252,6 +5255,12 @@ packages:
                 integrity: sha512-NZKeq9AfyQvEeNlN0zSYAaWrmBffJh3IELMZfRpJVWgrpEbtEpnjvzqBPf+mxoI287JohRDoa+/nsfqqiZmF6g==,
             }
         engines: { node: '>= 6.0.0' }
+
+    aws4fetch@1.0.20:
+        resolution:
+            {
+                integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==,
+            }
 
     axios@1.13.5:
         resolution:
@@ -14984,6 +14993,8 @@ snapshots:
             postcss-value-parser: 4.2.0
 
     aws-ssl-profiles@1.1.2: {}
+
+    aws4fetch@1.0.20: {}
 
     axios@1.13.5:
         dependencies:

@@ -1,0 +1,10 @@
+{
+    "id": "eng_gld",
+    "name": "Golden English Fixture",
+    "englishName": "Golden English Fixture",
+    "shortName": "GLD",
+    "language": "eng",
+    "direction": "ltr",
+    "licenseUrl": "https://example.com/public-domain",
+    "website": "https://example.com/golden"
+}

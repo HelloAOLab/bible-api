@@ -1,0 +1,10 @@
+{
+    "id": "heb_gld",
+    "name": "Golden Hebrew Fixture",
+    "englishName": "Golden Hebrew Fixture",
+    "shortName": "HGLD",
+    "language": "heb",
+    "direction": "rtl",
+    "licenseUrl": "https://example.com/public-domain",
+    "website": "https://example.com/golden-hebrew"
+}

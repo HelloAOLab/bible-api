@@ -1,0 +1,27 @@
+{
+    // Type-checks the publishing module with the settings that the publisher Worker uses
+    // (see design decision 15 in openspec/changes/add-publishing-service/design.md):
+    // stricter than tsconfig.base.json, and without Node.js types, so code that only works in Node.js fails to compile.
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "lib": ["ES2022", "WebWorker"],
+        "types": [],
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "verbatimModuleSyntax": true,
+        "isolatedModules": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "noEmit": true
+    },
+    "include": ["./*.ts"],
+    "exclude": ["./*.spec.ts"]
+}

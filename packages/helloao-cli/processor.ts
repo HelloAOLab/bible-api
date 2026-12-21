@@ -1,4 +1,9 @@
-import { createHash } from 'node:crypto';
+import {
+    CodeHashes,
+    UPLOAD_VERSION,
+    getGeneratorVersion as getSharedGeneratorVersion,
+    hashJson,
+} from '@helloao/tools/publishing/versions.js';
 import { PARSER_VERSION } from '@helloao/tools/parser/usx-parser.js';
 import { LOCKMAN_PARSER_VERSION } from '@helloao/tools/parser/lockman-parser.js';
 import { DATASET_VERSION } from '@helloao/tools/generation/dataset.js';
@@ -11,40 +16,10 @@ import { GenerateApiOptions } from '@helloao/tools/generation/api.js';
  */
 declare const __HELLOAO_CODE_HASHES__: CodeHashes;
 
-/**
- * The hashes of each group of processing code.
- */
-export interface CodeHashes {
-    /**
-     * The hash of the code that parses translations and commentaries (@helloao/tools/generation/dataset.ts and its imports).
-     */
-    dataset: string;
-
-    /**
-     * The hash of the code that generates the Theographic dataset.
-     */
-    theographic: string;
-
-    /**
-     * The hash of the code that generates the interlinear and lexicon datasets.
-     */
-    interlinear: string;
-
-    /**
-     * The hash of the code that generates the History Globe dataset.
-     */
-    historyGlobe: string;
-
-    /**
-     * The hash of the code that generates the verse of the day dataset (including the list of verses).
-     */
-    verseOfTheDay: string;
-
-    /**
-     * The hash of the code that generates the API files (@helloao/tools/generation/api.ts and its imports).
-     */
-    api: string;
-}
+// The code hashes, the upload version and the generator version are shared with the publisher,
+// so that both compute the same generator version for the same code and options.
+export type { CodeHashes };
+export { UPLOAD_VERSION };
 
 /**
  * The version of the code in this package that imports the processed sources into the database.
@@ -52,13 +27,6 @@ export interface CodeHashes {
  * so that every source gets re-imported on the next sync.
  */
 export const IMPORT_VERSION = 1;
-
-/**
- * The version of the code in this package that generates and uploads the API files during a sync.
- * Increment this when a change causes different files to be generated for the same database,
- * so that every item gets re-uploaded on the next sync.
- */
-export const UPLOAD_VERSION = 1;
 
 /**
  * The version of the code in this package that loads API files (see the load*FromDirectory functions in files.ts).
@@ -152,23 +120,5 @@ export function getGeneratorVersion(
     options: GenerateApiOptions & { pretty?: boolean },
     codeHashes: CodeHashes | null = getCodeHashes()
 ): string {
-    return hashJson({
-        upload: UPLOAD_VERSION,
-        code: codeHashes?.api ?? null,
-        options: {
-            pretty: !!options.pretty,
-            useCommonName: !!options.useCommonName,
-            generateAudioFiles: !!options.generateAudioFiles,
-            generateCompleteTranslationFiles:
-                !!options.generateCompleteTranslationFiles,
-            generateCompleteCommentaryFiles:
-                !!options.generateCompleteCommentaryFiles,
-            generateSimpleChapterFiles: !!options.generateSimpleChapterFiles,
-            pathPrefix: options.pathPrefix ?? '',
-        },
-    });
-}
-
-function hashJson(value: unknown): string {
-    return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    return getSharedGeneratorVersion(options, codeHashes);
 }

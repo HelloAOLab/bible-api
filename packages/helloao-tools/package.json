@@ -54,6 +54,16 @@
                 "default": "./dist/cjs/parser/*.cjs"
             }
         },
+        "./publishing/*.js": {
+            "import": {
+                "types": "./dist/types/publishing/*.d.ts",
+                "default": "./dist/esm/publishing/*.js"
+            },
+            "require": {
+                "types": "./dist/types/publishing/*.d.ts",
+                "default": "./dist/cjs/publishing/*.cjs"
+            }
+        },
         "./generation/*.js": {
             "import": {
                 "types": "./dist/types/generation/*.d.ts",
@@ -69,14 +79,15 @@
     "author": "Kallyn Gowdy <kal@helloao.org>",
     "license": "MIT",
     "dependencies": {
+        "aws4fetch": "1.0.20",
         "es-toolkit": "1.46.1",
-        "zod": "^4.4.3",
-        "papaparse": "5.4.1"
+        "hash.js": "1.1.7",
+        "papaparse": "5.4.1",
+        "zod": "^4.4.3"
     },
     "devDependencies": {
         "@types/jest": "^29.4.0",
         "linkedom": "0.18.4",
-        "hash.js": "1.1.7",
         "zod-openapi": "5.4.6"
     },
     "files": [
