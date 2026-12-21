@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { parseJavaMemorySize } from './conversion.js';
 import {
     sourceAllTranslations,
     SourceAllTranslationsOptions,
@@ -15,6 +16,7 @@ export type SourceConfigSourceType =
     | 'fetch-bible'
     | 'osis'
     | 'bsb'
+    | 'ibt'
     | 'open-bible';
 
 /**
@@ -27,6 +29,7 @@ export interface SourceConfigSource {
      * - `fetch-bible`: the translations from the fetch.bible collection that eBible doesn't provide.
      * - `osis`: the pinned OSIS translations (see fetch-osis-translations).
      * - `bsb`: the Berean Standard Bible from bereanbible.com (see fetch-bsb).
+     * - `ibt`: the translations of the Institute for Bible Translation from ibtrussia.org (see fetch-ibt-translations).
      * - `open-bible`: scans https://open.bible/bibles for translations that are not in the API or that have more books than the API (see scan-open-bible).
      *   Nothing is imported from it: its path holds the scan state, history, report, and the files that were downloaded to count books.
      */
@@ -68,6 +71,12 @@ export interface SourceConfigSource {
      * The branch (or other git ref) of the fetch.bible collection. Only for `fetch-bible` sources.
      */
     ref?: string;
+
+    /**
+     * Whether every translation in the IBT catalog should be downloaded, instead of only the ones that are included by default
+     * (the ones whose EPUB states the CC BY-NC-ND 4.0 license). Check the license of each one before publishing it. Only for `ibt` sources.
+     */
+    all?: boolean;
 }
 
 /**
@@ -101,6 +110,11 @@ export interface SourceConfig {
     conversionConcurrency?: number;
 
     /**
+     * The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. "512m" or "2g").
+     */
+    javaMaxMemory?: string;
+
+    /**
      * The path of the report of which source each translation was downloaded from (and what each copy is missing), relative to the config file.
      * Defaults to source-report.md next to the config file.
      */
@@ -131,6 +145,7 @@ const sourceOnlyFields = {
     pages: 'open-bible',
     url: 'open-bible',
     apiUrl: 'open-bible',
+    all: 'ibt',
 } as const;
 
 const sourceConfigSchema = z.object({
@@ -139,6 +154,17 @@ const sourceConfigSchema = z.object({
     convertToUsx3: z.boolean().optional(),
     bibleMultiConverterPath: z.string().optional(),
     conversionConcurrency: z.number().int().positive().optional(),
+    javaMaxMemory: z
+        .string()
+        .refine((value) => {
+            try {
+                parseJavaMemorySize(value);
+                return true;
+            } catch {
+                return false;
+            }
+        }, 'Must be a Java memory size, such as 512m or 2g.')
+        .optional(),
     report: z.string().optional(),
     sources: z
         .array(
@@ -149,6 +175,7 @@ const sourceConfigSchema = z.object({
                         'fetch-bible',
                         'osis',
                         'bsb',
+                        'ibt',
                         'open-bible',
                     ]),
                     path: z.string(),
@@ -161,6 +188,7 @@ const sourceConfigSchema = z.object({
                     pages: z.string().optional(),
                     url: z.url().optional(),
                     apiUrl: z.url().optional(),
+                    all: z.boolean().optional(),
                 })
                 .superRefine((source, ctx) => {
                     for (const [field, type] of Object.entries(
@@ -240,6 +268,7 @@ export function getSourceAllTranslationsOptions(
     const fetchBible = find('fetch-bible');
     const osis = find('osis');
     const bsb = find('bsb');
+    const ibt = find('ibt');
     const openBible = find('open-bible');
 
     return {
@@ -250,6 +279,7 @@ export function getSourceAllTranslationsOptions(
                 ? resolve(config.bibleMultiConverterPath)
                 : undefined,
             conversionConcurrency: config.conversionConcurrency,
+            javaMaxMemory: config.javaMaxMemory,
             ...withoutUndefined(options),
             db: options.db ?? (config.db ? resolve(config.db) : undefined),
             reportPath:
@@ -268,6 +298,14 @@ export function getSourceAllTranslationsOptions(
             osisDir: osis ? resolve(osis.path) : undefined,
             includeBsb: !!bsb,
             bsbDir: bsb ? resolve(bsb.path) : undefined,
+            includeIbt: !!ibt,
+            ibtDir: ibt ? resolve(ibt.path) : undefined,
+            ibtOptions: ibt
+                ? {
+                      ...options.ibtOptions,
+                      all: ibt.all ?? options.ibtOptions?.all,
+                  }
+                : undefined,
             openBibleDir: openBible ? resolve(openBible.path) : undefined,
             openBibleOptions: openBible
                 ? {

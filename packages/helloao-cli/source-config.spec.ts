@@ -29,6 +29,7 @@ describe('source config', () => {
             db: './api.db',
             ignorelist: ['amh_amh'],
             conversionConcurrency: 2,
+            javaMaxMemory: '1g',
             bibleMultiConverterPath: './tools/BibleMultiConverter.jar',
             sources: [
                 { type: 'ebible', path: './sources/ebible' },
@@ -40,6 +41,7 @@ describe('source config', () => {
                 },
                 { type: 'osis', path: './sources/osis' },
                 { type: 'bsb', path: './sources/bsb' },
+                { type: 'ibt', path: './sources/ibt', all: true },
             ],
         });
 
@@ -51,6 +53,7 @@ describe('source config', () => {
             db: path.resolve(dir, 'api.db'),
             ignorelist: ['amh_amh'],
             conversionConcurrency: 2,
+            javaMaxMemory: '1g',
             bibleMultiConverterPath: path.resolve(
                 dir,
                 'tools/BibleMultiConverter.jar'
@@ -63,6 +66,9 @@ describe('source config', () => {
             osisDir: path.resolve(dir, 'sources/osis'),
             includeBsb: true,
             bsbDir: path.resolve(dir, 'sources/bsb'),
+            includeIbt: true,
+            ibtDir: path.resolve(dir, 'sources/ibt'),
+            ibtOptions: { all: true },
         });
     });
 
@@ -76,6 +82,8 @@ describe('source config', () => {
         expect(options.includeFetchBible).toBe(false);
         expect(options.includeOsis).toBe(false);
         expect(options.includeBsb).toBe(false);
+        expect(options.includeIbt).toBe(false);
+        expect(options.ibtOptions).toBeUndefined();
         expect(options.openBibleDir).toBeUndefined();
         expect(options.db).toBeUndefined();
         expect(options.reportPath).toBe(path.resolve(dir, 'source-report.md'));
@@ -203,6 +211,16 @@ describe('source config', () => {
         );
     });
 
+    it('should reject an invalid javaMaxMemory', async () => {
+        writeConfig({
+            javaMaxMemory: '1.5gb',
+            sources: [{ type: 'ebible', path: 'ebible' }],
+        });
+        await expect(loadSourceConfig(configPath)).rejects.toThrow(
+            /Invalid source config/
+        );
+    });
+
     it('should reject invalid sources', async () => {
         writeConfig({ sources: [{ type: 'ebible' }] });
         await expect(loadSourceConfig(configPath)).rejects.toThrow(
@@ -221,6 +239,16 @@ describe('source config', () => {
         });
         await expect(loadSourceConfig(configPath)).rejects.toThrow(
             /only allowed for open-bible sources/
+        );
+
+        writeConfig({
+            sources: [
+                { type: 'ebible', path: 'ebible' },
+                { type: 'bsb', path: 'bsb', all: true },
+            ],
+        });
+        await expect(loadSourceConfig(configPath)).rejects.toThrow(
+            /all is only allowed for ibt sources/
         );
 
         writeConfig({

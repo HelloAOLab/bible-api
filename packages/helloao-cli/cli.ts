@@ -2,7 +2,7 @@
 
 import { Command, InvalidArgumentError } from 'commander';
 import path, { extname } from 'path';
-import { mkdir, stat, writeFile } from 'fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'fs/promises';
 import { exec } from 'child_process';
 import { DOMParser, Element, Node } from 'linkedom';
 import { downloadFile } from './downloads.js';
@@ -46,6 +46,7 @@ import {
     uploadTypesenseVerses,
 } from './actions.js';
 import { getPrismaDb } from './db.js';
+import { parseJavaMemorySize } from './conversion.js';
 import { sync } from './sync.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
@@ -62,7 +63,6 @@ import {
 import { confirm, input } from '@inquirer/prompts';
 import { log } from '@helloao/tools';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
-import { createClient } from '@hey-api/openapi-ts';
 import {
     FREE_USE_BIBLE_API_KOTLIN_MODEL_OPTIONS,
     generateKotlinModels,
@@ -74,6 +74,11 @@ import {
     WORDPROJECT_TRANSLATIONS,
 } from './wordproject.js';
 import { fetchCrossWireCommentaries } from './crosswire.js';
+import {
+    convertOsisEpubFile,
+    fetchIbtTranslations,
+    IBT_TRANSLATIONS,
+} from './ibt.js';
 
 const OPENAPI_CLIENT_LANGUAGES = [
     // ['csharp', 'csharp'],
@@ -91,6 +96,14 @@ function parsePositiveInteger(value: string): number {
         throw new InvalidArgumentError('Must be a positive integer.');
     }
     return parsed;
+}
+
+function parseJavaMaxMemory(value: string): string {
+    try {
+        return parseJavaMemorySize(value);
+    } catch (err) {
+        throw new InvalidArgumentError((err as Error).message);
+    }
 }
 
 async function findProjectRoot(startDir: string): Promise<string> {
@@ -340,6 +353,10 @@ async function start() {
                         'free-use-bible-api',
                         'tsconfig.json'
                     );
+                    // @hey-api/openapi-ts is ESM-only, so it has to be imported dynamically
+                    // to work from the CommonJS build of the CLI.
+                    const { createClient } =
+                        await import('@hey-api/openapi-ts');
                     await createClient({
                         input: openApiPath,
                         output: {
@@ -673,6 +690,10 @@ async function start() {
             'Whether to skip generating complete translation files.'
         )
         .option(
+            '--no-generate-complete-commentary-files',
+            'Whether to skip generating complete commentary files.'
+        )
+        .option(
             '--no-generate-simple-chapter-files',
             'Whether to skip generating simplified chapter files.'
         )
@@ -760,6 +781,10 @@ async function start() {
         .option(
             '--no-generate-complete-translation-files',
             'Whether to skip generating complete translation files.'
+        )
+        .option(
+            '--no-generate-complete-commentary-files',
+            'Whether to skip generating complete commentary files.'
         )
         .option(
             '--no-generate-simple-chapter-files',
@@ -866,6 +891,10 @@ async function start() {
             'Whether to skip generating complete translation files.'
         )
         .option(
+            '--no-generate-complete-commentary-files',
+            'Whether to skip generating complete commentary files.'
+        )
+        .option(
             '--no-generate-simple-chapter-files',
             'Whether to skip generating simplified chapter files.'
         )
@@ -908,6 +937,10 @@ async function start() {
         .option(
             '--no-generate-complete-translation-files',
             'Whether to skip generating complete translation files.'
+        )
+        .option(
+            '--no-generate-complete-commentary-files',
+            'Whether to skip generating complete commentary files.'
         )
         .option(
             '--no-generate-simple-chapter-files',
@@ -976,6 +1009,10 @@ async function start() {
         .option(
             '--no-generate-complete-translation-files',
             'Whether to skip generating complete translation files.'
+        )
+        .option(
+            '--no-generate-complete-commentary-files',
+            'Whether to skip generating complete commentary files.'
         )
         .option(
             '--no-generate-simple-chapter-files',
@@ -1135,6 +1172,11 @@ async function start() {
             `The maximum number of BibleMultiConverter processes to run at once. Lower it to reduce memory usage. (default: ${DEFAULT_CONVERSION_CONCURRENCY})`,
             parsePositiveInteger
         )
+        .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
+        )
         .option('--overwrite', 'Overwrite existing files in output directory')
         .option('--no-database', 'Disable database tracking for downloads')
         .action(async (dir, translations, options) => {
@@ -1142,6 +1184,7 @@ async function start() {
                 convertToUsx3: options.convertToUsx3,
                 bibleMultiConverterPath: options.bibleMultiConverterPath,
                 conversionConcurrency: options.conversionConcurrency,
+                javaMaxMemory: options.javaMaxMemory,
                 useDatabase: options.database !== false,
                 overwrite: options.overwrite,
                 conversionOptions: {
@@ -1172,6 +1215,11 @@ async function start() {
             '--conversion-concurrency <n>',
             `The maximum number of BibleMultiConverter processes to run at once. Lower it to reduce memory usage. (default: ${DEFAULT_CONVERSION_CONCURRENCY})`,
             parsePositiveInteger
+        )
+        .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
         )
         .option(
             '--overwrite',
@@ -1207,6 +1255,7 @@ async function start() {
                 convertToUsx3: options.convertToUsx3,
                 bibleMultiConverterPath: options.bibleMultiConverterPath,
                 conversionConcurrency: options.conversionConcurrency,
+                javaMaxMemory: options.javaMaxMemory,
                 useDatabase: options.database !== false,
                 overwrite: options.overwrite,
                 ebibleDir: options.ebibleDir,
@@ -1220,7 +1269,7 @@ async function start() {
     program
         .command('source-all-translations [dir] [translations...]')
         .description(
-            'Finds translation sources from eBible and fetch.bible, and downloads them (along with the pinned OSIS translations and the Berean Standard Bible from bereanbible.com) into the given directory so that they can be imported with import-translations.\nTranslations available from eBible are downloaded from eBible, and the rest are downloaded from fetch.bible. Only new and changed translations are downloaded.\n' +
+            'Finds translation sources from eBible and fetch.bible, and downloads them (along with the pinned OSIS translations, the Berean Standard Bible from bereanbible.com, and the translations of the Institute for Bible Translation from ibtrussia.org) into the given directory so that they can be imported with import-translations.\nTranslations available from eBible are downloaded from eBible, and the rest are downloaded from fetch.bible. Only new and changed translations are downloaded.\n' +
                 'With --config (or when <dir> is omitted, ./source.config.json), the database, the sources, and the directories they are downloaded to are read from the config, and every argument is a translation ID. See the README for its format.'
         )
         .option(
@@ -1239,6 +1288,11 @@ async function start() {
             '--conversion-concurrency <n>',
             `The maximum number of BibleMultiConverter processes to run at once. Lower it to reduce memory usage. (default: ${DEFAULT_CONVERSION_CONCURRENCY})`,
             parsePositiveInteger
+        )
+        .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of each BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
         )
         .option(
             '--overwrite',
@@ -1261,6 +1315,18 @@ async function start() {
         .option(
             '--no-bsb',
             'Skip downloading the Berean Standard Bible from bereanbible.com (it is then sourced from eBible)'
+        )
+        .option(
+            '--ibt-dir <dir>',
+            'Put the translations from ibtrussia.org (see fetch-ibt-translations) in this directory instead of <dir>.'
+        )
+        .option(
+            '--no-ibt',
+            'Skip downloading translations from ibtrussia.org (the Institute for Bible Translation)'
+        )
+        .option(
+            '--all-ibt',
+            'Download every translation in the ibtrussia.org catalog instead of only the ones that state the CC BY-NC-ND 4.0 license. Check the license of each one before publishing it.'
         )
         .option(
             '--report <path>',
@@ -1304,6 +1370,7 @@ async function start() {
                     convertToUsx3: options.convertToUsx3,
                     bibleMultiConverterPath: options.bibleMultiConverterPath,
                     conversionConcurrency: options.conversionConcurrency,
+                    javaMaxMemory: options.javaMaxMemory,
                     useDatabase: options.database !== false,
                     overwrite: options.overwrite,
                 };
@@ -1317,6 +1384,9 @@ async function start() {
                         'osisDir',
                         'bsb',
                         'bsbDir',
+                        'ibt',
+                        'ibtDir',
+                        'allIbt',
                         'manifestUrl',
                         'collectionRepo',
                         'collectionRef',
@@ -1355,6 +1425,9 @@ async function start() {
                     includeOsis: options.osis !== false,
                     bsbDir: options.bsbDir,
                     includeBsb: options.bsb !== false,
+                    ibtDir: options.ibtDir,
+                    includeIbt: options.ibt !== false,
+                    ibtOptions: { all: !!options.allIbt },
                     manifestUrl: options.manifestUrl,
                     repo: options.collectionRepo,
                     ref: options.collectionRef,
@@ -1511,6 +1584,11 @@ async function start() {
             'Path to BibleMultiConverter.jar file'
         )
         .option(
+            '--java-max-memory <size>',
+            "The maximum heap size of the BibleMultiConverter Java process, passed to Java as -Xmx (e.g. 512m or 2g). Defaults to Java's own default.",
+            parseJavaMaxMemory
+        )
+        .option(
             '--overwrite',
             'Replace the translation even if the download has not changed'
         )
@@ -1519,6 +1597,7 @@ async function start() {
                 url: options.url,
                 convertToUsx3: options.convertToUsx3,
                 bibleMultiConverterPath: options.bibleMultiConverterPath,
+                javaMaxMemory: options.javaMaxMemory,
                 overwrite: options.overwrite,
             });
         });
@@ -1610,6 +1689,114 @@ async function start() {
             for (const r of rows) {
                 console.log(line(r));
             }
+        });
+
+    program
+        .command('fetch-ibt-translations <dir> [translations...]')
+        .description(
+            'Downloads Bible texts from the Institute for Bible Translation (ibtrussia.org) as EPUBs, converts them to USX and places them in the given directory, ready for import-translations.\n' +
+                'Translations can be given by ID (e.g. uzn_ibtc) or by their ibtrussia.org ebook page (e.g. uzbek/the-entire-bible/ebook/cyrillic). ' +
+                'Defaults to the texts whose EPUB states the CC BY-NC-ND 4.0 license. Run list-ibt-translations to see them.\n' +
+                'Each EPUB is downloaded every time, but a translation is only written again when its EPUB, metadata, or converted files changed. source-all-translations also downloads these translations.'
+        )
+        .option(
+            '--all',
+            'Fetch every translation in the catalog instead of only the default ones (only when no translations are given). Check the license of each one before publishing it.'
+        )
+        .option(
+            '--overwrite',
+            "Write translations again even if they haven't changed"
+        )
+        .action(async (dir: string, translations: string[], options: any) => {
+            await fetchIbtTranslations(dir, {
+                translations,
+                all: !!options.all,
+                overwrite: !!options.overwrite,
+            });
+        });
+
+    program
+        .command('list-ibt-translations [search]')
+        .description(
+            'Lists the Bible texts on ibtrussia.org that fetch-ibt-translations can download. Optionally filter by search term.'
+        )
+        .action((search?: string) => {
+            const term = search?.toLowerCase();
+            const rows = IBT_TRANSLATIONS.filter(
+                (t) =>
+                    !term ||
+                    [t.id, t.page, t.language, t.englishName, t.name ?? '']
+                        .join(' ')
+                        .toLowerCase()
+                        .includes(term)
+            ).map((t) => [
+                t.id,
+                t.page,
+                t.language,
+                t.englishName,
+                t.includeByDefault ? 'yes' : '',
+                t.licenseStatus,
+            ]);
+            const header = ['id', 'page', 'lang', 'name', 'default', 'license'];
+            const widths = header.map((h, i) =>
+                Math.max(h.length, ...rows.map((r) => r[i].length))
+            );
+            const line = (r: string[]) =>
+                r
+                    .map((c, i) => c.padEnd(widths[i]))
+                    .join('  ')
+                    .trimEnd();
+            console.log(line(header));
+            console.log(line(widths.map((w) => '-'.repeat(w))));
+            for (const r of rows) {
+                console.log(line(r));
+            }
+        });
+
+    program
+        .command('convert-osis-epub <file> <dir>')
+        .description(
+            'Converts an EPUB Bible that was made with osis-converters (like the ones from ibtrussia.org) to USX and places it in <dir>/<id>, ready for import-translations.'
+        )
+        .requiredOption(
+            '--id <id>',
+            'The ID of the translation (e.g. uzn_ibtc)'
+        )
+        .requiredOption(
+            '--language <language>',
+            'The ISO 639-3 code of the language (e.g. uzn)'
+        )
+        .option(
+            '--name <name>',
+            "The name of the translation in its own language. Defaults to the EPUB's title."
+        )
+        .option(
+            '--english-name <name>',
+            'The English name of the translation. Defaults to the name.'
+        )
+        .option(
+            '--short-name <name>',
+            'The short name of the translation. Defaults to the ID in upper case.'
+        )
+        .option('--website <url>', 'The website of the translation')
+        .option('--direction <direction>', 'ltr or rtl. Defaults to ltr.')
+        .action(async (file: string, dir: string, options: any) => {
+            const { dir: out, conversion } = await convertOsisEpubFile(
+                file,
+                dir,
+                {
+                    id: options.id,
+                    language: options.language,
+                    name: options.name,
+                    englishName: options.englishName,
+                    shortName: options.shortName,
+                    website: options.website,
+                    direction: options.direction,
+                }
+            );
+            console.log(
+                `Saved ${options.id} (${conversion.books.length} books) to ${out}`
+            );
         });
 
     program

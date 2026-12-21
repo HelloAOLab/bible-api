@@ -3,7 +3,7 @@ layout: CompareLayout
 sidebar: false
 title: Compare Bible APIs
 headTitle: Compare Bible APIs | Free Use Bible API
-description: How the Free Use Bible API compares with API.Bible, YouVersion Platform, Bible Brain, and fetch(bible) on catalog, access, usage limits, commercial use, and AI permissions.
+description: "How the Free Use Bible API compares with API.Bible, YouVersion Platform, Bible Brain, and fetch(bible) on access, usage limits, commercial use, AI permissions, and features: audio, video, commentaries, cross references, search, downloads, SDKs, and MCP."
 ---
 
 <!--

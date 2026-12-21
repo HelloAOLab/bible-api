@@ -173,6 +173,15 @@ async function buildCli() {
         esbuild.build({
             ...cjsOptions,
             ...options,
+            // import.meta is empty in CJS output, but bundled modules (like the generated Prisma client)
+            // call fileURLToPath(import.meta.url), so derive it from __filename instead.
+            banner: {
+                js: 'var __helloao_import_meta_url = require("url").pathToFileURL(__filename).href;',
+            },
+            define: {
+                ...options.define,
+                'import.meta.url': '__helloao_import_meta_url',
+            },
             outdir: path.resolve(cliDist, 'cjs'),
         }),
     ]);

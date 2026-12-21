@@ -23,6 +23,7 @@ import {
     FetchBibleCatalogEntry,
 } from './fetch-bible.js';
 import { EBibleSource, FetchBibleSource } from './prisma-gen/client.js';
+import { getIbtPageUrl, IBT_MARKER_FILE, IbtTranslation } from './ibt.js';
 
 jest.mock('./conversion.js', () => ({
     ...jest.requireActual('./conversion.js'),
@@ -436,6 +437,7 @@ describe('sourceAllTranslations() source choices', () => {
             fetchBibleDir,
             includeOsis: false,
             includeBsb: false,
+            includeIbt: false,
             reportPath,
         });
 
@@ -511,6 +513,7 @@ describe('sourceAllTranslations() source choices', () => {
                 convertToUsx3: false,
                 includeOsis: false,
                 includeBsb: false,
+                includeIbt: false,
                 reportPath,
             });
         // eBible's copy has as many books, so it is used
@@ -546,5 +549,198 @@ describe('sourceAllTranslations() source choices', () => {
         expect(
             await readTranslationBooks(path.join(ebibleDir, 'eng_test'))
         ).toEqual(['MAT', 'REV']);
+    });
+});
+
+describe('sourceAllTranslations() IBT translations', () => {
+    const originalFetch = global.fetch;
+    let dir: string;
+    let ebibleDir: string;
+    let ibtDir: string;
+
+    const ibtDefault: IbtTranslation = {
+        page: 'uzbek/the-entire-bible/ebook/cyrillic',
+        id: 'uzn_ibtc',
+        language: 'uzn',
+        englishName: 'Uzbek Bible, Cyrillic (IBT)',
+        licenseStatus: 'cc-by-nc-nd',
+        includeByDefault: true,
+    };
+    const ibtOptIn: IbtTranslation = {
+        page: 'chechen/the-entire-bible/ebook',
+        id: 'che_ibtc',
+        language: 'che',
+        englishName: 'Chechen Bible (IBT)',
+        licenseStatus: 'ibt-terms',
+    };
+    const catalog = [ibtDefault, ibtOptIn];
+
+    async function createEpub(): Promise<Uint8Array> {
+        const writer = new Uint8ArrayWriter();
+        const zip = new ZipWriter(writer);
+        const files: Record<string, string> = {
+            'META-INF/container.xml':
+                '<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>',
+            'content.opf':
+                '<package><metadata><title>Муқаддас Китоб</title></metadata><manifest><item id="b" href="b.xhtml"/></manifest><spine><itemref idref="b"/></spine></package>',
+            'b.xhtml': `<html><body><p>https://creativecommons.org/licenses/by-nc-nd/4.0/</p>
+<div class="xsl-toc-entry" title="toclevel-2">Матто</div>
+<h1 id="Matt.1" title="toclevel-3">1</h1>
+<p><span id="Matt.1.1"></span><sup>1</sup>Матн.</p></body></html>`,
+        };
+        for (const [file, content] of Object.entries(files)) {
+            await zip.add(file, new Uint8ArrayReader(encoder.encode(content)));
+        }
+        await zip.close();
+        return await writer.getData();
+    }
+
+    let ibtRequests: string[];
+    let ibtPages: Record<string, string | Uint8Array>;
+    const ibtFetch = async (url: string) => {
+        ibtRequests.push(url);
+        const body = ibtPages[url];
+        return body === undefined
+            ? new Response('Not found', { status: 404 })
+            : new Response(body as any);
+    };
+
+    beforeEach(async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'source-all-ibt-'));
+        ebibleDir = path.join(dir, 'ebible');
+        ibtDir = path.join(dir, 'ibt');
+        ibtRequests = [];
+        const epub = await createEpub();
+        ibtPages = {};
+        for (const t of catalog) {
+            const epubUrl = `https://ibtrussia.org/files/${t.id}.epub`;
+            ibtPages[getIbtPageUrl(t)] = `<a href="${epubUrl}">EPUB</a>`;
+            ibtPages[epubUrl] = epub;
+        }
+        // eBible's downloads
+        const writer = new Uint8ArrayWriter();
+        const zip = new ZipWriter(writer);
+        await zip.add(
+            '41MATengtest.usfm',
+            new Uint8ArrayReader(
+                encoder.encode('\\id MAT\n\\c 1\n\\p\n\\v 1 Text.\n')
+            )
+        );
+        await zip.close();
+        const ebibleZip = await writer.getData();
+        global.fetch = jest.fn(async (url: any) =>
+            String(url).includes('details.php')
+                ? new Response('engtest_usfm.zip uznibt_usfm.zip')
+                : new Response(ebibleZip)
+        ) as any;
+        (fetchEBibleMetadata as jest.Mock).mockResolvedValue([ebibleSource()]);
+        (fetchFetchBibleCatalog as jest.Mock).mockResolvedValue([]);
+    });
+
+    afterEach(async () => {
+        global.fetch = originalFetch;
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    const run = (
+        translations?: string[],
+        options: Parameters<typeof sourceAllTranslations>[2] = {}
+    ) =>
+        sourceAllTranslations(ebibleDir, translations, {
+            db: path.join(dir, 'bible-api.db'),
+            convertToUsx3: false,
+            includeOsis: false,
+            includeBsb: false,
+            includeFetchBible: false,
+            reportPath: path.join(dir, 'source-report.md'),
+            ibtDir,
+            ibtOptions: { catalog, fetch: ibtFetch },
+            ...options,
+        });
+
+    it('should download the default IBT translations into their directory', async () => {
+        const result = await run();
+
+        expect(result.downloaded.sort()).toEqual(['eng_test', 'uzn_ibtc']);
+        expect(result.failed).toEqual([]);
+        expect(existsSync(path.join(ibtDir, 'uzn_ibtc', IBT_MARKER_FILE))).toBe(
+            true
+        );
+        expect(existsSync(path.join(ibtDir, 'uzn_ibtc', 'mat.usx'))).toBe(true);
+        // Translations that aren't included by default are left out
+        expect(existsSync(path.join(ibtDir, 'che_ibtc'))).toBe(false);
+        expect(ibtRequests).not.toContain(getIbtPageUrl(ibtOptIn));
+    });
+
+    it('should only download IBT translations that changed on later runs', async () => {
+        await run();
+        const second = await run();
+        expect(second.downloaded).not.toContain('uzn_ibtc');
+        expect(second.failed).toEqual([]);
+    });
+
+    it('should download every IBT translation with all', async () => {
+        const result = await run(undefined, {
+            ibtOptions: { catalog, fetch: ibtFetch, all: true },
+        });
+        expect(result.downloaded).toEqual(
+            expect.arrayContaining(['uzn_ibtc', 'che_ibtc'])
+        );
+    });
+
+    it('should only download the requested IBT translations, even ones that are not included by default', async () => {
+        const result = await run(['che_ibtc']);
+        expect(result.downloaded).toEqual(['che_ibtc']);
+        expect(ibtRequests).not.toContain(getIbtPageUrl(ibtDefault));
+
+        ibtRequests = [];
+        // Requesting other translations doesn't download any from ibtrussia.org
+        await run(['eng_test']);
+        expect(ibtRequests).toEqual([]);
+    });
+
+    it('should not download IBT translations in the ignorelist', async () => {
+        const result = await run(undefined, { ignorelist: ['uzn_ibtc'] });
+        expect(result.downloaded).toEqual(['eng_test']);
+        expect(ibtRequests).toEqual([]);
+    });
+
+    it('should not download anything from ibtrussia.org with includeIbt false', async () => {
+        const result = await run(undefined, { includeIbt: false });
+        expect(result.downloaded).toEqual(['eng_test']);
+        expect(ibtRequests).toEqual([]);
+    });
+
+    it('should not download a translation from eBible that has the ID of an IBT translation', async () => {
+        (fetchEBibleMetadata as jest.Mock).mockResolvedValue([
+            ebibleSource(),
+            ebibleSource({
+                id: 'uznibt',
+                translationId: 'uzn_ibtc',
+                FCBHID: 'UZNIBT',
+            }),
+        ]);
+        const result = await run(undefined, { ibtDir: ebibleDir });
+        expect(result.downloaded.sort()).toEqual(['eng_test', 'uzn_ibtc']);
+        // eBible's copy is never downloaded
+        expect(
+            (global.fetch as jest.Mock).mock.calls.filter(([url]) =>
+                String(url).includes('uznibt')
+            )
+        ).toEqual([]);
+        // The directory holds IBT's copy, not eBible's
+        expect(
+            existsSync(path.join(ebibleDir, 'uzn_ibtc', IBT_MARKER_FILE))
+        ).toBe(true);
+        expect(existsSync(path.join(ebibleDir, 'uzn_ibtc', 'mat.usx'))).toBe(
+            true
+        );
+    });
+
+    it('should report IBT translations that fail without stopping the others', async () => {
+        delete ibtPages[getIbtPageUrl(ibtDefault)];
+        const result = await run();
+        expect(result.downloaded).toEqual(['eng_test']);
+        expect(result.failed).toEqual(['uzn_ibtc']);
     });
 });

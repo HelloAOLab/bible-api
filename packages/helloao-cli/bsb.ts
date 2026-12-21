@@ -82,6 +82,12 @@ export interface FetchBsbTranslationOptions {
     bibleMultiConverterPath?: string;
 
     /**
+     * The maximum heap size of the BibleMultiConverter Java process, passed to Java as -Xmx (e.g. "512m" or "2g").
+     * Defaults to Java's own default.
+     */
+    javaMaxMemory?: string;
+
+    /**
      * Whether the translation should be replaced even if the downloaded zip and metadata haven't changed.
      * Defaults to false.
      */
@@ -176,7 +182,14 @@ export async function fetchBsbTranslation(
         logger.log(`Extracted ${usfmFileCount} USFM files.`);
 
         if (convertToUsx3) {
-            const success = await convertUsfmToUsx3(usfmDir, partDir, jarPath!);
+            const success = await convertUsfmToUsx3(
+                usfmDir,
+                partDir,
+                jarPath!,
+                {
+                    javaMaxMemory: options.javaMaxMemory,
+                }
+            );
             if (!success) {
                 throw new Error(
                     `Failed to convert the ${metadataObject.id} USFM files to USX3.`
