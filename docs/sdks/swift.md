@@ -16,7 +16,7 @@ What I want to build: <describe your app or tool here, or ask me>
 ## Key facts
 
 - Install with Swift Package Manager: `.package(url: "https://github.com/HelloAOLab/bible-api-swift.git", from: "v1.16.0")` and the product `.product(name: "FreeUseBibleAPI", package: "bible-api-swift")`. In Xcode: File > Add Package Dependencies. iOS 13+, macOS 10.15+, tvOS 13+, watchOS 6+, visionOS, Linux. No dependencies.
-- SDK docs: https://bible.helloao.org/docs/sdks/swift.html
+- SDK docs: https://bible.helloao.org/docs/sdks/swift/
 - API: https://bible.helloao.org/api (static JSON on a global CDN with `Access-Control-Allow-Origin: *`; no API key, no account, no rate limits, no backend proxy)
 - OpenAPI 3.1 spec: https://bible.helloao.org/docs/openapi.json
 - Agent index: https://bible.helloao.org/llms.txt

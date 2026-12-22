@@ -19,7 +19,7 @@ const LANES = 3;
 const labels = useLabels();
 const localePage = useLocalePage();
 const r = computed(() => labels.value.home.river);
-const link = computed(() => localePage('/support.html') + '#testimony');
+const link = computed(() => localePage('/support/') + '#testimony');
 
 const preview = ref(false);
 onMounted(() => {

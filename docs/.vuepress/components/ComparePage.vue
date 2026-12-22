@@ -4,13 +4,14 @@ import { RouteLink, usePageLang, withBase } from 'vuepress/client';
 import SiteFooter from './SiteFooter.vue';
 import { fillLabel, labelHtml } from '../composables/formatLabel';
 import { useCounts } from '../composables/useCounts';
-import { useLabels, useLocalePath } from '../composables/useLocale';
+import { useLabels, useLocalePage, useLocalePath } from '../composables/useLocale';
 import type { Labels } from '../labels';
 
 const GITHUB_URL = 'https://github.com/HelloAOLab/bible-api';
 
 const labels = useLabels();
 const localePath = useLocalePath();
+const localePage = useLocalePage();
 const lang = usePageLang();
 const c = computed(() => labels.value.compare);
 
@@ -264,7 +265,7 @@ const storageLegend = computed(() =>
     })
 );
 
-const mcpHref = computed(() => withBase(localePath('/sdks/mcp.html')));
+const mcpHref = computed(() => withBase(localePage('/sdks/mcp/')));
 const aiBody = computed(() =>
     labelHtml(c.value.aiBody, {
         mcp: `<a href="${mcpHref.value}">${labelHtml(c.value.aiMcpLink)}</a>`,
@@ -698,7 +699,7 @@ const WINS: (keyof Labels['compare']['wins'])[] = [
                         <div class="cta left">
                             <RouteLink
                                 class="btn primary"
-                                :to="localePath('/guide/getting-started.html')"
+                                :to="localePath('/guide/getting-started/')"
                             >
                                 {{ c.ctaPrimary }}
                                 <span aria-hidden="true">&rarr;</span>

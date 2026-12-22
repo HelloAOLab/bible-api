@@ -89,7 +89,7 @@ extension FreeUseBibleAPI {
 ///    string if two keys are equal, and the verse at position `day mod n` is picked, where `day` is the day of the
 ///    year of the date (0 for January 1st) and `n` is the number of verses.
 ///
-/// See the [Verse of the Day Convention](https://bible.helloao.org/docs/reference/datasets/verse-of-the-day-convention.html) for the full convention.
+/// See the [Verse of the Day Convention](https://bible.helloao.org/docs/reference/datasets/verse-of-the-day-convention/) for the full convention.
 ///
 /// Each year has its own order, so with 366 or more verses a verse never repeats within a calendar year
 /// (but can appear on December 31st and again on January 1st), and the order isn't repeated from one year to the next.

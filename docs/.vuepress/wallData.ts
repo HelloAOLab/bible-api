@@ -7,7 +7,7 @@
  *   - A named gift is added on top of existing support. Never move squares
  *     out of `others` for it unless that exact gift is already counted there.
  *   - Its rectangle is at least the smallest for the logo's shape
- *     (support.html#logos) and the nearest to the amount given.
+ *     (support/#logos) and the nearest to the amount given.
  *   - Its hover card shows the name, `site` and an optional `message`, never
  *     the amount (`hideGift: true`). Web addresses become links that open in
  *     a new tab; clicking the logo pins the card so they can be clicked.
@@ -72,7 +72,7 @@ export interface WallSupporter {
     /**
      * Drawn inside the rectangle on white, from .vuepress/public (so
      * "/wall/lumen.svg" is .vuepress/public/wall/lumen.svg). Sizing guide:
-     * support.html#logos
+     * support/#logos
      */
     logo?: string;
     /** Optional spot, as fractions across and down. */

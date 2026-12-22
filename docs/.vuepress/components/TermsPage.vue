@@ -13,7 +13,7 @@ const verses = useVerses();
 const t = computed(() => labels.value.terms);
 
 const downloadsHref = computed(() =>
-    withBase(localePath('/guide/downloads.html'))
+    withBase(localePath('/guide/downloads/'))
 );
 const referenceHref = computed(() => withBase(localePath('/reference/')));
 

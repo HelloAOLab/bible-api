@@ -17,7 +17,7 @@ What I want to build: <describe your app and where the reader goes here, or ask 
 ## Key facts
 
 - Install: `npm install free-use-bible-api-react` (React 18 or 19). Import the stylesheet once: `import 'free-use-bible-api-react/styles.css';`
-- SDK docs: https://bible.helloao.org/docs/sdks/react.html
+- SDK docs: https://bible.helloao.org/docs/sdks/react/
 - API: https://bible.helloao.org/api (static JSON on a global CDN with `Access-Control-Allow-Origin: *`; no API key, no account, no rate limits, no backend proxy)
 - OpenAPI 3.1 spec: https://bible.helloao.org/docs/openapi.json
 - Agent index: https://bible.helloao.org/llms.txt

@@ -210,7 +210,7 @@ const lines = (s: string) => s.split('\n');
                             >
                         </div>
                         <div class="build-opts">
-                            <RouteLink :to="localePage('/support.html')">
+                            <RouteLink :to="localePage('/support/')">
                                 <small>{{ f.fundAsk }}</small>
                                 <strong
                                     >{{ f.fundLink }}

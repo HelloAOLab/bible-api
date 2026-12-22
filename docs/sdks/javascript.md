@@ -16,7 +16,7 @@ What I want to build: <describe your app, website, script, or study tool here, o
 ## Key facts
 
 - Install: `npm install free-use-bible-api` (also pnpm/yarn). ESM and CommonJS. Uses the global `fetch`, so Node 18+ or any modern browser.
-- SDK docs: https://bible.helloao.org/docs/sdks/javascript.html
+- SDK docs: https://bible.helloao.org/docs/sdks/javascript/
 - API: https://bible.helloao.org/api (static JSON on a global CDN with `Access-Control-Allow-Origin: *`; no API key, no account, no rate limits, no backend proxy)
 - OpenAPI 3.1 spec: https://bible.helloao.org/docs/openapi.json
 - Agent index: https://bible.helloao.org/llms.txt

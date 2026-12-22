@@ -17,6 +17,7 @@ import type { SiteLocaleConfig } from 'vuepress';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { mergeLabels, type Labels } from './labels';
+import { cleanPath, keepHtmlAddresses } from './cleanPaths';
 import { referenceCodeLinksPlugin } from './seed-bible/referenceCodeLinks.mjs';
 import type { Verses } from './verses';
 
@@ -38,21 +39,17 @@ const absolute = (path: string) =>
 /**
  * The chain of pages leading to `path`, starting at the site root.
  *
- * `/reference/translations/standard.html` becomes
- * `['/', '/reference/', '/reference/translations/', '/reference/translations/standard.html']`.
+ * `/reference/translations/standard/` becomes
+ * `['/', '/reference/', '/reference/translations/', '/reference/translations/standard/']`.
  */
 const breadcrumbTrail = (path: string): string[] => {
     const segments = path.split('/').filter(Boolean);
     const trail = ['/'];
     let prefix = '';
 
-    segments.forEach((segment, i) => {
-        if (i === segments.length - 1 && segment.endsWith('.html')) {
-            trail.push(`${prefix}/${segment}`);
-        } else {
-            prefix += `/${segment}`;
-            trail.push(`${prefix}/`);
-        }
+    segments.forEach((segment) => {
+        prefix += `/${segment}`;
+        trail.push(`${prefix}/`);
     });
 
     return trail;
@@ -64,7 +61,6 @@ const humanize = (path: string) =>
         .replace(/\/$/, '')
         .split('/')
         .pop()!
-        .replace(/\.html$/, '')
         .replace(/-/g, ' ')
         .replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -150,8 +146,8 @@ const labelsFor = (lang: string): Labels => {
  */
 const localePage = (prefix: string, page: string) =>
     existsSync(path.join(docsDir, prefix, `${page}.md`))
-        ? `${prefix}${page}.html`
-        : `/${page}.html`;
+        ? `${prefix}${page}/`
+        : `/${page}/`;
 
 /** Layouts that render their own page rather than the markdown body. */
 const customLayouts = [
@@ -472,6 +468,16 @@ export default defineUserConfig({
     title,
     description: description,
     bundler: viteBundler() as any,
+
+    // Serve pages at `/support/`, and leave a copy at `/support.html`.
+    extendsPageOptions: (options, app) => {
+        if (options.filePath) {
+            options.path = cleanPath(
+                path.relative(app.dir.source(), options.filePath)
+            );
+        }
+    },
+    onGenerated: keepHtmlAddresses,
 
     extendsPage: (page) => {
         // The 404 page has no sidebar of its own (the theme otherwise warns

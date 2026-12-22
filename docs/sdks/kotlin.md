@@ -16,7 +16,7 @@ What I want to build: <describe your app, server, or tool here, or ask me>
 ## Key facts
 
 - Install (Gradle Kotlin DSL): `implementation("org.helloao:free-use-bible-api:1.16.0")` from `mavenCentral()`. Java 8+ / Android. Depends only on kotlinx.serialization and kotlinx.coroutines.
-- SDK docs: https://bible.helloao.org/docs/sdks/kotlin.html
+- SDK docs: https://bible.helloao.org/docs/sdks/kotlin/
 - API: https://bible.helloao.org/api (static JSON on a global CDN with `Access-Control-Allow-Origin: *`; no API key, no account, no rate limits, no backend proxy)
 - OpenAPI 3.1 spec: https://bible.helloao.org/docs/openapi.json
 - Agent index: https://bible.helloao.org/llms.txt
