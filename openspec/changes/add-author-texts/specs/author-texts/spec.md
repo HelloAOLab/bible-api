@@ -44,7 +44,7 @@ Each text SHALL have one or more parts numbered `1` to `numberOfParts` with no g
 
 ### Requirement: Audio-only parts
 
-A part SHALL have text, at least one audio, or both. A part with audio and no text (no `.txt` source, or one that is empty after conversion) SHALL be published with `hasText: false`, `content: []`, `thisPartAudioTimings: {}` and no timings files. No audio on that part can have `isTranscriptSource: true`. Every other part SHALL have `hasText: true`. Adding a transcript later SHALL NOT change the part's URL or number.
+A part SHALL have text, at least one audio, or both. A part with audio and no text (no `.txt` source, or one that is empty after conversion) SHALL be published with `hasText: false`, `content: []`, `thisPartAudioTimings: {}` and no timings files, because word timings point into the text. No audio on that part can have `isTranscriptSource: true`. Every other part SHALL have `hasText: true`. Adding a transcript later SHALL NOT change the part's URL or number.
 
 #### Scenario: Recording without a transcript
 
@@ -64,7 +64,7 @@ A part SHALL have text, at least one audio, or both. A part with audio and no te
 #### Scenario: Timings for an audio-only part
 
 - **WHEN** timings are imported for a part with `hasText: false`
-- **THEN** the import fails, because there are no blocks to time
+- **THEN** the import fails, because there are no words to time
 
 ### Requirement: Primary and additional languages
 
@@ -182,21 +182,52 @@ Each part file SHALL have `thisPartAudioLinks` (audio ID → audio file URL) and
 
 ### Requirement: Part audio timings
 
-For each audio that has timings, the API SHALL serve `/api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json` with `authorId`, `textId`, `partNumber`, `audio`, `audioLink`, `thisPartLink`, `nextPartLink`, `previousPartLink`, `thisPartAudioTimingsLink` and `blocks`. `blocks` lists the start time, in seconds, of each item in the part's `content`, so `blocks.length` SHALL equal `content.length`, and the values SHALL be non-decreasing. A timings file SHALL exist only for audio IDs that are keys of the part's `thisPartAudioTimings`.
+Audio timings for texts SHALL be word-level. For each audio that has timings, the API SHALL serve `/api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json` with `authorId`, `textId`, `partNumber`, `audio`, `audioLink`, `thisPartLink`, `nextPartLink`, `previousPartLink`, `thisPartAudioTimingsLink`, `words` and `blocks`.
 
-#### Scenario: Following a sermon
+Each entry in `words` SHALL be `{ block, item, start, end, startTime, endTime }`:
 
-- **WHEN** a part has three paragraphs and `original` timings `[0, 41.2, 95.8]`
-- **THEN** `/api/t/gracechurch/easter-2024/1.original.audioTimings.json` has `blocks` `[0, 41.2, 95.8]`, and a client highlights paragraph 2 from 41.2 s up to 95.8 s
+- `block` indexes the part's `content`, and `item` indexes that block's `content`.
+- `item` SHALL be a string item, or an object with a string `text`.
+- `item`'s text, sliced from `start` to `end` in UTF-16 code units, SHALL be the word, with no surrounding whitespace or punctuation.
+- `startTime` and `endTime` are seconds from the start of the audio file, with `endTime >= startTime`.
 
-#### Scenario: Timings that don't match the content
+`words` SHALL be ordered by position, ranges SHALL NOT overlap, and `startTime` SHALL be non-decreasing. Words MAY be left untimed. `blocks` SHALL have one entry per item in `content`: the `startTime` of the block's first timed word, or `null` if none are timed. A timings file SHALL exist only for audio IDs that are keys of the part's `thisPartAudioTimings`.
 
-- **WHEN** the imported timings have 4 entries for a part with 3 blocks
-- **THEN** the import fails, naming the part, the audio ID and both counts
+The import SHALL read timings from `{n}.{audio}.timings.json` next to the part's text, as `{ words: { text, start, end }[] }` from an aligner, and match each word to the next occurrence in the text. Matching is case-insensitive and NFC-normalized, and it ignores punctuation at either end of the word. A source MAY instead give each word as `{ block, item, start, end, startTime, endTime }`, the same shape as the output, and then no matching is done. (In the aligner format `start`/`end` are seconds; in the positioned format they are character offsets and the times are `startTime`/`endTime`.) The import SHALL report how many words in the text are untimed.
+
+#### Scenario: Highlighting the current word
+
+- **WHEN** part 1's text starts `"Grace to you."` and `1.original.timings.json` has `[{ "text": "grace", "start": 0.12, "end": 0.48 }, { "text": "to", "start": 0.48, "end": 0.6 }, { "text": "you", "start": 0.6, "end": 0.95 }]`
+- **THEN** the timings file's `words` starts `{ "block": 0, "item": 0, "start": 0, "end": 5, "startTime": 0.12, "endTime": 0.48 }`, `{ "block": 0, "item": 0, "start": 6, "end": 8, … }`, `{ "block": 0, "item": 0, "start": 9, "end": 12, … }`, and a client playing at 0.7 s highlights `you` without its full stop
+
+#### Scenario: Paragraph start times
+
+- **WHEN** a part has three paragraphs whose first timed words start at 0.12, 41.2 and 95.8 seconds
+- **THEN** `blocks` is `[0.12, 41.2, 95.8]`
+
+#### Scenario: Word the aligner skipped
+
+- **WHEN** the text has `"Amen, amen."` and the timings source only has the second `amen`
+- **THEN** only the second `Amen`'s range is in `words`, and the import reports 1 untimed word
+
+#### Scenario: Text without spaces
+
+- **WHEN** a Chinese transcript `"恩惠平安"` is timed per character
+- **THEN** `words` has four entries with ranges `0–1`, `1–2`, `2–3` and `3–4`
+
+#### Scenario: Timings that don't match the text
+
+- **WHEN** the timings source has the word `mercy` after the last place where it could match in the part's text
+- **THEN** the import fails, naming the part, the audio ID, the word and its start time
+
+#### Scenario: Transcript edited after timing
+
+- **WHEN** a part's `.txt` is changed so that a timed word no longer appears, and the import is run again
+- **THEN** the import fails for that part, and the previously published timings are not kept
 
 ### Requirement: Documented and typed like the other sections
 
-The OpenAPI document SHALL describe every new endpoint and schema (`Author`, `AuthorCredit`, `AuthorText`, `AuthorTextLocation`, `AuthorTextTranslationLink`, `AuthorTextPart`, `AuthorTextContent`, `AuthorTextParagraph`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`). The TypeScript, Kotlin and Swift clients SHALL be regenerated, with helpers to fetch authors, an author's texts, a part and a part's timings. English reference docs SHALL be added at `docs/reference/texts/README.md` with request examples and a full example part.
+The OpenAPI document SHALL describe every new endpoint and schema (`Author`, `AuthorCredit`, `AuthorText`, `AuthorTextLocation`, `AuthorTextTranslationLink`, `AuthorTextPart`, `AuthorTextContent`, `AuthorTextParagraph`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`, `AuthorTextWordTiming`). The TypeScript, Kotlin and Swift clients SHALL be regenerated, with helpers to fetch authors, an author's texts, a part and a part's timings. English reference docs SHALL be added at `docs/reference/texts/README.md` with request examples and a full example part.
 
 #### Scenario: Client fetch
 

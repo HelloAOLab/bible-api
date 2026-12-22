@@ -1,6 +1,6 @@
 ## 1. Schemas
 
-- [ ] 1.1 Add the `author-texts` schemas to `generation/common-types.ts` (`Author`, `AuthorCredit`, `AuthorTextLocation`, `AuthorText`, `AuthorTextSummary`, `AuthorTextContent`/`AuthorTextParagraph` reusing `InlineLineBreakSchema`, `AuthorTextPart`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`), with `.meta` descriptions that state the forward-compatibility rules (design decision 6); verify with `tsc --build`
+- [ ] 1.1 Add the `author-texts` schemas to `generation/common-types.ts` (`Author`, `AuthorCredit`, `AuthorTextLocation`, `AuthorText`, `AuthorTextSummary`, `AuthorTextContent`/`AuthorTextParagraph` reusing `InlineLineBreakSchema`, `AuthorTextPart`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`, `AuthorTextWordTiming`), with `.meta` descriptions that state the forward-compatibility rules (design decision 6); verify with `tsc --build`
 - [ ] 1.2 Add validators for IDs, ISO 8601 dates with their precisions (a date-time needs an offset), ISO 3166-1 alpha-2 country codes and ISO 639-3 language codes (`language` plus `additionalLanguages`: unique, not repeating the primary), with specs covering each scenario under "Date and location", "Primary and additional languages" and "Texts are grouped by owning author"
 
 ## 2. Source and import
@@ -8,7 +8,7 @@
 - [ ] 2.1 Write a plain-text → blocks converter (design decision 5) with specs: CRLF, several blank lines, whitespace-only lines, trailing whitespace, an empty file, and the "Plain text to paragraphs" scenario
 - [ ] 2.2 Add the Prisma models and a migration (design decision 10); verify by running the migration on an empty DB and the existing `db.spec.ts`
 - [ ] 2.3 Add `import-texts <dir>` (`actions.ts`, `cli.ts`) that reads `texts/{author}/…` (design decision 9) and checks part numbering (a part exists if it has a `.txt` or an audio source), parts with neither text nor audio, credited authors, dates, languages, translation links (target exists and isn't a translation, language differs, same number of parts) and timings length (none for audio-only parts), with one failing fixture for each error scenario in the spec; loads in one transaction
-- [ ] 2.4 Add `import-text-audio-timings` (or extend the existing timings import) for the `blocks` format, checking the counts against the part content
+- [ ] 2.4 Read `{n}.{audio}.timings.json` in `import-texts`, and match aligner words to character ranges in the part's text (design decision 13): forward search, case-insensitive, NFC, ignoring punctuation at either end, UTF-16 offsets. Also accept positions given directly. Add specs for each scenario under "Part audio timings", including the Chinese per-character case and an emoji before a word (UTF-16 offsets)
 
 ## 3. Audio
 
@@ -34,4 +34,4 @@
 ## 7. Verification
 
 - [ ] 7.1 Run `pnpm test` and the Kotlin/Swift tests
-- [ ] 7.2 Import one real sermon with its recording and hand-made timings, generate, and check the output against every scenario in `specs/author-texts/spec.md`
+- [ ] 7.2 Import one real sermon with its recording and word timings from an aligner (e.g. WhisperX), check how many words are untimed, generate, and check the output against every scenario in `specs/author-texts/spec.md`

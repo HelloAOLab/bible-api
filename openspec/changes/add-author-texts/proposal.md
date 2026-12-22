@@ -10,7 +10,7 @@ Chapter audio already has a pattern that clients know: a map of audio links on e
     - `GET /api/available_authors.json`: every author that has texts, or is credited in one.
     - `GET /api/t/{author}/texts.json`: the author's texts (metadata, date, location and a list of parts), plus texts by other authors that credit them.
     - `GET /api/t/{author}/{id}/{partNumber}.json`: one part of a text, with its content, its authors, audio links and next/previous navigation.
-    - `GET /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json`: when each content block starts in one recording of the part.
+    - `GET /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json`: **word-level** timings for one recording of the part. Each word is located by block, item and character range, with its start and end time, plus derived paragraph start times.
     - Audio files hosted by the API are served at `https://audio.bible.helloao.org/api/t/{author}/{id}/{partNumber}/audio/{audio}.mp3`, the same layout as chapter audio.
 - A text is one work (a sermon, a talk, an essay, a series) and has one or more parts, numbered `1..N`. A part has text, audio, or both. An **audio-only** part (`hasText: false`) is published so people can listen before a transcript exists, and it keeps its URL when the transcript is added.
 - Each text has a **primary language** (`language`, ISO 639-3) and a list of **additional languages** used in it (`additionalLanguages`), for bilingual services and similar works.

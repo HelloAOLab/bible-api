@@ -127,8 +127,65 @@ nextPartAudioTimings / previousPartAudioTimings: Record<string, string> | null;
 The key is an **audio ID** (for example `original`, `spa-interpreted`) instead of a reader. Most recordings have one voice, and an interpreted version is a second recording. The OpenAPI document gives it its own schema, `AuthorTextPartAudioLinks`, with the same `Record<string, string>` shape as `TranslationBookChapterAudioLinks`, so a client's audio player can take either one.
 Each audio entry also has optional metadata in `thisPartAudio: Record<string, AuthorTextPartAudio>`, `{ language?: string; durationSeconds?: number; isTranscriptSource?: boolean }`. `isTranscriptSource` marks the recording that the text is a transcript of. A text that was written, not transcribed, has none.
 Audio sources are declared as data (`generation/text-audio.ts`, data only, left out of the processor code hash like `audio-translations.ts`). They are keyed by author, then text, then audio ID, and use the existing `AudioSource` union plus a new `{ type: 'url', urls: Record<partNumber, string> }` member for external files that don't follow a naming pattern. Files from `free-use-bible-api` sources are found at the path in decision 1.
-The timings file lists the time, in seconds, that each **content block** starts, indexed like `content` (`blocks: number[]`, `blocks.length === content.length`). A block's end is the next block's start, or the end of the file for the last block. This matches verse timings and lets a reader highlight paragraphs. Finer timings (sentence or word) can be added later as optional fields.
-_Alternative:_ timings keyed by character offset. More precise, but nothing produces them yet, and they would break whenever the text's formatting changed.
+Timings are **word-level**: see decision 13.
+
+### 13. Word-level audio timings
+
+The timings file gives the start and end time of each word, with the word located by its position in the part's `content`:
+
+```ts
+interface AuthorTextPartAudioTimings {
+    authorId: string;
+    textId: string;
+    partNumber: number;
+    audio: string;
+    audioLink: string;
+    thisPartLink: string;
+    nextPartLink: string | null;
+    previousPartLink: string | null;
+    thisPartAudioTimingsLink: string;
+
+    /** The timed words, in the order they appear in the text. */
+    words: AuthorTextWordTiming[];
+
+    /** Derived: the startTime of the first timed word in each content block, or null if none of its words are timed. blocks.length === content.length. */
+    blocks: (number | null)[];
+}
+
+interface AuthorTextWordTiming {
+    block: number; // index into the part's content
+    item: number; // index into that block's content; the item is a string (or, later, an object with a string `text`)
+    start: number; // first character of the word in the item's text
+    end: number; // character after the word: text.slice(start, end) is the word
+    startTime: number; // seconds from the start of the audio file
+    endTime: number; // seconds; >= startTime
+}
+```
+
+- **Locating words.** The `item`/`start`/`end` addressing is the same as `ChapterWord` (`contentIndex`/`start`/`end`), with `block` added in front. Offsets count UTF-16 code units, like JavaScript's `String.prototype.slice` and Kotlin strings. Swift clients index the `utf16` view. The range covers the word without surrounding whitespace or punctuation, so `you` in `"Grace to you."` is highlighted without the full stop.
+- **The API doesn't split text into words.** What counts as a word comes from the timing source. Clients never tokenize, which matters for languages that don't put spaces between words: a Chinese transcript can be timed per character or per phrase.
+- **Order and gaps.** Words are sorted by position, their ranges don't overlap, and `startTime` never decreases. Not every word has to be timed, because aligners sometimes skip words they can't hear clearly. A client shows the last word whose `startTime` has passed until the next one starts. The import reports how many words have no timing.
+- **Words that span items.** When formatting arrives, one word can cross items (`un` + bold `believ` + `able`). It is then given as one entry per piece, all with the same times.
+- **Blocks.** `blocks` is derived from `words` so clients can highlight or seek by paragraph without scanning every word. It replaces the earlier block-only timings.
+- **Size.** A one-hour sermon has about 8,000 words, which is about 600 KB of JSON uncompressed and much less once gzipped. That's acceptable for a file fetched once per part when playback starts.
+- **Finding the current word.** A client binary-searches `words` on `startTime` with the player's current time.
+
+_Alternative:_ compact tuples (`[block, item, start, end, startTime, endTime]`). That's about half the size, but harder to read and to describe in OpenAPI. It can be added later as a separate file if size becomes a problem.
+_Alternative:_ timings that hold the word text, with clients matching it against `content` themselves. That pushes tokenization and fuzzy matching into every client.
+
+**Source and matching.** Timings come from an aligner or a transcription tool. They aren't generated by the API. The source file is the word list those tools already produce (WhisperX, Gentle and aeneas all produce something close to it):
+
+```json
+{
+    "words": [
+        { "text": "Grace", "start": 0.12, "end": 0.48 },
+        { "text": "to", "start": 0.48, "end": 0.6 }
+    ]
+}
+```
+
+The import matches each word to the next occurrence in the part's text, searching forward from the previous match. The comparison is case-insensitive and Unicode NFC-normalized, and it ignores punctuation at either end of the word. Text it skips stays untimed. If a word can't be found after the previous match, the import fails, naming the part, the audio, the word and its time. A source MAY instead give each word already positioned, as `{ block, item, start, end, startTime, endTime }` (the output shape), and then no matching is done. In the aligner format `start`/`end` are seconds, because that's what the tools write. In the positioned format they are character offsets, as in the API.
+Because the import reads the timings source every time it reads the text, changing a transcript re-matches its timings automatically. A change that removes a timed word makes the import fail, rather than publishing timings that point at the wrong words.
 
 ### 8. Licence and language
 
@@ -146,6 +203,7 @@ _Alternative:_ one `languages: string[]` whose first entry is the primary. That'
 texts/{author}/author.json          { name, website?, description?, imageUrl? }
 texts/{author}/{id}/text.json       { title, language, additionalLanguages?, translationOf?: { authorId, id }, license…, date?, location?, description?, authors?, parts?: { [n]: { title?, date?, location?, authors? } } }
 texts/{author}/{id}/{n}.txt         plain text of part n (UTF-8), left out for an audio-only part
+texts/{author}/{id}/{n}.{audio}.timings.json   word timings for part n in that audio (decision 13), optional
 ```
 
 `authors` in `text.json` is the default credit list for every part, and a part entry can replace it. If neither gives one, the part is credited to the owning author with no role. `pnpm cli import-texts <dir>` checks IDs, part numbering (a part exists when it has a `.txt` or an audio source), that each credited author exists, date formats, country and language codes, and translation links (decision 12). It loads everything into the DB in one transaction, and reports problems with the file path and field.
@@ -160,14 +218,14 @@ New Prisma models, following the chapter audio models:
 - `AuthorTextPart(authorId, textId, number, title?, date?, locationJson?, contentJson?, sha256)` with id `(authorId, textId, number)`. `contentJson` is null for an audio-only part.
 - `AuthorTextPartCredit(authorId, textId, number, order, creditedAuthorId, role?)` with id `(authorId, textId, number, order)`
 - `AuthorTextPartAudioUrl(authorId, textId, number, audio, url, metadataJson?)`
-- `AuthorTextPartAudioTiming(authorId, textId, number, audio, timingsJson)`
+- `AuthorTextPartAudioTiming(authorId, textId, number, audio, wordsJson)`: the resolved `words` (`blocks` is derived during generation)
 
 Content is stored as JSON, like chapters. Each author's hash covers their texts, parts, credits, audio sources and timings, so the sync re-uploads only the authors that changed. A credited author's `texts.json` also depends on the texts they contribute to, so those are included in their hash too. In the same way, an original's hash includes its translations' metadata, because its `texts.json` and part files link to them.
 
 ### 11. Audio-only parts
 
 A part SHALL have text, at least one audio, or both. A part with audio but no text is **audio-only**. It is published like any other part, with `hasText: false` and `content: []`. Every part file has `hasText`, so a client can tell "no transcript yet" from a transcript that happens to be empty. Clients show the player without a reader view.
-An audio-only part has no timings files and `thisPartAudioTimings` is `{}`, because timings index `content` blocks. No audio can have `isTranscriptSource: true`, because there is no transcript.
+An audio-only part has no timings files and `thisPartAudioTimings` is `{}`, because word timings point into `content`. No audio can have `isTranscriptSource: true`, because there is no transcript.
 When a transcript is added later, the part gets `hasText: true`, its `content` and any timings. Its URL doesn't change, so links and bookmarks still work. A text can consist only of audio-only parts. Its `language` is then the language spoken in the recordings.
 _Alternative:_ leave audio-only parts out until they have text. That hides recordings people can already listen to, and it means part numbers would have gaps until the transcripts were done.
 
