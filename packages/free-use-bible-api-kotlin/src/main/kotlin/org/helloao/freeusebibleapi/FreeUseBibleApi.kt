@@ -320,6 +320,25 @@ public class FreeUseBibleApi(
         )
 
     /**
+     * Gets every word in a given interlinear dataset that has a specific Strong's number, in canonical order.
+     * This lists every verse that uses the word, with the word's position in the verse and its English phrase.
+     * Only available for datasets that contain interlinear words, such as "bsb-interlinear".
+     * @param dataset The ID of the dataset to get the words from. For example, "bsb-interlinear".
+     * @param strongs The zero-padded Strong's number to get the words for. For example, "G3056".
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getDatasetStrongs(
+        dataset: String,
+        strongs: String,
+        endpoint: String? = null,
+    ): ApiDatasetStrongs =
+        getJson(
+            ApiDatasetStrongs.serializer(),
+            "api/d/${encode(dataset)}/strongs/${encode(strongs)}.json",
+            endpoint,
+        )
+
+    /**
      * Gets every verse in a given dataset, with the categories that each verse belongs to, in canonical order.
      * Only available for datasets whose verses have categories, such as "verse-of-the-day".
      * @param dataset The ID of the dataset to get the verses for. For example, "verse-of-the-day".

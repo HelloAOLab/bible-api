@@ -264,6 +264,17 @@ class FreeUseBibleApiTest {
     }
 
     @Test
+    fun `gets the words that have a Strong's number`() = runTest {
+        val elohim = api.getDatasetStrongs("bsb-interlinear", "H0430")
+        assertEquals("H0430", elohim.strongs)
+        assertEquals(1, elohim.count)
+        assertEquals(
+            ApiDatasetStrongsOccurrence(book = "GEN", chapter = 1, verse = 1, pos = 3, gloss = "God"),
+            elohim.occurrences.single(),
+        )
+    }
+
+    @Test
     fun `gets the verse categories`() = runTest {
         val categories = api.getDatasetCategories("verse-of-the-day")
         assertEquals(listOf("christmas", "hope", "love"), categories.categories.map { it.id })

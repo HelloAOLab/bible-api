@@ -1,0 +1,3 @@
+# The tests compare the SDK's output with these files byte for byte, so they keep
+# LF line endings on every platform, even where git would check them out as CRLF.
+src/test/resources/** text eol=lf

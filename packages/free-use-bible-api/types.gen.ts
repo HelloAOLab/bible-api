@@ -2995,6 +2995,55 @@ export type DatasetLexiconEntry = {
 };
 
 /**
+ * Every word in an interlinear dataset that has a specific Strong's number. Maps to the /api/d/:datasetId/strongs/:strongs.json endpoint.
+ */
+export type ApiDatasetStrongs = {
+    /**
+     * The dataset information.
+     */
+    dataset: ApiDataset;
+    /**
+     * The zero-padded Strong's number, such as `H0430` or `G3056`. Matches the `strongs` values of the dataset's interlinear words.
+     */
+    strongs: string;
+    /**
+     * The number of words in the dataset that have the Strong's number. A verse that uses the word twice counts twice.
+     */
+    count: number;
+    /**
+     * Every word in the dataset that has the Strong's number, in canonical order (by book, chapter, verse, and the word's position in the verse).
+     */
+    occurrences: Array<ApiDatasetStrongsOccurrence>;
+    /**
+     * The API link for this file. Relative to the API origin.
+     */
+    thisStrongsApiLink: string;
+};
+
+/**
+ * Defines a word in an interlinear dataset that has a specific Strong's number.
+ */
+export type ApiDatasetStrongsOccurrence = {
+    book: BookId;
+    /**
+     * The chapter number.
+     */
+    chapter: number;
+    /**
+     * The verse number.
+     */
+    verse: number;
+    /**
+     * The 1-based rank of the word in the original text's order. Matches the `pos` of the word in the verse's interlinear words.
+     */
+    pos: number;
+    /**
+     * The dataset's English phrase for the word, such as the Berean Standard Bible's. Null when the word is left untranslated.
+     */
+    gloss: string | null;
+};
+
+/**
  * The list of every verse in a dataset whose verses have categories. Maps to the /api/d/:datasetId/verses.json endpoint.
  */
 export type ApiDatasetVerses = {
@@ -4073,6 +4122,39 @@ export type GetDatasetLexiconEntryResponses = {
 
 export type GetDatasetLexiconEntryResponse =
     GetDatasetLexiconEntryResponses[keyof GetDatasetLexiconEntryResponses];
+
+export type GetDatasetStrongsData = {
+    body?: never;
+    path: {
+        /**
+         * The dataset ID of the dataset to get the books or chapter content for.
+         */
+        dataset: string;
+        /**
+         * The zero-padded Strong's number to get the words for. For example, "H0430" for the Hebrew word Elohim or "G3056" for the Greek word logos.
+         */
+        strongs: string;
+    };
+    query?: never;
+    url: '/api/d/{dataset}/strongs/{strongs}.json';
+};
+
+export type GetDatasetStrongsErrors = {
+    /**
+     * 404 Not Found - The specified dataset was not found, doesn't contain interlinear words, or has no words with the Strong's number.
+     */
+    404: unknown;
+};
+
+export type GetDatasetStrongsResponses = {
+    /**
+     * 200 OK
+     */
+    200: ApiDatasetStrongs;
+};
+
+export type GetDatasetStrongsResponse =
+    GetDatasetStrongsResponses[keyof GetDatasetStrongsResponses];
 
 export type GetDatasetVersesData = {
     body?: never;

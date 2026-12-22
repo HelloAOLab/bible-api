@@ -56,7 +56,9 @@
         "s3:sync:db": "npm run db:init:eng && aws --profile aolabs s3 cp ./free-use-bible-api.db s3://ao-bible-api/bible.db && aws --profile aolabs s3 cp ./free-use-bible-api.eng.db s3://ao-bible-api/bible.eng.db",
         "s3:sync:zip": "aws --profile aolabs s3 cp ./free-use-bible-api.zip s3://ao-bible-api/api.zip",
         "postinstall": "prisma generate",
-        "prepublish": "npm run build"
+        "prepublish": "npm run build",
+        "build:local": "pnpm run cli --db ./free-use-bible-api.download.db upload-api-files ./build",
+        "serve:local": "http-server ./build -p 8080 --cors -c-1"
     },
     "devDependencies": {
         "@types/better-sqlite3": "^9.6.0",
@@ -71,6 +73,7 @@
         "esbuild": "0.24.0",
         "fast-glob": "^3.3.2",
         "google-auth-library": "^11.1.0",
+        "http-server": "^14.1.1",
         "husky": "^9.1.6",
         "jake": "10.8.5",
         "jest": "29.7.0",

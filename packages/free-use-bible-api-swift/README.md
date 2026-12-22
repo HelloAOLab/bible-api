@@ -109,6 +109,7 @@ Only some chapters have audio timings. The keys of a chapter's `thisChapterAudio
 -   `getDatasetPeopleGroup(dataset:group:)`
 -   `getDatasetLexicon(dataset:)`
 -   `getDatasetLexiconEntry(dataset:strongs:)`
+-   `getDatasetStrongs(dataset:strongs:)`
 -   `getDatasetVerses(dataset:)`
 -   `getVerseOfTheDay(date:seed:category:dataset:)` - see [Verse of the Day](#verse-of-the-day)
 -   `getDatasetCategories(dataset:)`

@@ -2069,6 +2069,10 @@ Interlinear `strongs` values are zero-padded (e.g. `H0430`). This matches the `s
 
 The numbering of the two sources does not always agree. For example, the KJV tags "was" as `G2258` where the Berean table has `G1510`. A few joins miss because of differences like this.
 
+### Finding Every Verse That Uses a Word
+
+To find every verse that uses a Strong's number, use [`/api/d/{dataset}/strongs/{strongs}.json`](#get-every-use-of-a-word-in-a-dataset) instead of reading every chapter. It lists every word in the dataset that has the number, with its verse and its `pos` in the verse.
+
 ### Attribution
 
 The Berean interlinear tables are in the public domain. The [lexicon](#lexicon) is licensed under CC BY 4.0 and requires attribution.
@@ -2331,6 +2335,156 @@ export interface DatasetLexiconSense {
         ]
     },
     "thisLexiconEntryApiLink": "/api/d/stepbible-lexicon/lexicon/H1254.json"
+}
+```
+
+
+## Get Every Use of a Word in a Dataset
+
+`GET https://bible.helloao.org/api/d/{dataset}/strongs/{strongs}.json`
+
+Gets every word in an [interlinear dataset](#interlinear-datasets) that has a Strong's number, in canonical order. This is a concordance: it lists every verse that uses the word, without downloading every chapter of the dataset.
+
+-   `dataset` the ID of the dataset (e.g. `bsb-interlinear`).
+-   `strongs` is the zero-padded Strong's number (e.g. `H0430` for the Hebrew word _elohim_, or `G3056` for the Greek word _logos_). It uses the same format as the `strongs` values of the interlinear words and the IDs of the [lexicon](#lexicon) entries.
+
+Each occurrence is one word, so a verse that uses the word twice is listed twice, with a different `pos`. `count` is the number of occurrences. Words without a Strong's number aren't listed. Strong's numbers that no word in the dataset uses don't have a file, so the request returns a 404.
+
+The `gloss` of each occurrence shows how the word is translated there, so counting the distinct glosses shows the ways the word is translated (e.g. "word" 118 times and "message" 30 times for `G3056`).
+
+### Code Example
+
+::: code-tabs#lang
+
+@tab JavaScript
+
+```ts:no-line-numbers title="fetch-strongs.js"
+const strongs = 'G3056';
+
+fetch(`https://bible.helloao.org/api/d/bsb-interlinear/strongs/${strongs}.json`)
+    .then(request => request.json())
+    .then(({ count, occurrences }) => {
+        console.log(`${strongs} is used ${count} times.`);
+        console.log('First used in', occurrences[0].book, occurrences[0].chapter, occurrences[0].verse);
+    });
+```
+
+@tab cURL
+
+```bash:no-line-numbers
+curl https://bible.helloao.org/api/d/bsb-interlinear/strongs/G3056.json
+```
+
+:::
+
+### Structure
+
+```typescript:no-line-numbers title="dataset-strongs.ts"
+export interface DatasetStrongs {
+    /**
+     * The dataset information.
+     */
+    dataset: Dataset;
+
+    /**
+     * The zero-padded Strong's number. e.g. "G3056".
+     * Matches the `strongs` values of the dataset's interlinear words.
+     */
+    strongs: string;
+
+    /**
+     * The number of words in the dataset that have the Strong's number.
+     * A verse that uses the word twice counts twice.
+     */
+    count: number;
+
+    /**
+     * Every word in the dataset that has the Strong's number,
+     * in canonical order (by book, chapter, verse, and the word's position in the verse).
+     */
+    occurrences: DatasetStrongsOccurrence[];
+
+    /**
+     * The API link for this file.
+     */
+    thisStrongsApiLink: string;
+}
+
+export interface DatasetStrongsOccurrence {
+    /**
+     * The ID of the book. e.g. "JHN".
+     */
+    book: string;
+
+    /**
+     * The chapter number.
+     */
+    chapter: number;
+
+    /**
+     * The verse number.
+     */
+    verse: number;
+
+    /**
+     * The 1-based rank of the word in the original text's order.
+     * Matches the `pos` of the word in the verse's interlinear words.
+     */
+    pos: number;
+
+    /**
+     * The dataset's English phrase for the word.
+     * Null when the word is left untranslated.
+     */
+    gloss: string | null;
+}
+```
+
+### Example
+
+```json:no-line-numbers title="/api/d/bsb-interlinear/strongs/G3056.json"
+{
+    "dataset": {
+        "id": "bsb-interlinear",
+        "name": "Berean Standard Bible Interlinear",
+        "totalNumberOfWords": 443625
+        // ...
+    },
+    "strongs": "G3056",
+    "count": 331,
+    "occurrences": [
+        {
+            "book": "MAT",
+            "chapter": 5,
+            "verse": 32,
+            "pos": 13,
+            "gloss": "for"
+        },
+        // ...
+        {
+            "book": "JHN",
+            "chapter": 1,
+            "verse": 1,
+            "pos": 5,
+            "gloss": "Word"
+        },
+        {
+            "book": "JHN",
+            "chapter": 1,
+            "verse": 1,
+            "pos": 8,
+            "gloss": "Word"
+        },
+        {
+            "book": "JHN",
+            "chapter": 1,
+            "verse": 1,
+            "pos": 17,
+            "gloss": "Word"
+        }
+        // ...
+    ],
+    "thisStrongsApiLink": "/api/d/bsb-interlinear/strongs/G3056.json"
 }
 ```
 

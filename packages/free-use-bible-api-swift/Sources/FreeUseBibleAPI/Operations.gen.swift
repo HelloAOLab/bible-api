@@ -339,6 +339,18 @@ extension FreeUseBibleAPI {
         try await getJSON("api/d/\(encodePathComponent(dataset))/lexicon/\(encodePathComponent(strongs)).json", endpoint: endpoint)
     }
 
+    /// Get every word in a specific interlinear dataset (such as "bsb-interlinear") that has a specific Strong's number, with its book, chapter, verse, position in the verse, and English phrase, in canonical order. This is a concordance: it lists every verse that uses the word.
+    ///
+    /// `GET /api/d/{dataset}/strongs/{strongs}.json`
+    ///
+    /// - Parameters:
+    ///   - dataset: The dataset ID of the dataset to get the books or chapter content for.
+    ///   - strongs: The zero-padded Strong's number to get the words for. For example, "H0430" for the Hebrew word Elohim or "G3056" for the Greek word logos.
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getDatasetStrongs(dataset: String, strongs: String, endpoint: URL? = nil) async throws -> ApiDatasetStrongs {
+        try await getJSON("api/d/\(encodePathComponent(dataset))/strongs/\(encodePathComponent(strongs)).json", endpoint: endpoint)
+    }
+
     /// Get every verse in a specific dataset, with the categories that each verse belongs to, in canonical order. Only available for datasets whose verses have categories, such as the verse-of-the-day dataset.
     ///
     /// `GET /api/d/{dataset}/verses.json`

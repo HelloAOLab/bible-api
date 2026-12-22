@@ -16,6 +16,7 @@ This is the log of changes for the Free Use Bible API.
 -   Added the Berean interlinear dataset (`bsb-interlinear`): the Hebrew, Aramaic, and Greek words of every verse, with transliteration, parsing, Strong's number, and BSB English phrase.
     -   `GET /api/d/bsb-interlinear/books.json`
     -   `GET /api/d/bsb-interlinear/{book}/{chapter}.json`
+    -   `GET /api/d/bsb-interlinear/strongs/{strongs}.json` lists every word that has a Strong's number (e.g. `G3056`), with its verse, its position in the verse, and its English phrase, so clients can show every verse that uses a word without downloading every chapter.
 -   Added the STEPBible lexicon dataset (`stepbible-lexicon`): one entry per Hebrew, Aramaic, and Greek Strong's number, with its senses (CC BY 4.0).
     -   `GET /api/d/stepbible-lexicon/lexicon.json`
     -   `GET /api/d/stepbible-lexicon/lexicon/{strongs}.json`
@@ -51,6 +52,7 @@ This is the log of changes for the Free Use Bible API.
     -   Light and dark mode, with customizable colors and fonts.
 -   The `free-use-bible-api` client has new methods for the new datasets: `getDatasetVerses()`, `getDatasetCategories()`, `getDatasetCategory()`, `getDatasetLexicon()`, and `getDatasetLexiconEntry()`.
 -   The `free-use-bible-api` client has new `getVerseOfTheDay(date)` and `pickVerseOfTheDay(verses, date)` functions. The same date always gives the same verse, and verses don't repeat within a year. See [Picking a Verse of the Day](https://bible.helloao.org/docs/reference/datasets/#picking-a-verse-of-the-day).
+-   The `free-use-bible-api` client and the Kotlin and Swift SDKs have a new `getDatasetStrongs()` method, which gets every word in an interlinear dataset that has a Strong's number.
 -   The `free-use-bible-api` client and the Kotlin and Swift SDKs have new `getCompleteCommentary()` and `getSimpleCompleteCommentary()` methods. Like the complete translation methods, they don't cache the response.
 -   `free-use-bible-api` client requests can be cancelled with an `AbortSignal` (`{ signal }`).
 -   The MCP server (`packages/seed-bible-mcp`) has a new `getVerseOfTheDay` tool.

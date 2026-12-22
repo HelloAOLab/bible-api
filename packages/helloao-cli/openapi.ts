@@ -19,6 +19,7 @@ import {
     ApiDatasetPersonSchema,
     ApiDatasetPlaceSchema,
     ApiDatasetPlacesSchema,
+    ApiDatasetStrongsSchema,
     ApiDatasetVersesSchema,
     ApiCommentaryCompleteSchema,
     ApiSimpleCommentaryBookChapterSchema,
@@ -87,6 +88,11 @@ const group = z.string().meta({
 const strongs = z.string().meta({
     description:
         'The zero-padded Strong\'s number of the lexicon entry to get the information for. For example, "H0430" for the Hebrew word Elohim or "G3056" for the Greek word logos.',
+});
+
+const strongsWords = z.string().meta({
+    description:
+        'The zero-padded Strong\'s number to get the words for. For example, "H0430" for the Hebrew word Elohim or "G3056" for the Greek word logos.',
 });
 
 const category = z.string().meta({
@@ -890,6 +896,33 @@ export function createFreeUseBibleApiOpenApiDocument(): any {
                         '404': {
                             description:
                                 '404 Not Found - The specified dataset or lexicon entry was not found.',
+                        },
+                    },
+                },
+            },
+            '/api/d/{dataset}/strongs/{strongs}.json': {
+                get: {
+                    operationId: 'getDatasetStrongs',
+                    description:
+                        'Get every word in a specific interlinear dataset (such as "bsb-interlinear") that has a specific Strong\'s number, with its book, chapter, verse, position in the verse, and English phrase, in canonical order. This is a concordance: it lists every verse that uses the word.',
+                    requestParams: {
+                        path: z.object({
+                            dataset,
+                            strongs: strongsWords,
+                        }),
+                    },
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: ApiDatasetStrongsSchema,
+                                },
+                            },
+                        },
+                        '404': {
+                            description:
+                                "404 Not Found - The specified dataset was not found, doesn't contain interlinear words, or has no words with the Strong's number.",
                         },
                     },
                 },
