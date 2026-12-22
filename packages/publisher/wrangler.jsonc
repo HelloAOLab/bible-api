@@ -6,11 +6,17 @@
     "main": "src/index.ts",
     "compatibility_date": "2026-08-01",
     "compatibility_flags": ["nodejs_compat"],
-    "observability": { "enabled": true },
+    "observability": {
+        "enabled": true,
+    },
     // Every request makes a few queries, so run the Worker near the database.
-    "placement": { "mode": "smart" },
+    "placement": {
+        "mode": "smart",
+    },
     // Unpacking an archive and parsing a large book take longer than the default of 30 seconds.
-    "limits": { "cpu_ms": 300000 },
+    "limits": {
+        "cpu_ms": 300000,
+    },
     "triggers": {
         // Lost jobs, the nightly export, and the garbage collection. See src/maintenance/scheduled.ts.
         "crons": ["*/5 * * * *", "47 2 * * *", "17 3 * * *"],
@@ -24,12 +30,12 @@
     ],
     "vars": {
         // The Supabase project that users sign in to. Its JWKS is used to verify access tokens.
-        "SUPABASE_URL": "https://REPLACE-WITH-PROJECT-REF.supabase.co",
+        "SUPABASE_URL": "https://zqgvdgogtsovannbbtfk.supabase.co",
         // Where invite links point to.
-        "DASHBOARD_URL": "https://fubapi-publisher-staging.workers.dev",
-        "INVITE_FROM": "Free Use Bible API <publisher@helloao.org>",
+        "DASHBOARD_URL": "https://free-use-bible-api.seedbible.io",
+        "INVITE_FROM": "Free Use Bible API <bible@helloao.org>",
         // For upload URLs. The account that has the buckets.
-        "R2_ACCOUNT_ID": "",
+        "R2_ACCOUNT_ID": "2b0802515136fd1d2dc2f18f4a1cffed",
         "R2_STAGING_BUCKET_NAME": "fubapi-publisher-staging",
         // Secret: RESEND_API_KEY. Invite emails aren't sent without it.
         // Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, which can only access the staging bucket.
@@ -39,7 +45,7 @@
         {
             "binding": "HYPERDRIVE",
             // Created with `wrangler hyperdrive create` (see README.md).
-            "id": "00000000000000000000000000000000",
+            "id": "1374c63a55bf404a89d195825271303b",
             "localConnectionString": "postgres://publisher_app:publisher_app@127.0.0.1:5432/publisher_dev",
         },
     ],
@@ -59,18 +65,27 @@
         {
             "name": "READ_LIMITER",
             "namespace_id": "7301",
-            "simple": { "limit": 600, "period": 60 },
+            "simple": {
+                "limit": 600,
+                "period": 60,
+            },
         },
         {
             "name": "WRITE_LIMITER",
             "namespace_id": "7302",
-            "simple": { "limit": 60, "period": 60 },
+            "simple": {
+                "limit": 60,
+                "period": 60,
+            },
         },
         // Files that are sent through the API. A Bible has 66 of them.
         {
             "name": "UPLOAD_LIMITER",
             "namespace_id": "7303",
-            "simple": { "limit": 300, "period": 60 },
+            "simple": {
+                "limit": 300,
+                "period": 60,
+            },
         },
     ],
 }
