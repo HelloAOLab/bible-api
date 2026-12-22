@@ -98,10 +98,10 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     pnpm exec wrangler r2 bucket create fubapi-sources-staging
     ```
 
-    Delete uploads that were never submitted after 7 days. Only add this to the first bucket. The second one keeps everything.
+    Delete uploads that were never submitted after 30 days. Only add this to the first bucket. The second one keeps everything.
 
     ```bash
-    pnpm exec wrangler r2 bucket lifecycle add fubapi-publisher-staging uploads uploads/ --expire-days 7
+    pnpm exec wrangler r2 bucket lifecycle add fubapi-publisher-staging uploads uploads/ --expire-days 30
     ```
 
     For upload URLs, create an R2 API token in the Cloudflare dashboard with "Object Read & Write" for `fubapi-publisher-staging` only. Set its keys as secrets after the first deploy, and `R2_ACCOUNT_ID` in the next step. Without them, everything else works, and asking for upload URLs returns `uploads_unavailable`.

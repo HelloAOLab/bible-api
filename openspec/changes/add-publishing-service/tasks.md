@@ -79,7 +79,7 @@ Every phase also has to meet the **standing criteria**:
 - [x] 2.4 `ImportRevision` workflow: commit-sources, validate-manifest, parse-file per file (linkedom DOMParser), summarize (canon checks, report, `content_sha256`, `unchanged` flag). Translations only (USFM, USX, Codex)
 - [x] 2.5 Jobs: the `jobs` table, `GET /v1/jobs/{j}`, and the one-active-job rule (`job_in_progress`)
 - [x] 2.6 Source access: list versions, file list, single file, streamed zip (`@zip.js/zip.js`), and `sources_visibility`
-- [x] 2.7 Admin purge in one transaction. Daily blob garbage collector with the lock protocol. Nightly JSONL export to `fubapi-sources/exports/`. `pnpm db:restore-sources` to restore one. *The 7-day R2 lifecycle rule on `uploads/` is a setup step in the README.*
+- [x] 2.7 Admin purge in one transaction. Daily blob garbage collector with the lock protocol. Nightly JSONL export to `fubapi-sources/exports/`. `pnpm db:restore-sources` to restore one. *The 30-day R2 lifecycle rule on `uploads/` is a setup step in the README.*
 - [x] 2.8 Fuzz test: the parsers on a corpus of truncated and malformed USFM/USX, run inside the step time budget
 
 **Status:** the code is done. Everything was checked with automated tests in the Workers runtime, with its local R2 and Workflows and a PostgreSQL 16 server. Nothing has run on Cloudflare yet. What is still open:
