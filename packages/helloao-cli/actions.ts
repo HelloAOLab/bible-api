@@ -1,5 +1,10 @@
 import path, { basename, extname } from 'node:path';
 import * as database from './db.js';
+import {
+    insertAuthors,
+    loadAuthorTextsSource,
+    updateAuthorHashes,
+} from './author-texts.js';
 import Sql, { Database } from 'better-sqlite3';
 import Typesense, {
     Client as TypesenseClient,
@@ -1358,6 +1363,63 @@ export async function importAudioTimings(
         database.updateTranslationHashes(db, [
             ...new Set(records.map((r) => r.translationId)),
         ]);
+    } finally {
+        db.close();
+    }
+}
+
+export interface ImportTextsOptions {
+    /**
+     * The database to import the texts into.
+     */
+    db?: string | null;
+
+    /**
+     * Check the texts and report what would be imported, without changing the database.
+     */
+    dryRun?: boolean;
+}
+
+/**
+ * Imports the author texts (sermons, talks, essays) in the given directory into the database.
+ * Every author in the directory replaces the stored author with the same ID. Other stored authors are kept.
+ *
+ * The directory has one subdirectory per author:
+ * {author}/author.json, {author}/{id}/text.json, {author}/{id}/{n}.txt and {author}/{id}/{n}.{audio}.timings.json.
+ * Everything is checked before anything is imported, and every problem is reported at once.
+ * @param dir The directory.
+ * @param options The options.
+ */
+export async function importTexts(
+    dir: string,
+    options: ImportTextsOptions = {}
+): Promise<void> {
+    const logger = log.getLogger();
+    const { authors, warnings } = await loadAuthorTextsSource(dir);
+    for (let warning of warnings) {
+        logger.warn(warning);
+    }
+
+    const texts = authors.reduce((n, a) => n + a.texts.length, 0);
+    const parts = authors.reduce(
+        (n, a) => n + a.texts.reduce((m, t) => m + t.parts.length, 0),
+        0
+    );
+    logger.log(
+        `Found ${authors.length} authors, ${texts} texts and ${parts} parts.`
+    );
+    if (options.dryRun) {
+        return;
+    }
+
+    const db = await database.getDb(options.db);
+    try {
+        const importAll = db.transaction(() => {
+            insertAuthors(db, authors);
+            updateAuthorHashes(db);
+        });
+        importAll();
+        logger.log(`Imported ${authors.length} authors.`);
     } finally {
         db.close();
     }

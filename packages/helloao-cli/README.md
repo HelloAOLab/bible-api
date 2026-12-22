@@ -112,6 +112,68 @@ Commands:
 > helloao --db ./bible-api.db import-audio-timings-folder ./sda-church-app/assets/bible/audio-timings/rv1909 --translation spa_r09 --reader rv1909
 > ```
 
+### Importing author texts
+
+Author texts are sermons, talks, essays, and other texts that aren't aligned to the Bible's books and chapters (see the [Texts reference](https://bible.helloao.org/docs/reference/texts/)). `import-texts <dir>` imports them from a directory with one folder per author and one folder per text:
+
+```
+texts/
+    gracechurch/
+        author.json
+        easter-2024/
+            text.json
+            1.txt                     the text of part 1
+            1.original.timings.json   word timings for the "original" audio of part 1
+            2.txt
+    traducciones/
+        author.json
+        pascua-2024/
+            text.json
+            1.txt
+            2.txt
+```
+
+Author and text IDs are the folder names, and must match `^[a-z0-9][a-z0-9_-]*$`. `author.json` is `{ "name", "website"?, "description"?, "imageUrl"? }`. `text.json` describes the text:
+
+```json
+{
+    "title": "Easter Sunday",
+    "description": "An Easter sermon.",
+    "language": "eng",
+    "additionalLanguages": ["spa"],
+    "licenseUrl": "https://example.com/license",
+    "date": "2024-03-31T10:30:00-05:00",
+    "location": { "name": "Grace Community Church", "locality": "Dallas", "region": "TX", "country": "US" },
+    "authors": [
+        { "id": "jsmith", "role": "speaker" },
+        { "id": "jdoe", "role": "interpreter" }
+    ],
+    "parts": {
+        "2": { "title": "Questions", "authors": [{ "id": "jsmith" }] }
+    },
+    "audio": {
+        "original": { "type": "free-use-bible-api", "isTranscriptSource": true, "durations": { "1": 1834.2 } }
+    }
+}
+```
+
+-   **Required:** `title`, `language` (ISO 639-3), and `licenseUrl`. Also optional: `textDirection` (defaults from the language), `licenseNotes`, `licenseNotice`, and `license`.
+-   **`date`** is ISO 8601: `"2024"`, `"2024-03"`, `"2024-03-31"`, or a date and time with a UTC offset. **`location`** needs a `name`; `country` is an ISO 3166-1 alpha-2 code, and `latitude` and `longitude` are optional.
+-   **`authors`** credits authors by ID. Every credited author needs a folder with an `author.json`, even if it owns no texts. Defaults to the owning author.
+-   **`parts`** overrides the `title`, `date`, `location`, or `authors` of single parts.
+-   **`translationOf`** (`{ "authorId", "id" }`) makes the text a translation of another text in the same directory. It must have a different primary language, the same number of parts, and the original can't itself be a translation.
+-   **`audio`** maps an audio ID to where its files are. `{ "type": "free-use-bible-api" }` is audio that the API hosts at `https://audio.bible.helloao.org/api/t/{author}/{text}/{n}/audio/{audio}.mp3`, for every part that has text unless `parts` lists them (e.g. `[1, 2]`). `{ "type": "url", "urls": { "1": "https://..." } }` is audio hosted elsewhere. Both can have `language`, `isTranscriptSource` (at most one per part), and `durations` (seconds, by part number).
+
+A part exists if it has a `.txt` file or audio, and parts must be numbered from 1 with no gaps. In `.txt` files, blank lines separate paragraphs and single newlines are line breaks; the text is normalized to Unicode NFC.
+
+Word timings (`{n}.{audio}.timings.json`) can be the output of an aligner such as WhisperX, `{ "words": [{ "text": "Grace", "start": 0.12, "end": 0.48 }, ...] }`, with times in seconds. Each word is matched to its next occurrence in the part's text, ignoring case and punctuation at either end. Words the aligner skipped are left untimed, and the command reports how many there are. A word that can't be found fails the import. Timings can also give each word's position directly, in the same shape as the API (`{ block, item, start, end, startTime, endTime }`).
+
+The command checks every file first and reports every problem at once, without changing the database. Each author in the directory replaces the stored author with the same ID; use `--dry-run` to only check. In a `sync` config, use a `{ "type": "texts", "path": "./sources/texts" }` source instead, which also removes authors whose folders are deleted.
+
+```
+helloao --db ./bible-api.db import-texts ./sources/texts [--dry-run]
+```
+
 ### Keeping an API up to date with `sync`
 
 The `sync` command runs the whole pipeline (import into the database, generate, and upload) incrementally, from a JSON config that lists exactly which sources make up the API:
@@ -127,6 +189,7 @@ The `sync` command runs the whole pipeline (import into the database, generate, 
         { "type": "theographic", "path": "./sources/metadata" },
         { "type": "interlinear", "path": "./sources/interlinear" },
         { "type": "history-globe", "path": "./sources/history-globe" },
+        { "type": "texts", "path": "./sources/texts" },
         { "type": "verse-of-the-day" },
         { "type": "api", "path": "./sources/other-api" }
     ],
@@ -149,7 +212,7 @@ helloao sync ./sync.config.json [--dry-run] [--skip-import] [--skip-upload] [--d
 
 Paths in the config are relative to the config file, and `--db` overrides `db`. See `sync.config.example.json` in the repository for a starting point.
 
--   **Sources.** `translations` and `commentaries` are directories where every subdirectory is a translation or commentary. `translation` and `commentary` are a single one. `theographic`, `interlinear`, and `history-globe` are the directories written by `fetch-bible-metadata`, `fetch-interlinear`, and `fetch-history-globe`. `verse-of-the-day` is the verse of the day dataset, which is built into `@helloao/tools`, so it has no `path`; it is reimported whenever the list of verses changes. `api` is a directory of already generated API files (the directory that contains the `api` folder, like the output of `generate-translation-files`, `upload-api-files`, or another sync's local destination); every translation, commentary, and dataset in it is imported, the same way `import-api` does, and it is reimported as a whole when any of its files change. Items from `api` sources take precedence over the same items from the other types of sources, so `api` sources can hold fixed copies of translations: the fixed copy replaces the original as a whole, and the original is not even processed (so a source that fails to import can be fixed this way). When the fix is removed from the `api` source (or excluded from it), the original is reimported. If the `api` source fails to import, the original is kept. Two `api` sources can't provide the same item. A configured directory that is missing is an error, so an unmounted drive can't be mistaken for every source being deleted.
+-   **Sources.** `translations` and `commentaries` are directories where every subdirectory is a translation or commentary. `translation` and `commentary` are a single one. `theographic`, `interlinear`, and `history-globe` are the directories written by `fetch-bible-metadata`, `fetch-interlinear`, and `fetch-history-globe`. `verse-of-the-day` is the verse of the day dataset, which is built into `@helloao/tools`, so it has no `path`; it is reimported whenever the list of verses changes. `texts` is a directory of author texts (see [Importing author texts](#importing-author-texts)); every author in it is an item, and an author is reuploaded when anything in its files changes, including the texts of other authors that credit it or translate its texts. Credited authors and translated texts must be in the same `texts` source. `api` is a directory of already generated API files (the directory that contains the `api` folder, like the output of `generate-translation-files`, `upload-api-files`, or another sync's local destination); every translation, commentary, and dataset in it is imported (author texts aren't), the same way `import-api` does, and it is reimported as a whole when any of its files change. Items from `api` sources take precedence over the same items from the other types of sources, so `api` sources can hold fixed copies of translations: the fixed copy replaces the original as a whole, and the original is not even processed (so a source that fails to import can be fixed this way). When the fix is removed from the `api` source (or excluded from it), the original is reimported. If the `api` source fails to import, the original is kept. Two `api` sources can't provide the same item. A configured directory that is missing is an error, so an unmounted drive can't be mistaken for every source being deleted.
 -   **Include and exclude.** `include` and `exclude` lists can be set for the whole config and for each source. They match translation, commentary, and dataset IDs (and the names of translation and commentary directories), case-insensitively, with `*` and `?` wildcards. Excluded sources are never parsed or imported.
 -   **Change detection.** Each source is fingerprinted by the names, sizes, and modification times of its files, so untouched sources are skipped without being read. When the fingerprint changes, the file contents are hashed, and the source is only reprocessed if they changed. This includes `metadata.json`, so metadata and license changes are picked up.
 -   **Deletions.** When a source is deleted or becomes excluded, its translations, commentaries, or datasets are removed from the database and their files are deleted from every destination. When a source changes, it is replaced as a whole, so books and chapters that were removed from it are deleted too. Audio timings that were loaded with `import-audio-timings` are kept.

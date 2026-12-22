@@ -288,7 +288,14 @@ class KotlinModelGenerator {
 
     private _declareComponent(name: string, schema: JsonSchema) {
         const variants = schema.oneOf ?? schema.anyOf;
-        if (variants && !this._isNullableOrPrimitiveUnion(variants)) {
+        // A discriminated union stays a union even with one variant, so that variants added later
+        // decode as its Unknown variant instead of failing.
+        if (
+            variants &&
+            (!this._isNullableOrPrimitiveUnion(variants) ||
+                (schema.discriminator &&
+                    variants.some((v) => !this._isNull(v))))
+        ) {
             this._declareUnion(
                 name,
                 variants,
@@ -834,6 +841,10 @@ export const FREE_USE_BIBLE_API_KOTLIN_MODEL_OPTIONS: KotlinModelOptions = {
         'score',
         'ApiTranslationBookChapterAudioTimings.verses[]',
         'TranslationBookChapterAudioTimings{}[]',
+        'durationSeconds',
+        'startTime',
+        'endTime',
+        'AuthorTextPartAudioTimings.blocks[]',
     ],
     names: {
         'ApiTranslationBookChapter.chapter': 'ChapterData',

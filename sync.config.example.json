@@ -14,6 +14,7 @@
         { "type": "theographic", "path": "./sources/metadata" },
         { "type": "interlinear", "path": "./sources/interlinear" },
         { "type": "history-globe", "path": "./sources/history-globe" },
+        { "type": "texts", "path": "./sources/texts" },
         { "type": "verse-of-the-day" }
     ],
     "destinations": [
