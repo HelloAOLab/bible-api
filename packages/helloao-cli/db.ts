@@ -45,6 +45,7 @@ import { log } from '@helloao/tools';
 import { ParseMessage } from '@helloao/tools/parser/types.js';
 import { BookId } from '@helloao/tools/utils.js';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
+import { loadAuthorDatasets } from './author-texts.js';
 
 export async function getMigrationsPath() {
     // The migrations are two directories up from the built files (dist/esm),
@@ -380,10 +381,24 @@ export function deleteDatasets(db: Database, datasetIds: string[]) {
     deleteAll();
 }
 
+/**
+ * Translation IDs that can't be used, because their API paths (/api/{id}/...) are taken by another section.
+ * "t" is the prefix of author texts (/api/t/...). Checked case-insensitively, because some destinations are.
+ */
+export const RESERVED_TRANSLATION_IDS = ['t'];
+
 export function insertTranslations(
     db: Database,
     translations: DatasetTranslation[]
 ) {
+    for (let translation of translations) {
+        if (RESERVED_TRANSLATION_IDS.includes(translation.id.toLowerCase())) {
+            throw new Error(
+                `The translation ID "${translation.id}" can't be used, because /api/${translation.id}/ is where author texts are served.`
+            );
+        }
+    }
+
     const translationUpsert = db.prepare(`INSERT INTO Translation(
         id,
         name,
@@ -1967,6 +1982,7 @@ export async function* loadDatasets(
     yield* loadTranslationDatasets(db, perBatch, translationsToLoad);
     yield* loadCommentaryDatasets(db, perBatch, translationsToLoad);
     yield* loadDatasetDatasets(db, perBatch, translationsToLoad);
+    yield* loadAuthorDatasets(db, perBatch, translationsToLoad);
 }
 
 /**

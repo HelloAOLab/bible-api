@@ -100,6 +100,7 @@ Plain-text sources are converted like this:
 - One or more blank lines (lines with only whitespace) end a paragraph.
 - A single `\n` inside a paragraph becomes `{ lineBreak: true }`.
 - Runs of spaces and tabs inside a line are kept, but trailing whitespace on each line is removed.
+- The text is normalised to Unicode NFC, and a leading byte order mark is removed, so that the same words always have the same characters (and timing offsets don't depend on how an editor saved the file).
 - A source that is empty after this is an error, unless the part has audio. Then it is an audio-only part (decision 11).
 
 _Alternative:_ a single `text: string`. That's simpler today, but formatting would then need a second field or a breaking change. Making paragraphs into blocks now is also what timings need (decision 7).
@@ -126,7 +127,9 @@ nextPartAudioTimings / previousPartAudioTimings: Record<string, string> | null;
 
 The key is an **audio ID** (for example `original`, `spa-interpreted`) instead of a reader. Most recordings have one voice, and an interpreted version is a second recording. The OpenAPI document gives it its own schema, `AuthorTextPartAudioLinks`, with the same `Record<string, string>` shape as `TranslationBookChapterAudioLinks`, so a client's audio player can take either one.
 Each audio entry also has optional metadata in `thisPartAudio: Record<string, AuthorTextPartAudio>`, `{ language?: string; durationSeconds?: number; isTranscriptSource?: boolean }`. `isTranscriptSource` marks the recording that the text is a transcript of. A text that was written, not transcribed, has none.
-Audio sources are declared as data (`generation/text-audio.ts`, data only, left out of the processor code hash like `audio-translations.ts`). They are keyed by author, then text, then audio ID, and use the existing `AudioSource` union plus a new `{ type: 'url', urls: Record<partNumber, string> }` member for external files that don't follow a naming pattern. Files from `free-use-bible-api` sources are found at the path in decision 1.
+Audio sources are declared in each text's `text.json`, as `audio: { [audioId]: AudioSource }` (decision 9). An `AudioSource` is `{ type: 'free-use-bible-api', parts?: number[] }` for audio that the API hosts at the path in decision 1 (by default, for every part that has text), or `{ type: 'url', urls: Record<partNumber, string> }` for external files that don't follow a naming pattern. Both can have `language`, `isTranscriptSource` and `durations: Record<partNumber, seconds>`.
+
+_Changed during implementation:_ the proposal put audio sources in a code data file (`generation/text-audio.ts`, like `audio-translations.ts`). Keeping them in `text.json` puts everything about a text in one place, and lets the people who add texts add their audio without a code change. Because `text.json` is a source file, changing it re-imports the `texts` source, and the sync re-uploads only the authors whose output changed (decision 10).
 Timings are **word-level**: see decision 13.
 
 ### 13. Word-level audio timings
@@ -201,12 +204,12 @@ _Alternative:_ one `languages: string[]` whose first entry is the primary. That'
 
 ```
 texts/{author}/author.json          { name, website?, description?, imageUrl? }
-texts/{author}/{id}/text.json       { title, language, additionalLanguages?, translationOf?: { authorId, id }, license…, date?, location?, description?, authors?, parts?: { [n]: { title?, date?, location?, authors? } } }
+texts/{author}/{id}/text.json       { title, language, additionalLanguages?, textDirection?, translationOf?: { authorId, id }, license…, date?, location?, description?, authors?, parts?: { [n]: { title?, date?, location?, authors? } }, audio?: { [audioId]: AudioSource } }
 texts/{author}/{id}/{n}.txt         plain text of part n (UTF-8), left out for an audio-only part
 texts/{author}/{id}/{n}.{audio}.timings.json   word timings for part n in that audio (decision 13), optional
 ```
 
-`authors` in `text.json` is the default credit list for every part, and a part entry can replace it. If neither gives one, the part is credited to the owning author with no role. `pnpm cli import-texts <dir>` checks IDs, part numbering (a part exists when it has a `.txt` or an audio source), that each credited author exists, date formats, country and language codes, and translation links (decision 12). It loads everything into the DB in one transaction, and reports problems with the file path and field.
+`authors` in `text.json` is the default credit list for every part, and a part entry can replace it. If neither gives one, the part is credited to the owning author with no role. `pnpm cli import-texts <dir>` checks IDs, part numbering (a part exists when it has a `.txt` or an audio source), that each credited author exists, date formats, country and language codes, and translation links (decision 12). It loads everything into the DB in one transaction, and reports every problem at once, with the file path and field. The sync has a matching `texts` source type, where every author is a sync item; credited authors and translated texts must be in the same source.
 A future formatted source would sit next to the `.txt` with another extension (`{n}.md`). Only one source per part is allowed.
 
 ### 10. Storage

@@ -1,0 +1,50 @@
+{
+  "author": {
+    "id": "traducciones",
+    "name": "Traducciones",
+    "numberOfTexts": 1,
+    "listOfTextsApiLink": "/api/t/traducciones/texts.json"
+  },
+  "texts": [
+    {
+      "authorId": "traducciones",
+      "id": "pascua-2024",
+      "title": "Pascua",
+      "language": "spa",
+      "additionalLanguages": [],
+      "textDirection": "ltr",
+      "date": null,
+      "location": null,
+      "authors": [
+        {
+          "id": "jdoe",
+          "name": "Jane Doe",
+          "role": "translator"
+        }
+      ],
+      "translationOf": {
+        "authorId": "gracechurch",
+        "id": "easter-2024",
+        "link": "/api/t/gracechurch/easter-2024/1.json"
+      },
+      "translations": [],
+      "licenseUrl": "https://example.com/license",
+      "numberOfParts": 2,
+      "firstPartApiLink": "/api/t/traducciones/pascua-2024/1.json",
+      "lastPartApiLink": "/api/t/traducciones/pascua-2024/2.json",
+      "parts": [
+        {
+          "number": 1,
+          "hasText": true,
+          "link": "/api/t/traducciones/pascua-2024/1.json"
+        },
+        {
+          "number": 2,
+          "hasText": true,
+          "link": "/api/t/traducciones/pascua-2024/2.json"
+        }
+      ]
+    }
+  ],
+  "contributions": []
+}

@@ -34,7 +34,7 @@ Not in this change: formatted text sources (Markdown, HTML, USFM), a simplified 
 
 ## Impact
 
-- `packages/helloao-tools/generation`: new schemas in `common-types.ts`, a new `texts.ts` (output building), `text-audio.ts` (or an extension of `audio.ts` / `audio-translations.ts`), file output in `api.ts`.
+- `packages/helloao-tools/generation`: new schemas in `common-types.ts`, a new `texts.ts` (output building), file output in `api.ts`. Audio sources are declared in each text's `text.json`.
 - `packages/helloao-cli`: new Prisma models plus a migration, an `import-texts` command in `actions.ts` / `cli.ts`, loading in `db.ts`, hashing in `files.ts` / `sync.ts`, `openapi.ts`, and the Kotlin and Swift generators (no changes expected beyond the new schemas).
 - `packages/free-use-bible-api`, `-kotlin`, `-swift`: regenerated models, plus client helpers to fetch authors, texts and parts.
 - Docs: a new `docs/reference/texts/README.md`, linked from `docs/reference/README.md`.

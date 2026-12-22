@@ -30,6 +30,12 @@ const DOUBLE_PROPERTIES = new Set([
     'ApiDatasetPlaceSummary.longitude',
     'DatasetPlace.latitude',
     'DatasetPlace.longitude',
+    'AuthorTextLocation.latitude',
+    'AuthorTextLocation.longitude',
+    'AuthorTextPartAudio.durationSeconds',
+    'AuthorTextPartAudioTimings.blocks',
+    'AuthorTextWordTiming.startTime',
+    'AuthorTextWordTiming.endTime',
 ]);
 
 /**

@@ -33,6 +33,12 @@ import {
     ApiTranslationCompleteBookSchema,
     ApiTranslationCompleteSchema,
 } from '@helloao/tools/generation/api.js';
+import {
+    ApiAuthorTextsSchema,
+    ApiAvailableAuthorsSchema,
+    AuthorTextPartAudioTimingsSchema,
+    AuthorTextPartSchema,
+} from '@helloao/tools/generation/common-types.js';
 import { createDocument, ZodOpenApiObject } from 'zod-openapi';
 import { z } from 'zod';
 import { BookIdSchema } from '@helloao/tools/utils.js';
@@ -92,6 +98,24 @@ const strongs = z.string().meta({
 const category = z.string().meta({
     description:
         'The ID of the verse category to get the information for. For example, "hope" in the verse-of-the-day dataset.',
+});
+
+const author = z.string().meta({
+    description:
+        'The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".',
+});
+
+const text = z.string().meta({
+    description: 'The ID of the text, unique within its author.',
+});
+
+const partNumber = z.number().int().positive().meta({
+    description: 'The number of the part, starting at 1.',
+});
+
+const audio = z.string().meta({
+    description:
+        'The ID of the audio to get the timings for, as a key of the part\'s thisPartAudioLinks. For example, "original".',
 });
 
 export function createFreeUseBibleApiOpenApiDocument(): any {
@@ -969,6 +993,106 @@ export function createFreeUseBibleApiOpenApiDocument(): any {
                         '404': {
                             description:
                                 '404 Not Found - The specified dataset or verse category was not found.',
+                        },
+                    },
+                },
+            },
+            '/api/available_authors.json': {
+                get: {
+                    operationId: 'getAvailableAuthors',
+                    description:
+                        "Get the list of authors of texts (sermons, talks, essays and other texts that aren't aligned to the Bible's books and chapters). Includes authors who own no texts but are credited in one.",
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: ApiAvailableAuthorsSchema,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            '/api/t/{author}/texts.json': {
+                get: {
+                    operationId: 'getAuthorTexts',
+                    description:
+                        'Get the texts that an author owns, with their parts, and the texts of other authors that credit them.',
+                    requestParams: {
+                        path: z.object({
+                            author,
+                        }),
+                    },
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: ApiAuthorTextsSchema,
+                                },
+                            },
+                        },
+                        '404': {
+                            description:
+                                '404 Not Found - The specified author was not found.',
+                        },
+                    },
+                },
+            },
+            '/api/t/{author}/{text}/{partNumber}.json': {
+                get: {
+                    operationId: 'getAuthorTextPart',
+                    description:
+                        'Get a part of a text: its content, authors, date, location, audio and links to the next and previous parts. Skip content blocks whose type you do not know.',
+                    requestParams: {
+                        path: z.object({
+                            author,
+                            text,
+                            partNumber,
+                        }),
+                    },
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: AuthorTextPartSchema,
+                                },
+                            },
+                        },
+                        '404': {
+                            description:
+                                '404 Not Found - The specified author, text, or part was not found.',
+                        },
+                    },
+                },
+            },
+            '/api/t/{author}/{text}/{partNumber}.{audio}.audioTimings.json': {
+                get: {
+                    operationId: 'getAuthorTextPartAudioTimings',
+                    description:
+                        "Get the word-level audio timings for a part of a text, for one audio. Each word is located by a range of characters in the part's content.",
+                    requestParams: {
+                        path: z.object({
+                            author,
+                            text,
+                            partNumber,
+                            audio,
+                        }),
+                    },
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: AuthorTextPartAudioTimingsSchema,
+                                },
+                            },
+                        },
+                        '404': {
+                            description:
+                                '404 Not Found - The specified author, text, part, or audio timings were not found.',
                         },
                     },
                 },

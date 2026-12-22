@@ -1,4 +1,6 @@
 import type {
+    ApiAuthorTexts,
+    ApiAvailableAuthors,
     ApiAvailableCommentaries,
     ApiAvailableDatasets,
     ApiAvailableTranslations,
@@ -35,6 +37,9 @@ import type {
     ApiTranslationBookChapterWords,
     ApiTranslationBooks,
     ApiTranslationComplete,
+    AuthorTextPart,
+    AuthorTextPartAudioTimings,
+    AuthorTextWordTiming,
     ChapterVerse,
     ChapterWord,
     SimpleChapterVerse,
@@ -1507,6 +1512,111 @@ export class FreeUseBibleApi {
             ...word,
             text: this.getSimpleWordText(verse, word),
         }));
+    }
+
+    /**
+     * Gets the list of authors of texts (sermons, talks, essays and other texts that aren't aligned to the Bible's books and chapters).
+     * Includes authors who own no texts but are credited in one.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getAvailableAuthors(
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<ApiAvailableAuthors> {
+        return this._getJson<ApiAvailableAuthors>(
+            'api/available_authors.json',
+            endpoint,
+            options
+        );
+    }
+
+    /**
+     * Gets the texts that an author owns, and the texts of other authors that credit them.
+     * @param author The ID of the author.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getAuthorTexts(
+        author: string,
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<ApiAuthorTexts> {
+        return this._getJson<ApiAuthorTexts>(
+            `api/t/${encodeURIComponent(author)}/texts.json`,
+            endpoint,
+            options
+        );
+    }
+
+    /**
+     * Gets a part of a text: its content, authors, date, location, audio and links to the next and previous parts.
+     * @param author The ID of the author that owns the text.
+     * @param text The ID of the text.
+     * @param partNumber The number of the part, starting at 1.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getAuthorTextPart(
+        author: string,
+        text: string,
+        partNumber: number | string,
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<AuthorTextPart> {
+        return this._getJson<AuthorTextPart>(
+            `api/t/${encodeURIComponent(author)}/${encodeURIComponent(text)}/${encodeURIComponent(String(partNumber))}.json`,
+            endpoint,
+            options
+        );
+    }
+
+    /**
+     * Gets the word-level audio timings for a part of a text, for one audio.
+     *
+     * Only some audio has timings. The audio that has them are the keys of the part's `thisPartAudioTimings` property.
+     * Use `getAuthorTextWordText()` to get the text of a timed word.
+     * @param author The ID of the author that owns the text.
+     * @param text The ID of the text.
+     * @param partNumber The number of the part, starting at 1.
+     * @param audio The ID of the audio. (e.g. "original")
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getAuthorTextPartAudioTimings(
+        author: string,
+        text: string,
+        partNumber: number | string,
+        audio: string,
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<AuthorTextPartAudioTimings> {
+        return this._getJson<AuthorTextPartAudioTimings>(
+            `api/t/${encodeURIComponent(author)}/${encodeURIComponent(text)}/${encodeURIComponent(String(partNumber))}.${encodeURIComponent(audio)}.audioTimings.json`,
+            endpoint,
+            options
+        );
+    }
+
+    /**
+     * Gets the text of a timed word from the part that the timings are for.
+     * @param part The part of the text.
+     * @param word The timing of the word.
+     * @returns The text of the word, or null if the timing doesn't point at text in the part.
+     */
+    getAuthorTextWordText(
+        part: AuthorTextPart,
+        word: AuthorTextWordTiming
+    ): string | null {
+        const block = part.content[word.block];
+        if (!block || !('content' in block)) {
+            return null;
+        }
+        const item = block.content[word.item];
+        if (typeof item !== 'string') {
+            return null;
+        }
+        return item.slice(word.start, word.end);
     }
 
     private _getJson<T>(

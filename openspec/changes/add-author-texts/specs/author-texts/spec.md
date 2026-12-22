@@ -154,7 +154,7 @@ A text MAY have a `date` and a `location`. A part MAY override either one. `date
 
 ### Requirement: Part content is extensible blocks
 
-A part's `content` SHALL be an array of blocks, each with a string `type`. This change defines only `{ "type": "paragraph", "content": (string | { "lineBreak": true })[] }`. Plain-text sources SHALL be converted by normalising line endings, splitting paragraphs on one or more blank lines, turning a single newline into `{ "lineBreak": true }`, and removing trailing whitespace on each line. Apart from that, the words SHALL be exactly as in the source. The API docs and schema descriptions SHALL tell clients to skip unknown block types, to render unknown inline objects that have a string `text` as that text, and to ignore unknown fields. Generated clients SHALL decode unknown blocks and inline items without failing.
+A part's `content` SHALL be an array of blocks, each with a string `type`. This change defines only `{ "type": "paragraph", "content": (string | { "lineBreak": true })[] }`. Plain-text sources SHALL be converted by normalising line endings, splitting paragraphs on one or more blank lines, turning a single newline into `{ "lineBreak": true }`, removing trailing whitespace on each line, removing a leading byte order mark, and normalising to Unicode NFC. Apart from that, the words SHALL be exactly as in the source. The API docs and schema descriptions SHALL tell clients to skip unknown block types, to render unknown inline objects that have a string `text` as that text, and to ignore unknown fields. Generated clients SHALL decode unknown blocks and inline items without failing.
 
 #### Scenario: Plain text to paragraphs
 
@@ -168,7 +168,7 @@ A part's `content` SHALL be an array of blocks, each with a string `type`. This 
 
 ### Requirement: Part audio is linked like chapter audio
 
-Each part file SHALL have `thisPartAudioLinks` (audio ID → audio file URL) and `thisPartAudioTimings` (audio ID → API link to a timings file). Both are empty objects when there is none. It SHALL also have `nextPartAudioLinks`, `previousPartAudioLinks`, `nextPartAudioTimings` and `previousPartAudioTimings`, which are null when there is no next or previous part. It MAY have `thisPartAudio` (audio ID → `{ language?, durationSeconds?, isTranscriptSource? }`). At most one audio per part SHALL have `isTranscriptSource: true`. Audio hosted by the API SHALL be at `https://audio.bible.helloao.org/api/t/{author}/{id}/{partNumber}/audio/{audio}.mp3`. Audio sources SHALL be declared as data that the processor code hash leaves out, and changing them SHALL reprocess only the owning author.
+Each part file SHALL have `thisPartAudioLinks` (audio ID → audio file URL) and `thisPartAudioTimings` (audio ID → API link to a timings file). Both are empty objects when there is none. It SHALL also have `nextPartAudioLinks`, `previousPartAudioLinks`, `nextPartAudioTimings` and `previousPartAudioTimings`, which are null when there is no next or previous part. It MAY have `thisPartAudio` (audio ID → `{ language?, durationSeconds?, isTranscriptSource? }`). At most one audio per part SHALL have `isTranscriptSource: true`. Audio hosted by the API SHALL be at `https://audio.bible.helloao.org/api/t/{author}/{id}/{partNumber}/audio/{audio}.mp3`. Audio sources SHALL be declared in the text's `text.json`, and changing them SHALL re-upload only the authors whose files change.
 
 #### Scenario: Sermon with its recording
 
@@ -207,8 +207,8 @@ The import SHALL read timings from `{n}.{audio}.timings.json` next to the part's
 
 #### Scenario: Word the aligner skipped
 
-- **WHEN** the text has `"Amen, amen."` and the timings source only has the second `amen`
-- **THEN** only the second `Amen`'s range is in `words`, and the import reports 1 untimed word
+- **WHEN** the text has `"Grace and peace."` and the timings source has `grace` and `peace` but not `and`
+- **THEN** `words` has the ranges of `Grace` and `peace`, and the import reports 1 untimed word
 
 #### Scenario: Text without spaces
 
@@ -223,11 +223,11 @@ The import SHALL read timings from `{n}.{audio}.timings.json` next to the part's
 #### Scenario: Transcript edited after timing
 
 - **WHEN** a part's `.txt` is changed so that a timed word no longer appears, and the import is run again
-- **THEN** the import fails for that part, and the previously published timings are not kept
+- **THEN** the import fails, naming the part and the word, and the previously imported text and timings are kept unchanged until the source is fixed
 
 ### Requirement: Documented and typed like the other sections
 
-The OpenAPI document SHALL describe every new endpoint and schema (`Author`, `AuthorCredit`, `AuthorText`, `AuthorTextLocation`, `AuthorTextTranslationLink`, `AuthorTextPart`, `AuthorTextContent`, `AuthorTextParagraph`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`, `AuthorTextWordTiming`). The TypeScript, Kotlin and Swift clients SHALL be regenerated, with helpers to fetch authors, an author's texts, a part and a part's timings. English reference docs SHALL be added at `docs/reference/texts/README.md` with request examples and a full example part.
+The OpenAPI document SHALL describe every new endpoint and schema (`Author`, `AuthorCredit`, `AuthorText`, `AuthorTextLocation`, `AuthorTextTranslationOf`, `AuthorTextTranslation`, `AuthorTextPart`, `AuthorTextContent`, `AuthorTextParagraph`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`, `AuthorTextWordTiming`). The TypeScript, Kotlin and Swift clients SHALL be regenerated, with helpers to fetch authors, an author's texts, a part and a part's timings. English reference docs SHALL be added at `docs/reference/texts/README.md` with request examples and a full example part.
 
 #### Scenario: Client fetch
 
