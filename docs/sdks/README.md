@@ -7,6 +7,10 @@ description: 'Official SDKs, React reader components, MCP server for AI assistan
 
 Use an official client library, drop in Seed Bible's React reader components, connect an AI assistant over MCP, or run the static API generator yourself:
 
+::: tip Need to support other Bible providers too?
+**[Bible SDK](https://bible-sdk.com)** (`@faith-tools/bible-sdk` on npm) is an open source JavaScript library from faith.tools that connects to five Bible providers: the Free Use Bible API, YouVersion, API.Bible, fetch.bible, and bible-api.com. Choose it as an alternative to our `free-use-bible-api` package if you want your app to be compatible with more than one provider. Some providers require their own API key and have their own terms.
+:::
+
 ## Client SDKs & UI components
 
 - **[JavaScript / TypeScript](./javascript.md)** (`free-use-bible-api` on npm): typed client for all 30 API operations, in-flight request deduplication, caching, Strong's word offset helpers, and deterministic verse-of-the-day selection.
