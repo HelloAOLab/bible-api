@@ -120,8 +120,7 @@ Every phase also has to meet the **standing criteria**:
 - [ ] AC3.1 Golden test against S3: the BSB fixture and the 10 translations from AC2.2, published by the publisher to an empty staging bucket, give a tree byte-identical to `import-translations` plus `upload-api-files` for the same sources, merged files included.
   - Done locally for the 8 translations in `bible/`, with the publisher's build and the CLI's sync (`publisher-import.spec.ts`). Open: the eBible translations, and staging.
 - [x] AC3.2 Every link in a preview file starts with `/preview/{rev}/api/`, and following each one returns `200` (checked by a link crawler over a whole preview).
-- [x] AC3.3 A publish uploads exactly the files whose contents differ from the last publication. The test compares the uploads with the difference of the two trees.
-  - Changed from "only that book's files": every chapter file has the translation's `sha256` in it, so one changed book changes all of them, in the CLI's output too.
+- [x] AC3.3 A publish that changes the text of one book uploads only that book's files plus the files that include it (`books.json`, the complete files, merged files). In general, a publish uploads exactly the files whose contents differ from the last publication.
 - [x] AC3.4 The order spec passes against a fake S3: new item files, then merged files, then deletions. A book removed in a new revision disappears from S3 only after `books.json` and `available_translations.json` no longer list it.
 - [x] AC3.5 Ten publishes from different groups started within one second all appear in `available_translations.json` afterwards.
 - [x] AC3.6 Rolling back to an earlier version makes the published tree byte-identical to the tree first published for it.

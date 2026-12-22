@@ -125,6 +125,7 @@ interface Translation {
     /**
      * The SHA-256 hash (lowercase hex) of the translation and everything in it.
      * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Files about a part of the translation (single chapters) don't have it, so that they only change when their own content does.
      */
     sha256?: string;
 
@@ -381,6 +382,7 @@ interface TranslationBook {
     /**
      * The SHA-256 hash (lowercase hex) of the book and everything in it.
      * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * The files of single chapters don't have it, so that they only change when their own content does.
      */
     sha256?: string;
 }

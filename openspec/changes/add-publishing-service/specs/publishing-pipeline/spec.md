@@ -120,6 +120,7 @@ Every published translation, commentary, dataset and book SHALL have a `sha256` 
 #### Scenario: One book changes
 - **WHEN** a new revision changes the text of one book
 - **THEN** the `sha256` of that book and of the translation change, and the `sha256` of every other book stays the same
+- **AND** the files of the other books' chapters stay the same, because the files of chapters don't include the `sha256` of their book or translation
 
 ### Requirement: Safe publish order
 A publish SHALL upload the resource's new files first, then the merged files, and only then delete files that the resource no longer produces. Files whose contents haven't changed since the resource's last publish SHALL NOT be uploaded again.

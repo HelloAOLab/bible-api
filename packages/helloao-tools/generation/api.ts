@@ -371,6 +371,15 @@ export type ApiAvailableDatasets = z.infer<typeof ApiAvailableDatasetsSchema>;
  */
 export const ApiDatasetSchema = DatasetSchema.extend({
     /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.',
+    }),
+
+    /**
      * The API link for the list of books for this dataset.
      */
     listOfBooksApiLink: z.string().meta({
@@ -568,6 +577,15 @@ export type ApiDataset = z.infer<typeof ApiDatasetSchema>;
  * Defines a translation that is used in the API.
  */
 export const ApiTranslationSchema = TranslationSchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The API link for the list of available books for this translation.
      */
@@ -871,6 +889,15 @@ export type ApiSimpleTranslationCompleteBook = z.infer<
  * Defines a commentary that is used in the API.
  */
 export const ApiCommentarySchema = CommentarySchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the files about the whole commentary (books.json, complete.json and available_commentaries.json). Files about a part of it, such as a chapter or a profile, leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole commentary (books.json, complete.json and available_commentaries.json). Files about a part of it, such as a chapter or a profile, leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The API link for the list of available books for this translation.
      */
@@ -2621,6 +2648,15 @@ export type DatasetChapterReference = z.infer<
  */
 export const ApiTranslationBookSchema = TranslationBookSchema.extend({
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.',
+    }),
+
+    /**
      * The number of the first chapter in the book.
      */
     firstChapterNumber: z.number().meta({
@@ -2683,6 +2719,15 @@ export type ApiTranslationBook = z.infer<typeof ApiTranslationBookSchema>;
  * Defines a commentary book that is used in the API.
  */
 export const ApiCommentaryBookSchema = CommentaryBookSchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The number of the first chapter in the book.
      *
@@ -2764,6 +2809,15 @@ export type ApiCommentaryBook = z.infer<typeof ApiCommentaryBookSchema>;
  * Defines an interface that contains information about a book in a dataset.
  */
 export const ApiDatasetBookSchema = DatasetBookSchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The number of the first chapter in the book.
      */
@@ -3661,10 +3715,19 @@ export function generateApiForDataset(
         api.simpleCommentaryComplete = [];
     }
 
+    // The hashes form a tree: the hash of a translation covers the hashes of its books, which cover their chapters.
+    // So files about a part of an item (a chapter, a profile, a person, …) must not have the hashes of what they are
+    // part of. Otherwise, changing one chapter would change the files of all others.
+    // Only the files about the whole item get them.
+    const withHash = <T extends { sha256?: string }>(
+        value: T,
+        sha256: string | undefined
+    ): T => (sha256 ? { ...value, sha256 } : value);
+
     const getNativeName = options.getNativeName;
     const getEnglishName = options.getEnglishName;
 
-    for (let { books, ...translation } of dataset.translations) {
+    for (let { books, sha256, ...translation } of dataset.translations) {
         let numberOfBooks = 0;
         let numberOfApocryphalBooks = 0;
 
@@ -3729,7 +3792,7 @@ export function generateApiForDataset(
             TranslationBookChapterWords
         >();
 
-        for (let { chapters, ...book } of books) {
+        for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number;
             const lastChapterNumber =
                 chapters[chapters.length - 1]?.chapter.number;
@@ -3875,7 +3938,7 @@ export function generateApiForDataset(
                 api.translationBookChapters.push(apiBookChapter);
             }
 
-            translationBooks.books.push(apiBook);
+            translationBooks.books.push(withHash(apiBook, bookHash));
 
             if (apiBook.isApocryphal) {
                 if (!apiTranslation.totalNumberOfApocryphalChapters) {
@@ -4136,7 +4199,9 @@ export function generateApiForDataset(
             });
         }
 
-        api.availableTranslations.translations.push(apiTranslation);
+        const hashedTranslation = withHash(apiTranslation, sha256);
+        translationBooks.translation = hashedTranslation;
+        api.availableTranslations.translations.push(hashedTranslation);
         api.translationBooks.push(translationBooks);
 
         if (options.generateCompleteTranslationFiles) {
@@ -4177,7 +4242,7 @@ export function generateApiForDataset(
             });
 
             const completeTranslation: ApiTranslationComplete = {
-                translation: apiTranslation,
+                translation: hashedTranslation,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4200,7 +4265,7 @@ export function generateApiForDataset(
             api.translationComplete.push(completeTranslation);
 
             const simpleCompleteTranslation: ApiSimpleTranslationComplete = {
-                translation: apiTranslation,
+                translation: hashedTranslation,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4222,7 +4287,12 @@ export function generateApiForDataset(
         }
     }
 
-    for (let { books, profiles, ...commentary } of dataset.commentaries) {
+    for (let {
+        books,
+        profiles,
+        sha256,
+        ...commentary
+    } of dataset.commentaries) {
         const apiCommentary: ApiCommentary = {
             ...commentary,
             availableFormats: ['json'],
@@ -4270,7 +4340,7 @@ export function generateApiForDataset(
 
         let commentaryChapters: ApiCommentaryBookChapter[] = [];
 
-        for (let { chapters, ...book } of books) {
+        for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number ?? null;
             const lastChapterNumber =
                 chapters[chapters.length - 1]?.chapter.number ?? null;
@@ -4359,7 +4429,7 @@ export function generateApiForDataset(
                 api.commentaryBookChapters.push(apiBookChapter);
             }
 
-            commentaryBooks.books.push(apiBook);
+            commentaryBooks.books.push(withHash(apiBook, bookHash));
 
             apiCommentary.totalNumberOfChapters += apiBook.numberOfChapters;
             apiCommentary.totalNumberOfVerses += apiBook.totalNumberOfVerses;
@@ -4469,6 +4539,7 @@ export function generateApiForDataset(
             }
         }
 
+        const hashedCommentary = withHash(apiCommentary, sha256);
         if (api.commentaryComplete && api.simpleCommentaryComplete) {
             // Build the complete commentary data for download.
             // The regular and simplified files only differ by the content of each
@@ -4506,7 +4577,7 @@ export function generateApiForDataset(
             }));
 
             api.commentaryComplete.push({
-                commentary: apiCommentary,
+                commentary: hashedCommentary,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4520,7 +4591,7 @@ export function generateApiForDataset(
             });
 
             api.simpleCommentaryComplete.push({
-                commentary: apiCommentary,
+                commentary: hashedCommentary,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4534,7 +4605,8 @@ export function generateApiForDataset(
             });
         }
 
-        api.availableCommentaries.commentaries.push(apiCommentary);
+        commentaryBooks.commentary = hashedCommentary;
+        api.availableCommentaries.commentaries.push(hashedCommentary);
         api.commentaryBooks.push(commentaryBooks);
         api.commentaryProfiles.push(commentaryProfiles);
     }
@@ -4547,6 +4619,7 @@ export function generateApiForDataset(
         peopleGroups,
         lexicon,
         categories,
+        sha256,
         ...datasetInfo
     } of dataset.datasets ?? []) {
         const apiDataset: ApiDataset = {
@@ -4576,7 +4649,7 @@ export function generateApiForDataset(
         let datasetChapters: ApiDatasetBookChapter[] = [];
         let categorizedVerses: ApiDatasetCategorizedVerse[] = [];
 
-        for (let { chapters, ...book } of books) {
+        for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number ?? null;
             const lastChapterNumber =
                 chapters[chapters.length - 1]?.chapter.number ?? null;
@@ -4667,7 +4740,7 @@ export function generateApiForDataset(
                 api.datasetBookChapters.push(apiBookChapter);
             }
 
-            datasetBooks.books.push(apiBook);
+            datasetBooks.books.push(withHash(apiBook, bookHash));
 
             apiDataset.totalNumberOfChapters += apiBook.numberOfChapters;
             apiDataset.totalNumberOfVerses += apiBook.totalNumberOfVerses;
@@ -5359,7 +5432,8 @@ export function generateApiForDataset(
                 datasets: [],
             };
         }
-        api.availableDatasets.datasets.push(apiDataset);
+        datasetBooks.dataset = withHash(apiDataset, sha256);
+        api.availableDatasets.datasets.push(datasetBooks.dataset);
         if (!api.datasetBooks) {
             api.datasetBooks = [];
         }

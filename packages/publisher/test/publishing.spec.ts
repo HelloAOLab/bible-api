@@ -102,8 +102,11 @@ describe('publishing', () => {
                 'complete.simple.json',
             ].map((p) => folder + p)
         );
-        expect(bucket.json(`${folder}GEN/2.json`)).toMatchObject({
+        expect(bucket.json(`${folder}books.json`)).toMatchObject({
             translation: { id: t.id, sha256: revision.contentSha256 },
+        });
+        expect(bucket.json(`${folder}GEN/2.json`)).toMatchObject({
+            translation: { id: t.id },
             nextChapterApiLink: `${folder}EXO/1.json`,
             previousChapterApiLink: `${folder}GEN/1.json`,
         });
@@ -168,6 +171,33 @@ describe('publishing', () => {
             { number: 2, state: 'superseded' },
         ]);
         expect(second.unchanged).toBe(false);
+    });
+
+    it('uploads only the files of the book that changed', async () => {
+        const t = await createFreeTranslation();
+        await publishFiles(t, booksOf(t.id));
+        bucket.log.length = 0;
+        // Other words, in as many verses.
+        const files = booksOf(t.id);
+        files['EXO.usfm'] = encode(
+            new TextDecoder()
+                .decode(files['EXO.usfm'])
+                .replace('\\v 1 ', '\\v 1 Now ')
+        );
+        await publishFiles(t, files);
+        const folder = folderOf(t.id);
+        expect(
+            bucket.log
+                .filter((l) => l.method === 'PUT' && l.path.startsWith(folder))
+                .map((l) => l.path.slice(folder.length))
+                .sort()
+        ).toEqual([
+            'EXO/1.json',
+            'EXO/1.simple.json',
+            'books.json',
+            'complete.json',
+            'complete.simple.json',
+        ]);
     });
 
     it('publishes a whole Bible', { timeout: 90_000 }, async () => {

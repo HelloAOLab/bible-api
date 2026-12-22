@@ -232,12 +232,33 @@ describe('publishing golden test', () => {
     });
 
     it('should publish the documented fields of the translations and books', () => {
-        const { translation, book } = JSON.parse(
-            cli.get('/api/eng_gld/GEN/1.json')!
+        const hash = expect.stringMatching(/^[0-9a-f]{64}$/);
+        const { translation, books } = JSON.parse(
+            cli.get('/api/eng_gld/books.json')!
         );
-        expect(translation.sha256).toMatch(/^[0-9a-f]{64}$/);
-        expect(book.sha256).toMatch(/^[0-9a-f]{64}$/);
-        expect(book).not.toHaveProperty('translationId');
+        expect(translation.sha256).toEqual(hash);
+        expect(books[0].sha256).toEqual(hash);
+        expect(books[0]).not.toHaveProperty('translationId');
+
+        const complete = JSON.parse(cli.get('/api/eng_gld/complete.json')!);
+        expect(complete.translation.sha256).toBe(translation.sha256);
+        expect(complete.books[0].sha256).toBe(books[0].sha256);
+        expect(
+            JSON.parse(cli.get('/api/available_translations.json')!)
+                .translations[0].sha256
+        ).toBe(translation.sha256);
+    });
+
+    it('should only have hashes in the files about whole items', () => {
+        const withHashes = [...cli]
+            .filter(([, content]) => content.includes('"sha256"'))
+            .map(([p]) => p.split('/').at(-1));
+        expect([...new Set(withHashes)].sort()).toEqual([
+            'available_translations.json',
+            'books.json',
+            'complete.json',
+            'complete.simple.json',
+        ]);
     });
 });
 
@@ -394,6 +415,68 @@ describe('publishing items from the database', () => {
             },
         ],
     };
+
+    it('should only change the files that contain what changed', () => {
+        const generate = (dataset: DatasetOutput) =>
+            new Map(
+                generateFilesForApi(
+                    generateApiForDataset(
+                        prepareDatasetForPublishing(dataset),
+                        {
+                            ...destinationOptions,
+                            generateCompleteCommentaryFiles: true,
+                        }
+                    )
+                ).map((f) => [f.path, JSON.stringify(f.content)])
+            );
+        const changed = structuredClone(source);
+        const texts = [
+            changed.translations[0]!.books[0]!,
+            changed.commentaries[0]!.books[0]!,
+        ];
+        for (const book of texts) {
+            // The first chapter stays as it is.
+            book.chapters.push({
+                ...structuredClone(book.chapters[0]!),
+                chapter: {
+                    ...structuredClone(book.chapters[0]!.chapter),
+                    number: 2,
+                },
+            } as any);
+        }
+        const people = changed.datasets![0]!.people!;
+        people.forEach((p) => (p.references = []));
+        const before = generate(changed);
+        for (const book of texts) {
+            (book.chapters[1]!.chapter.content[0] as any).content = ['Two'];
+        }
+        people[0]!.name = 'C';
+        const after = generate(changed);
+
+        expect([...after.keys()]).toEqual([...before.keys()]);
+        expect(
+            [...after.keys()]
+                .filter((p) => after.get(p) !== before.get(p))
+                .sort()
+        ).toEqual([
+            '/api/audio/TOB/2.json',
+            '/api/audio/TOB/2.simple.json',
+            '/api/audio/books.json',
+            '/api/audio/complete.json',
+            '/api/audio/complete.simple.json',
+            '/api/available_commentaries.json',
+            '/api/available_datasets.json',
+            '/api/available_translations.json',
+            '/api/c/comment/GEN/2.json',
+            '/api/c/comment/GEN/2.simple.json',
+            '/api/c/comment/books.json',
+            '/api/c/comment/complete.json',
+            '/api/c/comment/complete.simple.json',
+            '/api/d/refs/books.json',
+            '/api/d/refs/people.json',
+            '/api/d/refs/people/b.json',
+        ]);
+    });
 
     it('should prepare the same items before and after they are stored', async () => {
         log.setLogger(silentLogger);

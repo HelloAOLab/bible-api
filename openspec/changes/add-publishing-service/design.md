@@ -249,7 +249,7 @@ Previews use the same code with `pathPrefix: '/preview/{rev}'`, so links inside 
 5. `rebuild-merged` (decision 7).
 6. `delete-stale`: delete the `pending_deletes` paths, now that no merged file links to them.
 
-Every file of a translation has the translation's `sha256` in it, so a change of one book changes all of its files. The diff still saves uploads when a job is retried, on a rollback after a failed publish, and when only the generator version changed.
+The hashes form a tree: a translation's `sha256` covers the ones of its books, which cover their chapters. Only the files about the whole translation (`available_translations.json`, `books.json` and the complete files) have hashes in them. A chapter's file doesn't have the `sha256` of its book or translation, so a change of one book leaves the files of the others as they are. The exceptions are values that a chapter's file does have: the names, license and totals of the translation (such as `totalNumberOfVerses`), and the links to the chapters next to it.
 
 There is no CDN invalidation. If there turns out to be a CDN (open question 5), it's one more step at the end.
 
