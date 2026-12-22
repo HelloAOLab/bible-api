@@ -9,6 +9,7 @@ import {
 import { PublisherError } from '../errors.js';
 import type { GroupId, ResourceId } from '../ids.js';
 import { authorize, authorizeFor, readableGroups } from '../policy.js';
+import { withdrawApprovals } from './approvals.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
 import { assertNoActiveJob } from './jobs.js';
@@ -179,6 +180,7 @@ export async function updateResource(
                 await assertNoActiveJob(tx, key);
                 // What was imported so far has the old ID in it.
                 await supersedeRevisions(tx, key);
+                await withdrawApprovals(tx, key);
             }
             await lockActiveGroup(tx, resource.groupId, 'share');
             const [updated] = await tx
@@ -222,36 +224,6 @@ export async function updateResource(
         }
         throw error;
     }
-}
-
-/** Marks a resource as deleted. Its row stays, so its ID can't be reused for something else. */
-export async function deleteResource(
-    ctx: ServiceContext,
-    key: ResourceKey
-): Promise<void> {
-    await mutate(ctx, async (tx) => {
-        const resource = await lockResource(tx, key);
-        authorizeFor(ctx.principal, 'resource.delete', resource);
-        assertNotDeleted(resource);
-        // Deleting the published files comes with publishing (phase 3). Until then, never leave files behind.
-        if (resource.status === 'published') {
-            throw new PublisherError({ code: 'still_published' });
-        }
-        await lockActiveGroup(tx, resource.groupId, 'share');
-        await tx
-            .update(resources)
-            .set({ status: 'deleted', updatedAt: new Date() })
-            .where(byKey(key));
-        return {
-            result: undefined,
-            audit: {
-                action: 'resource.delete',
-                target: resourceTarget(key.kind, key.id),
-                groupId: resource.groupId,
-                details: { status: resource.status },
-            },
-        };
-    });
 }
 
 /** Moves a resource to another group. */

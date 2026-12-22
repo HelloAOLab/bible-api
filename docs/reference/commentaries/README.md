@@ -93,6 +93,7 @@ export interface Commentary {
     /**
      * The SHA-256 hash (lowercase hex) of the commentary and everything in it.
      * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Files about a part of the commentary (single chapters or profiles) don't have it, so that they only change when their own content does.
      */
     sha256?: string;
 
@@ -183,7 +184,6 @@ export interface Commentary {
 }
 ```
 
-
 ## List Books in a Commentary
 
 `GET https://bible.helloao.org/api/c/{commentary}/books.json`
@@ -263,6 +263,7 @@ interface CommentaryBook {
     /**
      * The SHA-256 hash (lowercase hex) of the book and everything in it.
      * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * The files of single chapters don't have it, so that they only change when their own content does.
      */
     sha256?: string;
 
@@ -345,7 +346,6 @@ interface CommentaryBook {
     ]
 }
 ```
-
 
 ## Get a Chapter from a Commentary
 
@@ -498,7 +498,6 @@ interface CommentaryChapterData {
 }
 ```
 
-
 ## List Profiles in a Commentary
 
 `GET https://bible.helloao.org/api/c/{commentary}/profiles.json`
@@ -621,7 +620,6 @@ interface CommentaryProfile {
         "englishName": "Tyndale Open Study Notes",
         "language": "eng",
         "textDirection": "rtl",
-        "sha256": "62fa003ca326f8ab22a04accb2a49d2b5865ce2cecd74284228e1be08edd5e10",
         "availableFormats": [
             "json"
         ],
@@ -662,7 +660,6 @@ interface CommentaryProfile {
     ]
 }
 ```
-
 
 ## Get a Profile in a Commentary
 
@@ -733,7 +730,6 @@ export interface CommentaryProfileContent {
         "englishName": "Tyndale Open Study Notes",
         "language": "eng",
         "textDirection": "rtl",
-        "sha256": "62fa003ca326f8ab22a04accb2a49d2b5865ce2cecd74284228e1be08edd5e10",
         "availableFormats": [
             "json"
         ],

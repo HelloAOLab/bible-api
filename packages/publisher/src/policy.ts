@@ -20,6 +20,7 @@ export type Action =
     | 'resource.move'
     | 'resource.adopt'
     | 'resource.approve'
+    | 'resource.restore'
     | 'source.read'
     | 'source.purge'
     | 'group.read'
@@ -34,7 +35,8 @@ export type Action =
     | 'audit.read'
     | 'audit.read_all'
     | 'admin.read'
-    | 'admin.grant';
+    | 'admin.grant'
+    | 'system.sync';
 
 /**
  * The role that a principal has for a target. "user" is anyone who is signed in and isn't a member of the target's group.
@@ -68,6 +70,7 @@ export const MATRIX = {
     'resource.move': ADMINS,
     'resource.adopt': ADMINS,
     'resource.approve': ADMINS,
+    'resource.restore': ADMINS,
     'source.read': MEMBERS,
     'source.purge': ADMINS,
     'group.read': MEMBERS,
@@ -83,6 +86,7 @@ export const MATRIX = {
     'audit.read_all': ADMINS,
     'admin.read': ADMINS,
     'admin.grant': ADMINS,
+    'system.sync': ADMINS,
 } as const satisfies Record<Action, Record<Role, Rule>>;
 
 interface Requirement {
@@ -124,6 +128,7 @@ export const REQUIREMENTS = {
     'resource.move': { scope: 'admin', area: 'group', changesResource: true },
     'resource.adopt': { scope: 'admin', area: 'group' },
     'resource.approve': { scope: 'admin', area: 'group' },
+    'resource.restore': { scope: 'admin', area: 'group' },
     'source.read': { scope: 'read', area: 'group' },
     'source.purge': { scope: 'admin', area: 'group' },
     'group.read': { scope: 'read', area: 'group' },
@@ -139,6 +144,8 @@ export const REQUIREMENTS = {
     'audit.read_all': { scope: 'admin', area: 'platform' },
     'admin.read': { scope: 'admin', area: 'platform' },
     'admin.grant': { scope: 'admin', area: 'platform' },
+    /** What the CLI does when it publishes to the same destination. */
+    'system.sync': { scope: 'admin', area: 'platform' },
 } as const satisfies Record<Action, Requirement>;
 
 type ActionIn<A extends Requirement['area']> = {

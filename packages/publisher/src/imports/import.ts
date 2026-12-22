@@ -72,8 +72,8 @@ export async function commitSources(
     { db, staging, sources }: ImportContext,
     jobId: JobId
 ): Promise<void> {
-    const { job, revision } = await loadJob(db, jobId);
-    if (!(await hasVersion(db, job.revisionId))) {
+    const { revision } = await loadJob(db, jobId);
+    if (!(await hasVersion(db, revision.id))) {
         const files = await db
             .select()
             .from(revisionFiles)

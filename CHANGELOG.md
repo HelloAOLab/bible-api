@@ -7,6 +7,7 @@ This is the log of changes for the Free Use Bible API.
 ### :globe_with_meridians: API Changes
 
 -   The `sha256` of translations, commentaries, datasets, and their books is now documented, and included in the OpenAPI document and the SDKs. It changes whenever any content of the item changes, so it can be used to check whether a downloaded copy is up to date. It's now also included for the books in complete downloads.
+    -   The hashes form a tree: the hash of a translation covers the hashes of its books, which cover their chapters. So the hashes are only in the files about the whole item (`available_translations.json`, `books.json`, `complete.json`, etc.). Files about a part of it, such as a chapter or a commentary's profile, no longer have the `sha256` of the translation (or commentary or dataset) and the book. They only change when something that they contain changes, instead of with every change anywhere in the translation.
 -   Removed undocumented fields that came from the generator's database: `translationId`, `commentaryId`, and `datasetId` from books (use the `id` of the `translation`, `commentary`, or `dataset` next to them).
 -   Fixed the license notices of commentaries (such as the copyright notices of SWORD modules) not being published. They are now in `licenseNotice`, which is left out if a commentary doesn't have a notice. It was always `null` before.
 

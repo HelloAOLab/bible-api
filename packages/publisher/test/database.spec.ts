@@ -19,12 +19,16 @@ useFakeServices();
 
 const TABLES = [
     'api_tokens',
+    'approvals',
     'audit_log',
+    'destinations',
     'group_invites',
     'group_members',
     'groups',
     'jobs',
+    'pending_deletes',
     'profiles',
+    'publications',
     'resources',
     'revision_files',
     'revisions',
@@ -58,6 +62,16 @@ describe.each(['anon', 'authenticated'])('as the %s role', (role) => {
             });
             const translation = await createTranslation();
             await importFiles(translation, { 'GEN.usfm': usfm('GEN') });
+            const { id, editor: requester } = translation;
+            await client`insert into approvals (kind, resource_id, revision_id, state, requested_by)
+                select 'translation', ${id}, id, 'rejected', ${requester.userId}
+                from revisions where resource_id = ${id}`;
+            const url = `s3://${id}`;
+            await client`insert into destinations (url) values (${url})`;
+            await client`insert into pending_deletes (destination, path, kind, resource_id, request)
+                values (${url}, '/x', 'translation', ${id}, 1)`;
+            await client`insert into publications (destination, kind, resource_id, sha256, generator_version, files, merged)
+                values (${url}, 'translation', ${id}, '', '', '{}', '{}')`;
             const open = await newRevision(
                 translation.editor,
                 translation.path

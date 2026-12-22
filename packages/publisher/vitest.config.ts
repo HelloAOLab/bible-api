@@ -11,7 +11,11 @@ export default defineConfig({
                 bindings: {
                     SUPABASE_URL: 'https://project.supabase.test',
                     DASHBOARD_URL: 'https://publisher.test',
-                    RESEND_API_KEY: 'resend-key',
+                    SES_REGION: 'eu-west-1',
+                    SES_ACCESS_KEY_ID: 'ses-key-id',
+                    SES_SECRET_ACCESS_KEY: 'ses-secret',
+                    S3_ACCESS_KEY_ID: 's3-key-id',
+                    S3_SECRET_ACCESS_KEY: 's3-secret',
                     R2_ACCOUNT_ID: 'test-account',
                     R2_ACCESS_KEY_ID: 'r2-key-id',
                     R2_SECRET_ACCESS_KEY: 'r2-secret',

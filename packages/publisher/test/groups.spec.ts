@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { groupInvites, groupMembers } from '../src/db/schema.js';
@@ -230,8 +231,13 @@ describe('invites', () => {
             user.email.toUpperCase()
         );
         expect(emailSent).toBe(true);
-        const email = emails.find((e) => e.to === user.email);
+        const email = emails.find((e) => e.to.includes(user.email));
+        expect(email?.to).toEqual([user.email]);
+        expect(email?.from).toBe(env.INVITE_FROM);
         expect(email?.text).toContain(acceptUrl);
+        expect(email?.authorization).toMatch(
+            /^AWS4-HMAC-SHA256 Credential=ses-key-id\/\d{8}\/eu-west-1\/ses\/aws4_request/
+        );
 
         expect(await api(user, 'POST', acceptPath)).toMatchObject({
             status: 200,

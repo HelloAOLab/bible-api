@@ -1,10 +1,11 @@
 import { and, asc, eq, gt, inArray, ne, or } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { auditLog, type Scope } from '../src/db/schema.js';
+import { auditLog, resources, type Scope } from '../src/db/schema.js';
 import type { TokenId } from '../src/ids.js';
 import type { AuditAction } from '../src/services/context.js';
 import {
     api,
+    bucket,
     client,
     createTestGroup,
     createTestResource,
@@ -18,8 +19,16 @@ import {
     type TestUser,
 } from './helpers/publisher.js';
 import {
+    cliPublication,
+    createFreeTranslation,
+    publishFiles,
+    type PublishResult,
+} from './helpers/publishing.js';
+import {
     createTranslation,
+    expectOk,
     importFiles,
+    metadataFile,
     newRevision,
     putFiles,
     usfm,
@@ -292,7 +301,152 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             target: `translation/${translation.id}`,
         };
     },
+    async publishRevision() {
+        const t = await createTranslation();
+        const { revision } = await importFiles(t, filesOf(t.id));
+        return {
+            user: t.editor,
+            path: `/v1/revisions/${revision.id}/publish`,
+            action: 'approval.request',
+            groupId: t.groupId,
+            target: `translation/${t.id}`,
+        };
+    },
+    async approve() {
+        const { change, approvalId } = await createApproval();
+        return {
+            ...change,
+            path: `/v1/approvals/${approvalId}/approve`,
+            action: 'approval.approve',
+            alsoBySystem: 'publication.publish',
+        };
+    },
+    async reject() {
+        const { change, approvalId } = await createApproval();
+        return {
+            ...change,
+            path: `/v1/approvals/${approvalId}/reject`,
+            body: { reason: 'x' },
+            action: 'approval.reject',
+        };
+    },
+    async unpublishResource() {
+        const t = await createFreeTranslation();
+        await publishFiles(t, filesOf(t.id));
+        return {
+            user: t.editor,
+            path: `${t.path}/unpublish`,
+            action: 'resource.unpublish',
+            groupId: t.groupId,
+            target: `translation/${t.id}`,
+            alsoBySystem: 'publication.unpublish',
+        };
+    },
+    async restoreResource() {
+        const { groupId, editor } = await createTestGroup();
+        const { id, path } = await createTestResource(groupId, editor, {
+            status: 'deleted',
+        });
+        return {
+            user: await createUser({ admin: true }),
+            path: `${path}/restore`,
+            action: 'resource.restore',
+            groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async adoptResource() {
+        const { change, id, path } = await createCliTranslation();
+        const { groupId } = await createTestGroup();
+        return {
+            ...change,
+            path: `${path}/adopt`,
+            body: { groupId },
+            action: 'resource.adopt',
+            groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async putCliPublication() {
+        const { change, id, publication } = await createCliTranslation();
+        return {
+            ...change,
+            path: `/v1/system/publications/translation/${id}`,
+            body: publication,
+            action: 'publication.sync',
+        };
+    },
+    async removeCliPublication() {
+        const { change, id } = await createCliTranslation();
+        return {
+            ...change,
+            path: `/v1/system/publications/translation/${id}?destination=${encodeURIComponent(bucket.url)}`,
+            action: 'publication.remove',
+        };
+    },
+    async rebuildDestination() {
+        return {
+            user: await createUser({ admin: true }),
+            path: `/v1/system/destinations/${encodeURIComponent(bucket.url)}/rebuild`,
+            action: 'destination.rebuild',
+            groupId: null,
+            target: `destination/${bucket.url}`,
+        };
+    },
 };
+
+const filesOf = (id: string) => ({
+    'metadata.json': metadataFile(id),
+    'GEN.usfm': usfm('GEN'),
+});
+
+async function createApproval() {
+    const t = await createTranslation();
+    const { revision } = await importFiles(t, filesOf(t.id));
+    const { approval } = await expectOk(
+        api<PublishResult>(
+            t.editor,
+            'POST',
+            `/v1/revisions/${revision.id}/publish`
+        )
+    );
+    return {
+        approvalId: approval?.id ?? '',
+        change: {
+            user: await createUser({ admin: true }),
+            groupId: t.groupId,
+            target: `translation/${t.id}`,
+        },
+    };
+}
+
+/** A translation that the CLI has published. */
+async function createCliTranslation() {
+    const id = newTranslationId();
+    const publication = cliPublication(id);
+    await expectOk(
+        api(
+            await createUser({ admin: true }),
+            'PUT',
+            `/v1/system/publications/translation/${id}`,
+            publication
+        )
+    );
+    const [row] = await db
+        .select({ groupId: resources.groupId })
+        .from(resources)
+        .where(eq(resources.id, id as never));
+    return {
+        id,
+        path: `/v1/resources/translation/${id}`,
+        publication,
+        change: {
+            user: await createUser({ admin: true }),
+            groupId: row?.groupId ?? '',
+            target: `translation/${id}`,
+        },
+    };
+}
 
 /** An open revision, and what its changes have in common. */
 async function createUpload() {

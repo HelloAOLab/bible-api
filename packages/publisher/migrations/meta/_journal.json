@@ -36,6 +36,20 @@
       "when": 1797959908636,
       "tag": "0004_sources_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797967121044,
+      "tag": "0005_publishing",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797967184343,
+      "tag": "0006_publishing_grants",
+      "breakpoints": true
     }
   ]
 }

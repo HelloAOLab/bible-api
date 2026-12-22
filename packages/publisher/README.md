@@ -3,7 +3,7 @@
 The self-service publishing service for the Free Use Bible API. It runs on Cloudflare Workers, with Supabase for sign-in and the database.
 The design is in [`openspec/changes/add-publishing-service`](../../openspec/changes/add-publishing-service/design.md).
 
-It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Nothing can be published yet, and commentaries and datasets can't be uploaded yet.
+It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Commentaries and datasets can't be uploaded yet.
 
 ## Layout
 
@@ -16,7 +16,8 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 | `src/routes`          | The REST API: a thin layer over the services, with zod schemas                          |
 | `src/storage`         | The R2 buckets: uploads, and the repository of all source versions                      |
 | `src/imports`         | Reads archives and URLs, checks and parses the files, and writes the report             |
-| `src/workflows`       | The Cloudflare Workflow that imports a revision                                         |
+| `src/publishing`      | Makes the API files of a revision, uploads them, and builds the merged files            |
+| `src/workflows`       | The Cloudflare Workflows that import and publish a revision                             |
 | `src/maintenance`     | The scheduled jobs, and the export and restore of the source repository                 |
 | `src/limits.ts`       | How much can be uploaded                                                                |
 | `../publisher-client` | A typed client, generated from the API's OpenAPI document (`/v1/openapi.json`)          |
@@ -32,6 +33,33 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 4. `GET /v1/jobs/{job}` shows the progress. When it's done, `GET /v1/revisions/{revision}` has the report.
 
 `GET /v1/resources/translation/{id}/sources` lists all versions, and `…/sources/{number}/zip` downloads one.
+
+## Publishing a translation
+
+1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API.
+2. `POST /v1/revisions/{revision}/publish` publishes a revision whose import succeeded. It returns a job. An earlier revision can be published again to roll back.
+3. The first publish of a translation needs an admin's approval, unless its group has `requiresApproval` turned off. Then the response has a request instead of a job. Admins see the open ones at `GET /v1/approvals`, and publish with `POST /v1/approvals/{request}/approve`.
+
+`POST /v1/resources/translation/{id}/unpublish` takes it out of the API. `DELETE /v1/resources/translation/{id}` does that too, and hides it. An admin can bring it back with `…/restore`.
+
+## Sharing a bucket with the CLI
+
+`available_translations.json` and the other lists have the translations of both, so only the publisher writes them. The CLI's `sync` tells it what else is there. In the sync config, add the publisher to the destination:
+
+```json
+{
+    "url": "s3://ao-bible-api-staging",
+    "publisher": { "url": "https://…", "tokenEnv": "PUBLISHER_TOKEN" }
+}
+```
+
+`PUBLISHER_TOKEN` is an environment variable with a personal access token of an admin that has the `admin` scope.
+
+-   Do this before the first publish. The publisher refuses to publish to a bucket that already has an API until the CLI has synced with it once.
+-   Run that first sync before groups create translations. The CLI leaves every ID alone that a group has, even one that isn't published yet.
+-   To give a translation of the CLI to a group, an admin uses `POST /v1/resources/{kind}/{id}/adopt`. The CLI skips it from then on.
+-   If someone syncs without the publisher in the config, the lists lose the publisher's translations. An hourly job repairs that.
+-   To stop using the publisher, first run `helloao publisher export-fragments <config>`, then remove it from the config. The CLI then keeps listing the publisher's translations.
 
 ## Development
 
@@ -55,7 +83,7 @@ Set `TEST_DATABASE_URL` to use another server. CI also runs these:
 | `pnpm db:check`      | Every change of the schema has a migration           | `pnpm db:generate` |
 | `pnpm openapi:check` | The client matches the API                           | `pnpm openapi`     |
 
-`packages/helloao-cli/publisher-import.spec.ts` checks that the publisher and the CLI import the same translations in the same way. It's part of the repository's Jest tests. Raise `IMPORT_VERSION` in `src/processor-version.ts` when a change in `src/imports` gives other results for the same files.
+`packages/helloao-cli/publisher-import.spec.ts` checks that the publisher and the CLI import the same translations in the same way, and make the same files from them. It's part of the repository's Jest tests. Raise `IMPORT_VERSION` in `src/processor-version.ts` when a change in `src/imports` gives other results for the same files.
 
 `patches/postgres@3.4.11.patch` stops postgres.js from raising an error that nothing can catch whenever a connection is closed in Workers. Check whether it's still needed when you update postgres.js.
 
@@ -67,6 +95,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 
 1. **Supabase project.** In its Auth settings:
     - turn on email sign-in (magic links) and one OAuth provider,
+    - set up custom SMTP, because Supabase's own sender is only for testing: few emails per hour, and only to members of your Supabase team. With Amazon SES, create SMTP credentials in the SES console. They are not the same as the access key in step 8,
     - keep "Confirm email" on, because invites rely on verified addresses,
     - turn anonymous sign-ins off,
     - switch JWT signing to an asymmetric key (ES256). The publisher refuses tokens that are signed with the legacy shared secret.
@@ -98,10 +127,16 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     pnpm exec wrangler r2 bucket create fubapi-sources-staging
     ```
 
-    Delete uploads that were never submitted after 7 days. Only add this to the first bucket. The second one keeps everything.
+    Delete uploads that were never submitted after 60 days. Only add this to the first bucket. The second one keeps everything.
 
     ```bash
-    pnpm exec wrangler r2 bucket lifecycle add fubapi-publisher-staging uploads uploads/ --expire-days 7
+    pnpm exec wrangler r2 bucket lifecycle add fubapi-publisher-staging uploads uploads/ --expire-days 60
+    ```
+
+    Delete the files that were made for previews and publishing after 30 days. They are made again when they're needed.
+
+    ```bash
+    pnpm exec wrangler r2 bucket lifecycle add fubapi-publisher-staging builds builds/ --expire-days 30
     ```
 
     For upload URLs, create an R2 API token in the Cloudflare dashboard with "Object Read & Write" for `fubapi-publisher-staging` only. Set its keys as secrets after the first deploy, and `R2_ACCOUNT_ID` in the next step. Without them, everything else works, and asking for upload URLs returns `uploads_unavailable`.
@@ -120,19 +155,54 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 7. **Deploy.** Merge to `main`. `.github/workflows/deploy-publisher.yml` applies new migrations and deploys. It needs these GitHub secrets, and skips the deploy while `wrangler.jsonc` still has placeholders:
     - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2.
     - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2.
-8. **Invite emails.** Optional. Without a [Resend](https://resend.com) key, the API still returns the link of each invite, to send it yourself.
+8. **Invite emails.** They're sent with Amazon SES. Optional: without it, the API still returns the link of each invite, to send it yourself.
+
+    - In `wrangler.jsonc`, set `SES_REGION` to the region where your domain is verified, and `INVITE_FROM` to an address of that domain. SES must be out of its sandbox there, or it only sends to verified addresses.
+    - Create an IAM user for this only, with the `ses:SendEmail` permission and nothing else. Set its access key as secrets:
 
     ```bash
-    pnpm exec wrangler secret put RESEND_API_KEY
+    pnpm exec wrangler secret put SES_ACCESS_KEY_ID
     ```
 
-9. **The first admin.** They have to sign up first.
+    ```bash
+    pnpm exec wrangler secret put SES_SECRET_ACCESS_KEY
+    ```
+
+9. **The S3 bucket.** The API's files go to `S3_BUCKET` in `S3_REGION` (see `wrangler.jsonc`). Without this step, everything else works, and publishing returns `publishing_unavailable`.
+
+    - Create the bucket. For staging, never use the production one.
+    - Create an IAM user for this only, called `fubapi-publisher`, with this policy and nothing else:
+
+    ```json
+    {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+                "Resource": "arn:aws:s3:::ao-bible-api-staging/api/*"
+            }
+        ]
+    }
+    ```
+
+    - Set its access key as secrets:
+
+    ```bash
+    pnpm exec wrangler secret put S3_ACCESS_KEY_ID
+    ```
+
+    ```bash
+    pnpm exec wrangler secret put S3_SECRET_ACCESS_KEY
+    ```
+
+10. **The first admin.** They have to sign up first.
 
     ```bash
     DATABASE_URL='postgres://…' pnpm db:seed-admin someone@example.org
     ```
 
-10. **Check it.** This checks `/healthz`, the latency, and that Supabase's Data API returns nothing. The settings are described at the top of the script.
+11. **Check it.** This checks `/healthz`, the latency, and that Supabase's Data API returns nothing. The settings are described at the top of the script.
 
     ```bash
     pnpm check:staging
@@ -155,4 +225,4 @@ Turn on point-in-time recovery in Supabase, and use that first if the database i
     DATABASE_URL='postgres://…' pnpm db:restore-sources export someone@example.org
     ```
 
-All translations are now drafts in the group `restored-sources`. An admin can move them to new groups. Members, revisions and what was published aren't in the export.
+All translations are now drafts in the group `restored-sources`. An admin can move them to new groups. Members, revisions and what was published aren't in the export. The files in S3 stay as they are. Before anyone publishes again, sync with the CLI, which registers its translations. The lists then have only those until the others are published again.

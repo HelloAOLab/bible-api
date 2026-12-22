@@ -231,17 +231,6 @@ describe('changing', () => {
         });
     });
 
-    it("doesn't delete a published resource", async () => {
-        const { groupId, owner } = await createTestGroup();
-        const { path } = await createTestResource(groupId, owner, {
-            status: 'published',
-        });
-        expect(await api(owner, 'DELETE', path)).toMatchObject({
-            status: 409,
-            code: 'still_published',
-        });
-    });
-
     it('is refused for members of other groups', async () => {
         const { groupId, owner } = await createTestGroup();
         const other = await createTestGroup();

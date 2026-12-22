@@ -6,13 +6,18 @@ import type { ErrorSchema } from './api-schemas.js';
 import { authenticate, touchToken } from './auth/authenticate.js';
 import { connect } from './db/client.js';
 import { HTTP_STATUS, PublisherError } from './errors.js';
-import { startImport } from './maintenance/jobs.js';
+import { getWorkflows, startJob } from './maintenance/jobs.js';
+import { CODE_HASHES } from './processor-version.js';
+import { getDestination } from './publishing/destination.js';
 import type { AppEnv } from './routes/common.js';
 import { registerGroupRoutes } from './routes/groups.js';
 import { registerHealthRoute } from './routes/health.js';
+import { registerPreviewRoute } from './routes/previews.js';
+import { registerPublishingRoutes } from './routes/publishing.js';
 import { registerResourceRoutes } from './routes/resources.js';
 import { registerRevisionRoutes } from './routes/revisions.js';
 import { registerSourceRoutes } from './routes/sources.js';
+import { registerSystemRoutes } from './routes/system.js';
 import { registerUserRoutes } from './routes/users.js';
 import type { ServiceContext } from './services/context.js';
 import { createMailer } from './services/mailer.js';
@@ -49,12 +54,17 @@ function toPublisherError(error: Error): PublisherError {
 }
 
 const FILE_UPLOAD = /^\/v1\/revisions\/[^/]+\/files\//;
+/** The CLI sends one of these for each of its translations. */
+const SYNC = /^\/v1\/system\/publications\//;
 /** What people can read without signing in, if the resource's group allows it. */
 const SOURCES = /^\/v1\/resources\/[^/]+\/[^/]+\/sources(\/|$)/;
 
 function limiterFor(env: Env, method: string, path: string): RateLimit {
     if (method === 'GET' || method === 'HEAD') {
         return env.READ_LIMITER;
+    }
+    if (SYNC.test(path)) {
+        return env.SYNC_LIMITER;
     }
     return method === 'PUT' && FILE_UPLOAD.test(path)
         ? env.UPLOAD_LIMITER
@@ -108,8 +118,15 @@ const withService: MiddlewareHandler<AppEnv> = async (c, next) => {
             accessKeyId: env.R2_ACCESS_KEY_ID,
             secretAccessKey: env.R2_SECRET_ACCESS_KEY,
         }),
-        startImport: (jobId) => startImport(env.IMPORT_WORKFLOW, jobId),
-        mailer: createMailer(env.RESEND_API_KEY, env.INVITE_FROM),
+        startJob: (job) => startJob(getWorkflows(env), job),
+        getDestination: (signal) => getDestination(env, signal),
+        codeHashes: CODE_HASHES,
+        mailer: createMailer({
+            from: env.INVITE_FROM,
+            region: env.SES_REGION,
+            accessKeyId: env.SES_ACCESS_KEY_ID,
+            secretAccessKey: env.SES_SECRET_ACCESS_KEY,
+        }),
         dashboardUrl: env.DASHBOARD_URL,
     };
     c.set('service', service);
@@ -159,11 +176,15 @@ export function createApp() {
 
     // Everything after this needs a credential.
     app.use('/v1/*', withService);
+    app.use('/preview/*', withService);
     registerUserRoutes(app);
     registerGroupRoutes(app);
     registerResourceRoutes(app);
     registerRevisionRoutes(app);
     registerSourceRoutes(app);
+    registerPublishingRoutes(app);
+    registerSystemRoutes(app);
+    registerPreviewRoute(app);
     return app;
 }
 

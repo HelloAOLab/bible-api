@@ -233,6 +233,37 @@ describe('S3FetchUploader', () => {
             expectValidSignature(put);
         });
 
+        it('should upload a stream, opened again for every attempt', async () => {
+            const uploader = createUploader();
+            const content = '{"name":"בראשית"}';
+            const open = jest.fn(
+                async () => new Blob([content]).stream() as ReadableStream
+            );
+            const file = {
+                path: '/complete.json',
+                open,
+                sha256: () => sha256Base64(content),
+            };
+            const missing = new Response(null, { status: 404 });
+            bucket.queued = [missing, new Response('', { status: 503 })];
+
+            expect(await uploader.upload(file, true)).toBe(true);
+            expect(bucket.requests.map((r) => r.method)).toEqual([
+                'HEAD',
+                'PUT',
+                'PUT',
+            ]);
+            expect(open).toHaveBeenCalledTimes(2);
+            for (const put of bucket.requests.slice(1)) {
+                expect(put.body).toBe(content);
+                expectValidSignature(put);
+            }
+
+            // It isn't opened when the bucket has it already.
+            expect(await uploader.upload(file, true)).toBe(false);
+            expect(open).toHaveBeenCalledTimes(2);
+        });
+
         it('should skip a file whose checksum matches the object in the bucket', async () => {
             const uploader = createUploader();
             await uploader.upload(
@@ -363,6 +394,23 @@ describe('S3FetchUploader', () => {
         it('should report the ideal batch size', () => {
             expect(createUploader().idealBatchSize).toBe(50);
             expect(createUploader({ batchSize: 6 }).idealBatchSize).toBe(6);
+        });
+    });
+
+    describe('exists()', () => {
+        it('should tell whether the bucket has the file', async () => {
+            const uploader = createUploader();
+            expect(await uploader.exists('/a.json')).toBe(false);
+            bucket.headStatusForMissing = 403;
+            expect(await uploader.exists('/a.json')).toBe(false);
+            await uploader.upload({ path: '/a.json', content: '{}' }, true);
+            expect(await uploader.exists('/a.json')).toBe(true);
+            expectValidSignature(bucket.requests.at(-1)!);
+        });
+
+        it('should fail when S3 gives another error', async () => {
+            bucket.queued = [new Response(null, { status: 400 })];
+            await expect(createUploader().exists('/a.json')).rejects.toThrow();
         });
     });
 

@@ -1,7 +1,10 @@
 import type { Database, Transaction } from '../db/client.js';
 import { auditLog, type AuditVia, type ResourceKind } from '../db/schema.js';
-import type { GroupId, JobId, ResourceId, TokenId, UserId } from '../ids.js';
+import type { GroupId, ResourceId, TokenId, UserId } from '../ids.js';
 import type { Principal } from '../principal.js';
+import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
+import type { StartJob } from '../maintenance/jobs.js';
+import type { Destination } from '../publishing/destination.js';
 import type { SourceRepository } from '../storage/source-repository.js';
 import type { UploadSigner } from '../storage/upload-signer.js';
 import type { Mailer } from './mailer.js';
@@ -20,8 +23,12 @@ export interface ServiceContext extends ReadContext {
     readonly staging: R2Bucket;
     /** Null if this environment has no credentials for it. */
     readonly uploadSigner: UploadSigner | null;
-    /** Starts the workflow that imports the job's revision. */
-    readonly startImport: (jobId: JobId) => Promise<void>;
+    /** Starts the workflow of a new job. */
+    readonly startJob: StartJob;
+    /** Gets the bucket that the API is served from, or null if this environment has no credentials for it. */
+    readonly getDestination: (signal?: AbortSignal) => Destination | null;
+    /** Decide which files are up to date. Null in tests. */
+    readonly codeHashes: CodeHashes | null;
     readonly mailer: Mailer;
     readonly dashboardUrl: string;
 }
@@ -42,6 +49,18 @@ export type AuditAction =
     | 'resource.update'
     | 'resource.delete'
     | 'resource.move'
+    | 'resource.publish'
+    | 'resource.unpublish'
+    | 'resource.restore'
+    | 'resource.adopt'
+    | 'approval.request'
+    | 'approval.approve'
+    | 'approval.reject'
+    | 'publication.publish'
+    | 'publication.unpublish'
+    | 'publication.sync'
+    | 'publication.remove'
+    | 'destination.rebuild'
     | 'revision.create'
     | 'revision.update'
     | 'revision.submit'
@@ -55,6 +74,7 @@ export type AuditTarget =
     | `user/${string}`
     | `invite/${string}`
     | `token/${string}`
+    | `destination/${string}`
     | `${ResourceKind}/${string}`;
 
 export interface AuditEntry {

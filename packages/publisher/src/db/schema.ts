@@ -7,6 +7,7 @@ import {
     foreignKey,
     index,
     integer,
+    json,
     jsonb,
     pgEnum,
     pgPolicy,
@@ -21,6 +22,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { authUsers } from 'drizzle-orm/supabase';
 import type {
+    ApprovalId,
     GroupId,
     InviteId,
     JobId,
@@ -91,7 +93,19 @@ export const importState = pgEnum('import_state', [
     'ready',
     'failed',
 ]);
-export const jobType = pgEnum('job_type', ['import']);
+export const jobType = pgEnum('job_type', [
+    'import',
+    'publish',
+    'unpublish',
+    'delete',
+]);
+export const approvalState = pgEnum('approval_state', [
+    'pending',
+    'approved',
+    'rejected',
+    /** Someone asked to publish another revision instead, or the resource was renamed or deleted. */
+    'withdrawn',
+]);
 export const jobState = pgEnum('job_state', [
     'queued',
     'running',
@@ -222,7 +236,9 @@ export const resources = pgTable(
         approvedBy: uuid('approved_by')
             .$type<UserId>()
             .references(() => profiles.userId),
+        /** When the ID was approved, or first published. From then on it's locked, and publishing needs no approval. */
         approvedAt: timestamp('approved_at', { withTimezone: true }),
+        deletedAt: timestamp('deleted_at', { withTimezone: true }),
         createdBy: uuid('created_by')
             .$type<UserId>()
             .notNull()
@@ -397,9 +413,9 @@ export const jobs = pgTable(
         id: uuid('id').$type<JobId>().primaryKey().defaultRandom(),
         type: jobType('type').notNull(),
         ...resourceColumns(),
+        /** Null when a resource is unpublished that only the CLI has published. */
         revisionId: uuid('revision_id')
             .$type<RevisionId>()
-            .notNull()
             .references(() => revisions.id),
         state: jobState('state').notNull().default('queued'),
         stepsDone: integer('steps_done').notNull().default(0),
@@ -420,6 +436,122 @@ export const jobs = pgTable(
         uniqueIndex('jobs_active_idx')
             .on(t.kind, t.resourceId)
             .where(sql`${t.state} in ('queued', 'running')`),
+        appOnly(),
+    ]
+);
+
+/** Requests to publish a new resource of a group with `requires_approval`. See design decision 9. */
+export const approvals = pgTable(
+    'approvals',
+    {
+        id: uuid('id').$type<ApprovalId>().primaryKey().defaultRandom(),
+        ...resourceColumns(),
+        revisionId: uuid('revision_id')
+            .$type<RevisionId>()
+            .notNull()
+            .references(() => revisions.id),
+        state: approvalState('state').notNull().default('pending'),
+        requestedBy: uuid('requested_by')
+            .$type<UserId>()
+            .notNull()
+            .references(() => profiles.userId),
+        requestedAt: timestamp('requested_at', { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+        decidedBy: uuid('decided_by')
+            .$type<UserId>()
+            .references(() => profiles.userId),
+        decidedAt: timestamp('decided_at', { withTimezone: true }),
+        /** Why it was rejected. */
+        reason: text('reason'),
+    },
+    (t) => [
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        uniqueIndex('approvals_pending_idx')
+            .on(t.kind, t.resourceId)
+            .where(sql`${t.state} = 'pending'`),
+        appOnly(),
+    ]
+);
+
+// What is in the bucket that the API is served from. See design decisions 5 and 7.
+// `destination` is the bucket's URL, the same as in the CLI's sync config.
+
+export const destinations = pgTable(
+    'destinations',
+    {
+        url: text('url').primaryKey(),
+        /** How often something changed that the merged files depend on. */
+        requested: bigint('requested', { mode: 'number' }).notNull().default(0),
+        /** The change that the merged files in the bucket are up to date with. */
+        built: bigint('built', { mode: 'number' }).notNull().default(0),
+        /** The merged files with empty lists. They replace a file once nothing is listed in it any more. */
+        emptyFiles: json('empty_files')
+            .$type<Record<string, unknown>>()
+            .notNull()
+            .default({}),
+        leaseHolder: uuid('lease_holder'),
+        leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+        builtAt: timestamp('built_at', { withTimezone: true }),
+    },
+    () => [appOnly()]
+);
+
+/** The resources in each destination, whether the publisher or the CLI has put them there. */
+export const publications = pgTable(
+    'publications',
+    {
+        destination: text('destination')
+            .notNull()
+            .references(() => destinations.url),
+        ...resourceColumns(),
+        /** Null if the CLI published it. */
+        revisionId: uuid('revision_id')
+            .$type<RevisionId>()
+            .references(() => revisions.id),
+        sha256: text('sha256').notNull(),
+        generatorVersion: text('generator_version').notNull(),
+        /** The base64 SHA-256 of each file by path, or null if it isn't known. */
+        files: json('files').$type<Record<string, string | null>>().notNull(),
+        /**
+         * What the resource adds to each merged file. `json` keeps the order of the keys, `jsonb` doesn't,
+         * and the files have to be the same as the CLI's.
+         */
+        merged: json('merged').$type<Record<string, unknown>>().notNull(),
+        /** The job that is overwriting the files right now, or that failed while it did. */
+        changingJobId: uuid('changing_job_id').$type<JobId>(),
+        publishedAt: timestamp('published_at', { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.destination, t.kind, t.resourceId] }),
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        appOnly(),
+    ]
+);
+
+/** Files that have to be deleted, once the merged files don't lead to them any more. */
+export const pendingDeletes = pgTable(
+    'pending_deletes',
+    {
+        destination: text('destination')
+            .notNull()
+            .references(() => destinations.url),
+        path: text('path').notNull(),
+        ...resourceColumns(),
+        /** The value of `destinations.requested` that the merged files have to be up to date with first. */
+        request: bigint('request', { mode: 'number' }).notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.destination, t.path] }),
+        index('pending_deletes_resource_idx').on(t.kind, t.resourceId),
         appOnly(),
     ]
 );
@@ -478,4 +610,6 @@ export type Scope = (typeof tokenScope.enumValues)[number];
 export type SourcesVisibility = (typeof sourcesVisibility.enumValues)[number];
 export type SourceFormat = (typeof sourceFormat.enumValues)[number];
 export type RevisionState = (typeof revisionState.enumValues)[number];
+export type ApprovalState = (typeof approvalState.enumValues)[number];
+export type JobType = (typeof jobType.enumValues)[number];
 export type JobState = (typeof jobState.enumValues)[number];

@@ -41,6 +41,17 @@ export type PublisherErrorInfo =
     | { code: 'archive_invalid'; reason: string }
     | { code: 'uploads_unavailable' }
     | { code: 'source_purged' }
+    | { code: 'unchanged' }
+    | { code: 'not_publishable' }
+    | { code: 'not_published' }
+    | { code: 'not_deleted' }
+    | { code: 'not_cli_managed' }
+    | { code: 'publisher_managed' }
+    | { code: 'approval_decided' }
+    | { code: 'unknown_destination'; url: string }
+    | { code: 'publishing_unavailable' }
+    | { code: 'destination_busy' }
+    | { code: 'destination_not_synced' }
     | { code: 'rate_limited' }
     | { code: 'internal' }
     | { code: 'auth_unavailable' };
@@ -132,6 +143,28 @@ export function errorMessage(info: PublisherErrorInfo): string {
             return 'Upload URLs are not set up here. Upload the files through the API.';
         case 'source_purged':
             return 'An admin has removed the files of this version.';
+        case 'unchanged':
+            return 'The API already has exactly this content.';
+        case 'not_publishable':
+            return "Only revisions whose import succeeded can be used. If it's an old one, create a new revision from its version.";
+        case 'not_published':
+            return 'The resource is not published.';
+        case 'not_deleted':
+            return 'The resource is not deleted.';
+        case 'not_cli_managed':
+            return 'The resource is already managed here.';
+        case 'publisher_managed':
+            return "The resource is managed by the publisher, so the CLI can't publish it.";
+        case 'approval_decided':
+            return 'The request has already been approved, rejected or withdrawn.';
+        case 'unknown_destination':
+            return `This publisher does not publish to ${info.url}.`;
+        case 'publishing_unavailable':
+            return 'Publishing is not set up here.';
+        case 'destination_busy':
+            return 'The lists of available resources are being rebuilt. Try again in a minute.';
+        case 'destination_not_synced':
+            return "The bucket already has an API that the publisher doesn't know, so its lists would lose everything in it. Run the CLI's sync with the publisher in its config first.";
         case 'rate_limited':
             return 'Too many requests. Try again in a minute.';
         case 'internal':
@@ -168,6 +201,14 @@ export const HTTP_STATUS = {
     revision_not_open: 409,
     job_in_progress: 409,
     upload_missing: 409,
+    unchanged: 409,
+    destination_not_synced: 409,
+    not_publishable: 409,
+    not_published: 409,
+    not_deleted: 409,
+    not_cli_managed: 409,
+    publisher_managed: 409,
+    approval_decided: 409,
     invite_expired: 410,
     source_purged: 410,
     limit_exceeded: 413,
@@ -179,8 +220,11 @@ export const HTTP_STATUS = {
     archive_invalid: 422,
     invalid_id: 422,
     validation_failed: 422,
+    unknown_destination: 422,
     rate_limited: 429,
     internal: 500,
     uploads_unavailable: 503,
+    publishing_unavailable: 503,
+    destination_busy: 503,
     auth_unavailable: 503,
 } as const satisfies Record<ErrorCode, number>;

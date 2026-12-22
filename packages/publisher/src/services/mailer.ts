@@ -1,3 +1,5 @@
+import { AwsClient } from 'aws4fetch';
+
 export interface Email {
     to: string;
     subject: string;
@@ -9,27 +11,62 @@ export interface Mailer {
     send(email: Email): Promise<boolean>;
 }
 
-/** Sends emails with Resend (https://resend.com). Without an API key, nothing is sent. */
-export function createMailer(apiKey: string, from: string): Mailer {
+export interface MailerSettings {
+    from: string;
+    // Settings that weren't filled in are missing, or empty.
+    region: string | undefined;
+    accessKeyId: string | undefined;
+    secretAccessKey: string | undefined;
+}
+
+/** Sends emails with Amazon SES. Without all of its settings, nothing is sent. */
+export function createMailer(settings: MailerSettings): Mailer {
+    const { from, region, accessKeyId, secretAccessKey } = settings;
+    if (!region || !accessKeyId || !secretAccessKey) {
+        return {
+            send() {
+                console.warn('SES is not set up, so no email was sent');
+                return Promise.resolve(false);
+            },
+        };
+    }
+    const aws = new AwsClient({
+        accessKeyId,
+        secretAccessKey,
+        region,
+        service: 'ses',
+        // Otherwise the person could get the same email more than once.
+        retries: 0,
+    });
     return {
-        async send(email) {
-            if (!apiKey) {
-                console.warn('RESEND_API_KEY is not set, so no email was sent');
-                return false;
-            }
+        async send({ to, subject, text }) {
             try {
-                const response = await fetch('https://api.resend.com/emails', {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${apiKey}`,
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ from, ...email }),
-                    signal: AbortSignal.timeout(10_000),
-                });
+                const response = await aws.fetch(
+                    `https://email.${region}.amazonaws.com/v2/email/outbound-emails`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            FromEmailAddress: from,
+                            Destination: { ToAddresses: [to] },
+                            Content: {
+                                Simple: {
+                                    Subject: {
+                                        Data: subject,
+                                        Charset: 'UTF-8',
+                                    },
+                                    Body: {
+                                        Text: { Data: text, Charset: 'UTF-8' },
+                                    },
+                                },
+                            },
+                        }),
+                        signal: AbortSignal.timeout(10_000),
+                    }
+                );
                 if (!response.ok) {
                     console.error(
-                        'Resend refused an email',
+                        'SES refused an email',
                         response.status,
                         await response.text()
                     );
