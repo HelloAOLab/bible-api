@@ -1,6 +1,6 @@
 import type { RevisionId } from '../ids.js';
 
-// Uploads wait in the staging bucket until their revision is submitted. A lifecycle rule deletes them after 30 days.
+// Uploads wait in the staging bucket until their revision is submitted. A lifecycle rule deletes them after 60 days.
 
 const uploadPrefix = (revisionId: RevisionId) => `uploads/${revisionId}/`;
 

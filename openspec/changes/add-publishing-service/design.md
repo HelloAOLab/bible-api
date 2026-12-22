@@ -71,7 +71,7 @@ Postgres holds metadata, permissions, state and merged-file fragments. Verse tex
 
 | R2 key | Contents |
 |---|---|
-| `uploads/{revisionId}/source/{path}` | Files of an open revision, waiting to be submitted. They move into the source repository on submit, and a lifecycle rule removes files from revisions that were never submitted after 30 days |
+| `uploads/{revisionId}/source/{path}` | Files of an open revision, waiting to be submitted. They move into the source repository on submit, and a lifecycle rule removes files from revisions that were never submitted after 60 days |
 | `parsed/{revisionId}/meta.json` | The resource metadata as parsed, with its validation report |
 | `parsed/{revisionId}/books/{bookId}.json.gz` | One `DatasetTranslationBook` (or commentary/dataset book) with its chapters |
 | `builds/{revisionId}/{generatorVersion}/manifest.json.gz` | The list of output paths with their sha256, and the item's merged-file fragment |
