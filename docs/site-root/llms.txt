@@ -14,7 +14,7 @@
 
 ## API specification & guides
 
-- [OpenAPI 3.1 Specification](https://bible.helloao.org/docs/openapi.json): Complete machine-readable endpoint and response schema specification.
+- [OpenAPI 3.1 Specification](https://bible.helloao.org/openapi.json): Complete machine-readable endpoint and response schema specification.
 - [Getting Started](https://bible.helloao.org/docs/guide/getting-started/): Architecture overview, endpoint summary, and programmatic license filtering.
 - [Making Requests](https://bible.helloao.org/docs/guide/making-requests/): Walkthrough of `fetch` calls for translations, books, and chapters.
 - [API Reference](https://bible.helloao.org/docs/reference/): Detailed schemas for [standard chapters](https://bible.helloao.org/docs/reference/translations/standard/), [simplified chapters](https://bible.helloao.org/docs/reference/translations/simplified/), [commentaries](https://bible.helloao.org/docs/reference/commentaries/), and [datasets](https://bible.helloao.org/docs/reference/datasets/).

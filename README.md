@@ -56,7 +56,7 @@ AO Lab's code is MIT-licensed and AO Lab adds no accounts, usage quotas, or cont
 | **Commentaries** | `/api/c/{commentary}/{book}/{chapter}.json` | 26 Bible commentaries, including Tyndale Open Study Notes, Matthew Henry, John Gill, Keil & Delitzsch, and Treasury of Scripture Knowledge |
 | **Datasets** | `/api/d/{dataset}/...` | 6 structured study datasets: `bsb-interlinear` (443,625 Hebrew, Aramaic, and Greek words), `stepbible-lexicon` (18,085 Strong's entries), `open-cross-ref` (344,799 cross-references), `theographic` (people, places, events, groups), `history-globe` (places), and `verse-of-the-day` (750 categorized passages) |
 
-See the [API Reference](https://bible.helloao.org/docs/reference/) and [`openapi.json`](https://bible.helloao.org/docs/openapi.json) for every endpoint and schema.
+See the [API Reference](https://bible.helloao.org/docs/reference/) and [`openapi.json`](https://bible.helloao.org/openapi.json) for every endpoint and schema.
 
 ## Bulk downloads
 

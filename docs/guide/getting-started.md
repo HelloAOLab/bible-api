@@ -14,7 +14,7 @@ What I want to build: <describe your app, website, study tool, or workflow here,
 ## Key facts about the Free Use Bible API
 
 - Base URL: https://bible.helloao.org/api
-- OpenAPI 3.1 spec: https://bible.helloao.org/docs/openapi.json
+- OpenAPI 3.1 spec: https://bible.helloao.org/openapi.json
 - Agent index: https://bible.helloao.org/llms.txt
 - Architecture: pre-generated static JSON files on a global CDN with `Access-Control-Allow-Origin: *`. Call directly from browsers, mobile apps, or servers with no API key, no account, no rate limits, and no backend proxy.
 - Client packages:

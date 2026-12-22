@@ -19,8 +19,8 @@ name: Deploy Docs to S3
 # 1. Builds the docs into build/docs.
 # 2. Authenticates to AWS with GitHub's OIDC token (no long-lived AWS keys).
 # 3. Syncs build/docs to s3://$AWS_S3_BUCKET/docs (deleting removed files) and
-#    copies docs/site-root/robots.txt to the root of the bucket.
-# 4. Invalidates /docs/* (and /robots.txt) on $AWS_CLOUDFRONT_DISTRIBUTION.
+#    copies docs/site-root/robots.txt and llms.txt to the root of the bucket.
+# 4. Invalidates /docs/* (and /robots.txt and /llms.txt) on $AWS_CLOUDFRONT_DISTRIBUTION.
 #
 # Configure these as repository (or `docs-s3` environment) variables or secrets:
 #   - AWS_ROLE_ARN:                ARN of the IAM role to assume through OIDC
@@ -34,7 +34,7 @@ name: Deploy Docs to S3
 # the `docs-s3` environment). Its permissions policy needs:
 #   - s3:ListBucket on arn:aws:s3:::<bucket> (conditioned to the `docs/*` prefix if desired)
 #   - s3:PutObject and s3:DeleteObject on arn:aws:s3:::<bucket>/docs/*
-#   - s3:PutObject on arn:aws:s3:::<bucket>/robots.txt
+#   - s3:PutObject on arn:aws:s3:::<bucket>/robots.txt and arn:aws:s3:::<bucket>/llms.txt
 #   - cloudfront:CreateInvalidation and cloudfront:GetInvalidation on the distribution
 
 on:
@@ -211,12 +211,20 @@ jobs:
                       --no-progress \
                       --cache-control "public, max-age=3600"
 
+                  # The role may not be allowed to write this one yet (see the
+                  # permissions above). Don't hold back the docs over it.
+                  aws s3 cp ./docs/site-root/llms.txt "s3://$AWS_S3_BUCKET/llms.txt" \
+                      --no-progress \
+                      --content-type "text/plain; charset=utf-8" \
+                      --cache-control "public, max-age=3600" \
+                      || echo "::warning::Could not upload llms.txt. Allow s3:PutObject on /llms.txt for the deploy role."
+
             - name: Invalidate CloudFront
               run: |
                   set -euo pipefail
                   id=$(aws cloudfront create-invalidation \
                       --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION" \
-                      --paths "/docs/*" "/robots.txt" \
+                      --paths "/docs/*" "/robots.txt" "/llms.txt" \
                       --query 'Invalidation.Id' \
                       --output text)
                   echo "Created invalidation $id"
