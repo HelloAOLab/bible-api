@@ -3,7 +3,6 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { beforeAll, expect, it } from 'vitest';
 import wranglerConfig from '../wrangler.jsonc?raw';
-import { connect } from '../src/db/client.js';
 import { profiles } from '../src/db/schema.js';
 import { UserIdSchema } from '../src/ids.js';
 import {
@@ -26,6 +25,7 @@ import {
     createTranslation,
     encode,
     expectOk,
+    importContext,
     importFiles,
     metadataFile,
     sha256,
@@ -116,7 +116,7 @@ it(
         where resource_id = ${large.id} and path = 'GEN.usfm'`;
 
         const manifest = await exportSources(
-            connect(env.HYPERDRIVE.connectionString),
+            importContext().db,
             env.SOURCES_BUCKET,
             new Date('2030-01-02T03:04:05Z')
         );

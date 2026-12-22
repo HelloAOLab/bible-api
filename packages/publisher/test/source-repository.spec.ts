@@ -2,7 +2,6 @@ import { introspectWorkflowInstance } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect } from '../src/db/client.js';
 import {
     auditLog,
     jobs,
@@ -425,6 +424,8 @@ describe('the garbage collector', () => {
         { timeout: 60_000 },
         async () => {
             const translation = await createTranslation();
+            const committer = importContext();
+            const collectors = [importContext(), importContext()];
             for (let i = 1; i <= 25; i++) {
                 const { bytes } = await createGarbage();
                 const { jobId } = await queueImport(translation, {
@@ -433,7 +434,7 @@ describe('the garbage collector', () => {
                 const commit = async () => {
                     for (;;) {
                         try {
-                            await commitSources(importContext(), jobId);
+                            await commitSources(committer, jobId);
                             return;
                         } catch (error) {
                             if (!(error instanceof BlobBusyError)) {
@@ -444,8 +445,7 @@ describe('the garbage collector', () => {
                 };
                 await Promise.all([
                     commit(),
-                    importContext().sources.collectGarbage(),
-                    importContext().sources.collectGarbage(),
+                    ...collectors.map((c) => c.sources.collectGarbage()),
                 ]);
                 await db
                     .update(jobs)
@@ -558,7 +558,7 @@ describe('jobs that got lost', () => {
     it('are started', async () => {
         const translation = await createTranslation();
         const { jobId } = await queueImport(translation);
-        const connection = connect(env.HYPERDRIVE.connectionString);
+        const { db: connection } = importContext();
         await reconcileJobs(connection, env.IMPORT_WORKFLOW);
         await expect(env.IMPORT_WORKFLOW.get(jobId)).rejects.toThrow();
         await makeOld(jobId);
@@ -582,10 +582,7 @@ describe('jobs that got lost', () => {
                         status: () => Promise.resolve({ status: 'errored' }),
                     }),
             } as unknown as typeof env.IMPORT_WORKFLOW;
-            await reconcileJobs(
-                connect(env.HYPERDRIVE.connectionString),
-                workflow
-            );
+            await reconcileJobs(importContext().db, workflow);
             expect(
                 await api(
                     translation.editor,

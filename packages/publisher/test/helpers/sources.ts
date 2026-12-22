@@ -6,6 +6,7 @@ import {
     Uint8ArrayWriter,
 } from '@zip.js/zip.js';
 import { eq } from 'drizzle-orm';
+import { afterEach } from 'vitest';
 import type { z } from 'zod';
 import type {
     JobSchema,
@@ -199,9 +200,15 @@ export async function importFiles(
     return await importRevision(editor, id);
 }
 
-/** What the steps of the workflow get. */
+const connections: ReturnType<typeof connect>[] = [];
+afterEach(async () => {
+    await Promise.all(connections.splice(0).map((c) => c.$client.end()));
+});
+
+/** What the steps of the workflow get. Each one has its own connection, which is closed after the test. */
 export function importContext(): ImportContext {
     const connection = connect(env.HYPERDRIVE.connectionString);
+    connections.push(connection);
     return {
         db: connection,
         staging: env.STAGING_BUCKET,
