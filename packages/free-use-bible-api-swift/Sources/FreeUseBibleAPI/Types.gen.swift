@@ -355,6 +355,9 @@ public struct ApiTranslation: Codable, Hashable, Sendable {
     /// The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.
     public var textDirection: TextDirection
 
+    /// The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The API link for the list of books for this translation. Relative to the API origin.
     public var listOfBooksApiLink: String
 
@@ -402,6 +405,7 @@ public struct ApiTranslation: Codable, Hashable, Sendable {
         englishName: String,
         language: String,
         textDirection: TextDirection,
+        sha256: String? = nil,
         listOfBooksApiLink: String,
         availableFormats: [ApiFormat],
         numberOfBooks: Int,
@@ -426,6 +430,7 @@ public struct ApiTranslation: Codable, Hashable, Sendable {
         self.englishName = englishName
         self.language = language
         self.textDirection = textDirection
+        self.sha256 = sha256
         self.listOfBooksApiLink = listOfBooksApiLink
         self.availableFormats = availableFormats
         self.numberOfBooks = numberOfBooks
@@ -582,6 +587,9 @@ public struct ApiTranslationBook: Codable, Hashable, Sendable {
     /// Whether the book is an apocryphal book.
     public var isApocryphal: Bool?
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of the first chapter in the book.
     public var firstChapterNumber: Int
 
@@ -612,6 +620,7 @@ public struct ApiTranslationBook: Codable, Hashable, Sendable {
         title: String? = nil,
         order: Int,
         isApocryphal: Bool? = nil,
+        sha256: String? = nil,
         firstChapterNumber: Int,
         firstChapterApiLink: String,
         firstChapterReference: TranslationChapterReference,
@@ -628,6 +637,7 @@ public struct ApiTranslationBook: Codable, Hashable, Sendable {
         self.title = title
         self.order = order
         self.isApocryphal = isApocryphal
+        self.sha256 = sha256
         self.firstChapterNumber = firstChapterNumber
         self.firstChapterApiLink = firstChapterApiLink
         self.firstChapterReference = firstChapterReference
@@ -1792,6 +1802,9 @@ public struct ApiTranslationCompleteBook: Codable, Hashable, Sendable {
     /// Whether the book is an apocryphal book.
     public var isApocryphal: Bool?
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of chapters in the book.
     public var numberOfChapters: Int
 
@@ -1809,6 +1822,7 @@ public struct ApiTranslationCompleteBook: Codable, Hashable, Sendable {
         title: String? = nil,
         order: Int,
         isApocryphal: Bool? = nil,
+        sha256: String? = nil,
         numberOfChapters: Int,
         totalNumberOfVerses: Int,
         chapters: [TranslationCompleteChapter]
@@ -1820,6 +1834,7 @@ public struct ApiTranslationCompleteBook: Codable, Hashable, Sendable {
         self.title = title
         self.order = order
         self.isApocryphal = isApocryphal
+        self.sha256 = sha256
         self.numberOfChapters = numberOfChapters
         self.totalNumberOfVerses = totalNumberOfVerses
         self.chapters = chapters
@@ -1902,6 +1917,9 @@ public struct ApiSimpleTranslationCompleteBook: Codable, Hashable, Sendable {
     /// Whether the book is an apocryphal book.
     public var isApocryphal: Bool?
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of chapters in the book.
     public var numberOfChapters: Int
 
@@ -1919,6 +1937,7 @@ public struct ApiSimpleTranslationCompleteBook: Codable, Hashable, Sendable {
         title: String? = nil,
         order: Int,
         isApocryphal: Bool? = nil,
+        sha256: String? = nil,
         numberOfChapters: Int,
         totalNumberOfVerses: Int,
         chapters: [SimpleTranslationCompleteChapter]
@@ -1930,6 +1949,7 @@ public struct ApiSimpleTranslationCompleteBook: Codable, Hashable, Sendable {
         self.title = title
         self.order = order
         self.isApocryphal = isApocryphal
+        self.sha256 = sha256
         self.numberOfChapters = numberOfChapters
         self.totalNumberOfVerses = totalNumberOfVerses
         self.chapters = chapters
@@ -2006,6 +2026,9 @@ public struct ApiCommentary: Codable, Hashable, Sendable {
     /// The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.
     public var textDirection: TextDirection
 
+    /// The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The API link for the list of books for this commentary. Relative to the API origin.
     public var listOfBooksApiLink: String
 
@@ -2047,6 +2070,7 @@ public struct ApiCommentary: Codable, Hashable, Sendable {
         englishName: String,
         language: String,
         textDirection: TextDirection,
+        sha256: String? = nil,
         listOfBooksApiLink: String,
         listOfProfilesApiLink: String,
         availableFormats: [ApiFormat],
@@ -2067,6 +2091,7 @@ public struct ApiCommentary: Codable, Hashable, Sendable {
         self.englishName = englishName
         self.language = language
         self.textDirection = textDirection
+        self.sha256 = sha256
         self.listOfBooksApiLink = listOfBooksApiLink
         self.listOfProfilesApiLink = listOfProfilesApiLink
         self.availableFormats = availableFormats
@@ -2117,6 +2142,9 @@ public struct ApiCommentaryBook: Codable, Hashable, Sendable {
     /// The order of the book in the Bible.
     public var order: Int
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of the first chapter in the book. Null if the comentary book has no chapters.
     public var firstChapterNumber: Int?
 
@@ -2148,6 +2176,7 @@ public struct ApiCommentaryBook: Codable, Hashable, Sendable {
         introduction: String? = nil,
         introductionSummary: String? = nil,
         order: Int,
+        sha256: String? = nil,
         firstChapterNumber: Int? = nil,
         firstChapterApiLink: String? = nil,
         firstChapterReference: CommentaryChapterReference? = nil,
@@ -2163,6 +2192,7 @@ public struct ApiCommentaryBook: Codable, Hashable, Sendable {
         self.introduction = introduction
         self.introductionSummary = introductionSummary
         self.order = order
+        self.sha256 = sha256
         self.firstChapterNumber = firstChapterNumber
         self.firstChapterApiLink = firstChapterApiLink
         self.firstChapterReference = firstChapterReference
@@ -2402,6 +2432,9 @@ public struct ApiCommentaryCompleteBook: Codable, Hashable, Sendable {
     /// The order of the book in the Bible.
     public var order: Int
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of chapters in the book.
     public var numberOfChapters: Int
 
@@ -2418,6 +2451,7 @@ public struct ApiCommentaryCompleteBook: Codable, Hashable, Sendable {
         introduction: String? = nil,
         introductionSummary: String? = nil,
         order: Int,
+        sha256: String? = nil,
         numberOfChapters: Int,
         totalNumberOfVerses: Int,
         chapters: [CommentaryCompleteChapter]
@@ -2428,6 +2462,7 @@ public struct ApiCommentaryCompleteBook: Codable, Hashable, Sendable {
         self.introduction = introduction
         self.introductionSummary = introductionSummary
         self.order = order
+        self.sha256 = sha256
         self.numberOfChapters = numberOfChapters
         self.totalNumberOfVerses = totalNumberOfVerses
         self.chapters = chapters
@@ -2557,6 +2592,9 @@ public struct ApiSimpleCommentaryCompleteBook: Codable, Hashable, Sendable {
     /// The order of the book in the Bible.
     public var order: Int
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of chapters in the book.
     public var numberOfChapters: Int
 
@@ -2573,6 +2611,7 @@ public struct ApiSimpleCommentaryCompleteBook: Codable, Hashable, Sendable {
         introduction: String? = nil,
         introductionSummary: String? = nil,
         order: Int,
+        sha256: String? = nil,
         numberOfChapters: Int,
         totalNumberOfVerses: Int,
         chapters: [SimpleCommentaryCompleteChapter]
@@ -2583,6 +2622,7 @@ public struct ApiSimpleCommentaryCompleteBook: Codable, Hashable, Sendable {
         self.introduction = introduction
         self.introductionSummary = introductionSummary
         self.order = order
+        self.sha256 = sha256
         self.numberOfChapters = numberOfChapters
         self.totalNumberOfVerses = totalNumberOfVerses
         self.chapters = chapters
@@ -2643,6 +2683,9 @@ public struct ApiDataset: Codable, Hashable, Sendable {
 
     /// The direction that the language is written in.
     public var textDirection: TextDirection
+
+    /// The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
 
     /// The API link for the list of books for this dataset. Relative to the API origin.
     public var listOfBooksApiLink: String
@@ -2718,6 +2761,7 @@ public struct ApiDataset: Codable, Hashable, Sendable {
         englishName: String,
         language: String,
         textDirection: TextDirection,
+        sha256: String? = nil,
         listOfBooksApiLink: String,
         availableFormats: [String],
         numberOfBooks: Int,
@@ -2749,6 +2793,7 @@ public struct ApiDataset: Codable, Hashable, Sendable {
         self.englishName = englishName
         self.language = language
         self.textDirection = textDirection
+        self.sha256 = sha256
         self.listOfBooksApiLink = listOfBooksApiLink
         self.availableFormats = availableFormats
         self.numberOfBooks = numberOfBooks
@@ -2798,6 +2843,9 @@ public struct ApiDatasetBook: Codable, Hashable, Sendable {
     /// The order of the book in the Bible.
     public var order: Int
 
+    /// The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+    public var sha256: String?
+
     /// The number of the first chapter in the book.
     public var firstChapterNumber: Int
 
@@ -2826,6 +2874,7 @@ public struct ApiDatasetBook: Codable, Hashable, Sendable {
     public init(
         id: BookId,
         order: Int,
+        sha256: String? = nil,
         firstChapterNumber: Int,
         firstChapterApiLink: String,
         firstChapterReference: DatasetChapterReference,
@@ -2838,6 +2887,7 @@ public struct ApiDatasetBook: Codable, Hashable, Sendable {
     ) {
         self.id = id
         self.order = order
+        self.sha256 = sha256
         self.firstChapterNumber = firstChapterNumber
         self.firstChapterApiLink = firstChapterApiLink
         self.firstChapterReference = firstChapterReference

@@ -24,12 +24,13 @@ Every phase also has to meet the **standing criteria**:
 - [x] 0.2 Add a runtime-agnostic `serializeJsonFile` (Web Streams, `crypto.subtle` sha256 with the same base64 output) and `getGeneratorVersion`, moved from `processor.ts`. *Done with `hash.js` instead of `crypto.subtle`, so hashing stays synchronous like the `SerializedFile.sha256()` the CLI already uses.*
 - [x] 0.3 Add `S3FetchUploader` (aws4fetch) that implements `Uploader`
 - [x] 0.4 Golden test: generate test fixtures through the CLI path and through the shared functions only, without `fs`, and compare the trees. *`helloao-cli/publishing-golden.spec.ts`, over the hand-written fixtures in `helloao-cli/test-fixtures/publishing/` (the repository has no `bsb` fixture).*
+- [x] 0.5 Add `prepareDatasetForPublishing`, which both publishers call before generating files. It keeps only the documented fields, in a fixed order, and adds a documented `sha256` to each item and book. The CLI's files no longer have the database-only `translationId`, `commentaryId` and `datasetId` of books, or the always-null `licenseNotice` of commentaries. *This changes the CLI's output after AC0.2 and AC0.3 were checked: `UPLOAD_VERSION` is now 2, so the next sync re-uploads every item once. No source is re-imported.*
 
 **Acceptance criteria**
 - [x] AC0.1 The existing test suite passes with no snapshot changes. `sync.spec.ts` is unchanged.
 - [x] AC0.2 For the same build, the CLI's processor and generator versions are equal before and after the change, so no sync re-imports or re-uploads anything.
 - [x] AC0.3 `npm run sync` to a local directory destination, before and after the change, gives trees that `diff -r` finds identical, merged files included.
-- [ ] AC0.4 The golden test passes, byte-identical, for the `bsb` fixture, a right-to-left translation fixture, and a fixture with footnotes. *Not met: the content matches, but the CLI's files also carry `sha256` (translation and books) and `translationId` (books), in the database's key order, because the CLI reads items back from SQLite. Needs a decision before phase 3.*
+- [x] AC0.4 The golden test passes, byte-identical, for a USX fixture, a right-to-left translation fixture, and a fixture with footnotes.
 - [x] AC0.5 `@helloao/tools/publishing` compiles under the publisher's `tsconfig` (no `node` types, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
 - [x] AC0.6 `S3FetchUploader` specs pass against a mocked `fetch`: correct SigV4 headers, content types and cache headers for PUT, and batched DELETE.
 

@@ -2,6 +2,13 @@
 
 This is the log of changes for the Free Use Bible API.
 
+## Unreleased
+
+### :globe_with_meridians: API Changes
+
+-   The `sha256` of translations, commentaries, datasets, and their books is now documented, and included in the OpenAPI document and the SDKs. It changes whenever any content of the item changes, so it can be used to check whether a downloaded copy is up to date. It's now also included for the books in complete downloads.
+-   Removed undocumented fields that came from the generator's database: `translationId`, `commentaryId`, and `datasetId` from books (use the `id` of the `translation`, `commentary`, or `dataset` next to them), and `licenseNotice` from commentaries (which was always `null`).
+
 ## V1.16.0
 
 ### :globe_with_meridians: API Changes

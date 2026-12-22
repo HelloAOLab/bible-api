@@ -24,6 +24,7 @@ import {
     buildMergedFileContents,
     splitMergableFiles,
 } from '@helloao/tools/publishing/merge.js';
+import { prepareDatasetForPublishing } from '@helloao/tools/publishing/dataset.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
 
@@ -443,7 +444,10 @@ async function uploadItems(
 
         for (let output of await loadItems(prisma, batch)) {
             const item = getSingleItem(output);
-            const api = generateApiForDataset(output, apiOptions);
+            const api = generateApiForDataset(
+                prepareDatasetForPublishing(output, database.hashText),
+                apiOptions
+            );
             const files = generateFilesForApi(api);
 
             const { files: ownFiles, merged } = splitMergableFiles(files);

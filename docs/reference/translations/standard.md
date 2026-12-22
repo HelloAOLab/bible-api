@@ -388,7 +388,6 @@ interface TranslationBookChapterAudioTimingsLinks {
     },
     "book": {
         "id": "GEN",
-        "translationId": "BSB",
         "name": "Genesis",
         "commonName": "Genesis",
         "shortName": "Gen",
@@ -1042,6 +1041,12 @@ export interface TranslationCompleteBook {
      * Whether the book is apocryphal.
      */
     isApocryphal?: boolean;
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
 
     /**
      * The complete list of chapters with all content.

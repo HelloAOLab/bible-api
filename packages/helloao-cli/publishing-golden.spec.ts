@@ -8,12 +8,6 @@
  *
  * This test runs both paths over the same fixtures and requires byte-identical file trees,
  * merged files (available_translations.json, available_commentaries.json) included.
- *
- * Known gap (open question in the phase 0 report): the CLI's files carry fields that only the database
- * round trip adds: the `sha256` of each translation and book, the `translationId` of each book, and the
- * database's column order for the translation and book fields. Everything else is identical. Until that is
- * decided, the byte-identical comparison is marked as failing (Jest reports it if it starts to pass), and a
- * second test requires identical content apart from exactly those fields, so any other difference fails.
  */
 import {
     mkdtempSync,
@@ -27,7 +21,10 @@ import path from 'node:path';
 import { DOMParser, Element, Node } from 'linkedom';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
 import { log } from '@helloao/tools';
-import { generateDataset } from '@helloao/tools/generation/dataset.js';
+import {
+    DatasetOutput,
+    generateDataset,
+} from '@helloao/tools/generation/dataset.js';
 import {
     generateApiForDataset,
     generateFilesForApi,
@@ -37,8 +34,16 @@ import {
     buildMergedFileContents,
     splitMergableFiles,
 } from '@helloao/tools/publishing/merge.js';
+import { prepareDatasetForPublishing } from '@helloao/tools/publishing/dataset.js';
 import { serializeJsonFile } from '@helloao/tools/publishing/serialize.js';
 import { loadTranslationFiles } from './files';
+import {
+    getDb,
+    getPrismaDb,
+    hashText,
+    importDatasetOutput,
+    loadDatasets,
+} from './db';
 import { syncWithConfig } from './sync';
 import { CodeHashes } from './processor';
 
@@ -117,7 +122,9 @@ async function generateWithSharedFunctions(
         // Reading the source files is the test's input. The publisher will read them from its source repository.
         const inputFiles = await loadTranslationFiles(dir);
         expect(inputFiles).not.toBeNull();
-        const dataset = generateDataset(inputFiles!, parser);
+        const dataset = prepareDatasetForPublishing(
+            generateDataset(inputFiles!, parser)
+        );
 
         for (const translation of dataset.translations) {
             const api = generateApiForDataset(
@@ -147,41 +154,6 @@ async function generateWithSharedFunctions(
         output.set(serialized.path, serialized.content);
     }
     return output;
-}
-
-/**
- * The fields that only exist in the CLI's files because the CLI loads items back from its database.
- */
-const DATABASE_ONLY_FIELDS = ['sha256', 'translationId'];
-
-function withoutDatabaseOnlyFields(value: Record<string, unknown>) {
-    return Object.fromEntries(
-        Object.entries(value).filter(
-            ([key]) => !DATABASE_ONLY_FIELDS.includes(key)
-        )
-    );
-}
-
-/**
- * Removes the database-only fields from the translation and book objects of an API file.
- */
-function stripDatabaseOnlyFields(json: Record<string, unknown>) {
-    const result: Record<string, unknown> = { ...json };
-    for (const key of ['translation', 'book']) {
-        const value = result[key];
-        if (value && typeof value === 'object') {
-            result[key] = withoutDatabaseOnlyFields(
-                value as Record<string, unknown>
-            );
-        }
-    }
-    for (const key of ['translations', 'books']) {
-        const value = result[key];
-        if (Array.isArray(value)) {
-            result[key] = value.map((v) => withoutDatabaseOnlyFields(v));
-        }
-    }
-    return result;
 }
 
 describe('publishing golden test', () => {
@@ -250,25 +222,223 @@ describe('publishing golden test', () => {
         ).toEqual(['eng_gld', 'eng_gux', 'heb_gld']);
     });
 
-    it('should generate the same content, apart from the fields that only the database adds', () => {
-        for (const [p, content] of cli) {
-            expect({
-                path: p,
-                json: stripDatabaseOnlyFields(JSON.parse(shared.get(p)!)),
-            }).toEqual({
-                path: p,
-                json: stripDatabaseOnlyFields(JSON.parse(content)),
-            });
-        }
-    });
-
-    // Fails until the database-only fields are resolved (see the comment at the top of this file).
-    it.failing('should generate byte-identical files', () => {
+    it('should generate byte-identical files', () => {
         for (const [p, content] of cli) {
             expect({ path: p, content: shared.get(p) }).toEqual({
                 path: p,
                 content,
             });
+        }
+    });
+
+    it('should publish the documented fields of the translations and books', () => {
+        const { translation, book } = JSON.parse(
+            cli.get('/api/eng_gld/GEN/1.json')!
+        );
+        expect(translation.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(book.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(book).not.toHaveProperty('translationId');
+    });
+});
+
+/**
+ * The fixtures above are all translations without audio. This covers the other kinds of items and fields:
+ * preparing an item has to give the same result before it's stored in the CLI's database and after it's loaded back.
+ */
+describe('publishing items from the database', () => {
+    const metadata = {
+        website: 'https://example.com',
+        licenseUrl: 'https://example.com/license',
+        language: 'eng',
+        textDirection: 'ltr' as const,
+    };
+    const verse = (number: number, text: string) => ({
+        type: 'verse' as const,
+        number,
+        content: [text],
+    });
+
+    const source: DatasetOutput = {
+        translations: [
+            {
+                ...metadata,
+                id: 'audio',
+                name: 'Audio',
+                englishName: 'Audio',
+                shortName: 'AUD',
+                licenseNotes: 'Notes',
+                licenseNotice: 'Notice',
+                license: {
+                    attribution: 'required',
+                    commercialUse: 'allowed',
+                    derivatives: 'allowed',
+                    copyleft: false,
+                    publicDomain: false,
+                },
+                books: [
+                    {
+                        id: 'TOB',
+                        name: 'Tobit',
+                        commonName: 'Tobit',
+                        shortName: 'Tob',
+                        title: null,
+                        order: 68,
+                        isApocryphal: true,
+                        chapters: [
+                            {
+                                chapter: {
+                                    number: 1,
+                                    content: [verse(1, 'One')],
+                                    footnotes: [],
+                                },
+                                thisChapterAudioLinks: {
+                                    zed: 'https://example.com/z.mp3',
+                                    abe: 'https://example.com/a.mp3',
+                                },
+                                thisChapterAudioTimings: {
+                                    zed: [0, 1.5],
+                                    abe: [0],
+                                },
+                                thisChapterWords: {
+                                    1: [{ start: 0, end: 3, strongs: 'H1' }],
+                                } as any,
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+        commentaries: [
+            {
+                ...metadata,
+                id: 'comment',
+                name: 'Commentary',
+                englishName: 'Commentary',
+                books: [
+                    {
+                        id: 'GEN',
+                        name: 'Genesis',
+                        commonName: 'Genesis',
+                        introduction: 'Introduction',
+                        order: 1,
+                        chapters: [
+                            {
+                                chapter: {
+                                    number: 1,
+                                    introduction: 'Chapter introduction',
+                                    content: [verse(1, 'Comment')],
+                                },
+                            },
+                        ],
+                    },
+                ],
+                profiles: [
+                    {
+                        id: 'moses',
+                        subject: 'Moses',
+                        reference: null,
+                        content: ['Prophet'],
+                    },
+                    {
+                        id: 'aaron',
+                        subject: 'Aaron',
+                        reference: { book: 'EXO', chapter: 4, verse: 14 },
+                        content: ['Priest'],
+                    },
+                ],
+            },
+        ],
+        datasets: [
+            {
+                ...metadata,
+                id: 'refs',
+                name: 'References',
+                englishName: 'References',
+                books: [
+                    {
+                        id: 'GEN',
+                        order: 1,
+                        chapters: [
+                            {
+                                chapter: {
+                                    number: 1,
+                                    content: [
+                                        {
+                                            verse: 1,
+                                            references: [
+                                                {
+                                                    book: 'EXO',
+                                                    chapter: 1,
+                                                    verse: 1,
+                                                    score: 1,
+                                                },
+                                                {
+                                                    book: 'JHN',
+                                                    chapter: 1,
+                                                    verse: 1,
+                                                    score: 9,
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                ],
+                people: [
+                    { id: 'b', name: 'B' },
+                    { id: 'a', name: 'A' },
+                ] as any,
+            },
+        ],
+    };
+
+    it('should prepare the same items before and after they are stored', async () => {
+        log.setLogger(silentLogger);
+        const dir = mkdtempSync(path.join(tmpdir(), 'helloao-prepare-'));
+        const dbPath = path.join(dir, 'bible.db');
+        const db = await getDb(dbPath);
+        const prisma = await getPrismaDb(dbPath);
+        try {
+            importDatasetOutput(db, source);
+
+            const loaded: DatasetOutput = {
+                translations: [],
+                commentaries: [],
+                datasets: [],
+            };
+            for await (const output of loadDatasets(prisma)) {
+                loaded.translations.push(...output.translations);
+                loaded.commentaries.push(...output.commentaries);
+                loaded.datasets!.push(...(output.datasets ?? []));
+            }
+
+            const direct = prepareDatasetForPublishing(source);
+            const fromDatabase = prepareDatasetForPublishing(loaded, hashText);
+            expect(JSON.stringify(fromDatabase)).toBe(JSON.stringify(direct));
+
+            // The CLI detects changes with the same hashes that it publishes.
+            const storedHash = (table: string) =>
+                (
+                    db.prepare(`SELECT sha256 FROM ${table};`).get() as {
+                        sha256: string;
+                    }
+                ).sha256;
+            expect(storedHash('Translation')).toBe(
+                direct.translations[0]!.sha256
+            );
+            expect(storedHash('Book')).toBe(
+                direct.translations[0]!.books[0]!.sha256
+            );
+            expect(storedHash('Commentary')).toBe(
+                direct.commentaries[0]!.sha256
+            );
+        } finally {
+            await prisma.$disconnect();
+            db.close();
+            log.setLogger(log.consoleLogger);
+            rmSync(dir, { recursive: true, force: true });
         }
     });
 });

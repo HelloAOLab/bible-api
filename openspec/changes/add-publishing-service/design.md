@@ -237,8 +237,9 @@ The order is the same as `sync-upload.ts`: new item files first, then merged fil
 
 Move into a new `@helloao/tools/publishing` module, with no `fs`, `path`, `stream` or `node:crypto`:
 - `mergeFileContents`, `emptyLists` and the fragment-building half of `buildMergedFiles` from `sync-upload.ts` / `files.ts`.
-- JSON serialization, with Web Streams instead of `Readable.fromWeb`, and sha256 through `crypto.subtle`, with the same base64 output as today.
+- JSON serialization, with Web Streams instead of `Readable.fromWeb`, and synchronous sha256 through `hash.js`, with the same base64 output as today.
 - `getGeneratorVersion(options, codeHashes)`. The Worker's esbuild build injects the same `__HELLOAO_CODE_HASHES__` as `tools/build.ts`, so the CLI and the publisher compute the **same** generator version for the same code. A publish after a generator change regenerates the files, as the CLI's sync does.
+- `prepareDatasetForPublishing(dataset)`, which both publishers must call before `generateApiForDataset`. It keeps only the documented fields in a fixed order, sorts the content, and computes the `sha256` of each item and book, so the files don't depend on whether a dataset came from the CLI's database or straight from the parsers.
 - A `Uploader`-compatible `S3FetchUploader` built on `aws4fetch`. The CLI keeps its AWS SDK uploader.
 
 A golden test generates a fixture translation through both the CLI path (`import-translations` + `upload-api-files` into a directory) and the publisher path (with the workflow steps run in-process), and asserts that the file trees are byte-identical.
@@ -429,7 +430,7 @@ The work ships in eight phases. Each one can be deployed and checked on its own,
 
 | Phase | Delivers | Key acceptance gate |
 |---|---|---|
-| 0 — Shared code | `@helloao/tools/publishing`, used by the CLI | CLI output and versions unchanged; golden test byte-identical |
+| 0 — Shared code | `@helloao/tools/publishing`, used by the CLI | Moving the code changes no output; golden test byte-identical, with one re-upload to drop the database-only fields |
 | 1 — Control plane | Staging Worker: auth, groups, members, tokens, resources, audit, typed API and client | Full policy matrix tested; every mutation audited; Data API exposes nothing |
 | 2 — Sources & import | Revisions, source repository, validation reports (translations) | Counts match the CLI import for 11 translations; crash and GC race tests pass |
 | 3 — Preview & publish | Preview, publish, rollback, unpublish, approvals, CLI coexistence on staging | Published tree byte-identical to the CLI's; coexistence rehearsal passes |

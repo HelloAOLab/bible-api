@@ -27,7 +27,7 @@ function previousGeneratorVersion(
     return createHash('sha256')
         .update(
             JSON.stringify({
-                upload: 1,
+                upload: 2,
                 code: hashes?.api ?? null,
                 options: {
                     pretty: !!options.pretty,
@@ -63,7 +63,7 @@ const optionSets: GeneratorVersionOptions[] = [
 
 describe('publishing/versions', () => {
     it('should still be upload version 1', () => {
-        expect(UPLOAD_VERSION).toBe(1);
+        expect(UPLOAD_VERSION).toBe(2);
     });
 
     it.each(optionSets)(

@@ -4163,6 +4163,7 @@ export function generateApiForDataset(
                 numberOfChapters: book.numberOfChapters,
                 totalNumberOfVerses: book.totalNumberOfVerses,
                 isApocryphal: book.isApocryphal,
+                sha256: book.sha256,
                 chapters,
             });
 
@@ -4491,6 +4492,7 @@ export function generateApiForDataset(
                 order: book.order,
                 numberOfChapters: book.numberOfChapters,
                 totalNumberOfVerses: book.totalNumberOfVerses,
+                sha256: book.sha256,
                 chapters,
             });
 

@@ -85,6 +85,12 @@ export interface Dataset {
     textDirection: 'ltr' | 'rtl';
 
     /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+
+    /**
      * The API link for the list of available books for this dataset.
      */
     listOfBooksApiLink: string;
@@ -390,6 +396,12 @@ interface DatasetBook {
     order: number;
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+
+    /**
      * The number of the first chapter in the book.
      */
     firstChapterNumber: number;
@@ -453,7 +465,6 @@ interface DatasetBook {
     "books": [
         {
             "id": "GEN",
-            "datasetId": "open-cross-ref",
             "order": 1,
             "numberOfChapters": 50,
             "firstChapterNumber": 1,
@@ -465,7 +476,6 @@ interface DatasetBook {
         },
         {
             "id": "EXO",
-            "datasetId": "open-cross-ref",
             "order": 2,
             "numberOfChapters": 40,
             "firstChapterNumber": 1,
@@ -700,7 +710,6 @@ interface DatasetReference {
     },
     "book": {
         "id": "REV",
-        "datasetId": "open-cross-ref",
         "order": 66,
         "numberOfChapters": 22,
         "firstChapterNumber": 1,
@@ -2013,7 +2022,6 @@ interface InterlinearWord {
     },
     "book": {
         "id": "GEN",
-        "datasetId": "bsb-interlinear",
         "order": 1,
         "numberOfChapters": 50
         // ...

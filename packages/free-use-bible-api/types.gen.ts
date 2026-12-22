@@ -169,6 +169,10 @@ export type ApiTranslation = {
      */
     textDirection: 'ltr' | 'rtl';
     /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+    /**
      * The API link for the list of books for this translation. Relative to the API origin.
      */
     listOfBooksApiLink: string;
@@ -284,6 +288,10 @@ export type ApiTranslationBook = {
      * Whether the book is an apocryphal book.
      */
     isApocryphal?: boolean;
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
     /**
      * The number of the first chapter in the book.
      */
@@ -1146,6 +1154,10 @@ export type ApiTranslationCompleteBook = {
      */
     isApocryphal?: boolean;
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+    /**
      * The number of chapters in the book.
      */
     numberOfChapters: number;
@@ -1249,6 +1261,10 @@ export type ApiSimpleTranslationCompleteBook = {
      */
     isApocryphal?: boolean;
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+    /**
      * The number of chapters in the book.
      */
     numberOfChapters: number;
@@ -1335,6 +1351,10 @@ export type ApiCommentary = {
      */
     textDirection: 'ltr' | 'rtl';
     /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+    /**
      * The API link for the list of books for this commentary. Relative to the API origin.
      */
     listOfBooksApiLink: string;
@@ -1416,6 +1436,10 @@ export type ApiCommentaryBook = {
      * The order of the book in the Bible.
      */
     order: number;
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
     /**
      * The number of the first chapter in the book. Null if the comentary book has no chapters.
      */
@@ -1634,6 +1658,10 @@ export type ApiCommentaryCompleteBook = {
      */
     order: number;
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+    /**
      * The number of chapters in the book.
      */
     numberOfChapters: number;
@@ -1767,6 +1795,10 @@ export type ApiSimpleCommentaryCompleteBook = {
      */
     order: number;
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+    /**
      * The number of chapters in the book.
      */
     numberOfChapters: number;
@@ -1840,6 +1872,10 @@ export type ApiDataset = {
      * The direction that the language is written in.
      */
     textDirection: 'ltr' | 'rtl';
+    /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
     /**
      * The API link for the list of books for this dataset. Relative to the API origin.
      */
@@ -1950,6 +1986,10 @@ export type ApiDatasetBook = {
      * The order of the book in the Bible.
      */
     order: number;
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
     /**
      * The number of the first chapter in the book.
      */

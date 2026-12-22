@@ -39,11 +39,11 @@ export interface CodeHashes {
 
 /**
  * The version of the code that turns generated API files into uploaded files
- * (serialization, mergable files, uploads), outside of the code that `CodeHashes.api` covers.
+ * (preparing datasets, serialization, mergable files, uploads), outside of the code that `CodeHashes.api` covers.
  * Increment this when a change causes different files to be uploaded for the same content,
  * so that every item gets re-uploaded by the next CLI sync and publisher publish.
  */
-export const UPLOAD_VERSION = 1;
+export const UPLOAD_VERSION = 2;
 
 /**
  * The options that affect which API files are generated and how they are serialized.

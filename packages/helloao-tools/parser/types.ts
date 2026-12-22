@@ -1,4 +1,4 @@
-import { VerseRef } from '../utils.js';
+import type { VerseRef } from '../utils.js';
 
 /**
  * The parse tree that is gathered.
