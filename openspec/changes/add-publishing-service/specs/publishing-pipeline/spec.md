@@ -129,7 +129,7 @@ A publish SHALL upload the resource's new files first, then the merged files, an
 - **THEN** the `TOB` chapter files are deleted only after the new `books.json` and `available_translations.json` are in the bucket
 
 ### Requirement: One writer of merged files
-For a destination with a publisher configured, the publisher SHALL be the only writer of the merged files. It SHALL build them from the merged fragments of every publication in that destination, from both the publisher and the CLI. Rebuilds SHALL take a lease on the destination, so that parallel rebuilds can't lose entries.
+For a destination with a publisher configured, the publisher SHALL be the only writer of the merged files. It SHALL build them from the merged fragments of every publication in that destination, from both the publisher and the CLI. Rebuilds SHALL take a lease on the destination, so that parallel rebuilds can't lose entries. The publisher SHALL refuse to publish to a bucket that already has merged files until the CLI has registered what it published there.
 
 #### Scenario: Two groups publish at once
 - **WHEN** two new translations from different groups finish publishing within the same second
@@ -161,7 +161,7 @@ Members SHALL be able to publish any earlier ready revision of a resource again 
 - **THEN** the API serves revision 3's content, and revision 5 is marked `superseded`
 
 ### Requirement: Moving resources from the CLI
-An admin SHALL be able to adopt a CLI-managed resource into a group. After that, `GET /v1/system/owned-ids` SHALL include the resource, and the CLI sync SHALL skip it when it imports and uploads.
+An admin SHALL be able to adopt a CLI-managed resource into a group. After that, `GET /v1/system/owned-ids` SHALL include the resource, and the CLI sync SHALL leave its files in that destination alone.
 
 #### Scenario: Adopted translation
 - **WHEN** an admin adopts `eng_web` into group A, and the CLI sync runs afterwards

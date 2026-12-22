@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { runSchedule } from './maintenance/scheduled.js';
 
 export { ImportRevision } from './workflows/import-revision.js';
+export { PublishRevision } from './workflows/publish-revision.js';
 
 const app = createApp();
 

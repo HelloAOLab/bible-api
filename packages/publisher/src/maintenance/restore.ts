@@ -39,6 +39,8 @@ const ResourceRow = createInsertSchema(resources, {
     liveRevisionId: RevisionIdSchema.nullable(),
     approvedBy: userId.nullable(),
     approvedAt: nullableDate,
+    // Exports from before phase 3 don't have it.
+    deletedAt: nullableDate.optional(),
     createdAt: date,
     updatedAt: date,
 });

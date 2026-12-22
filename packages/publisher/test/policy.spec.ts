@@ -36,6 +36,7 @@ const EXPECTED: Record<Action, [roles: string, scope: Scope]> = {
     'resource.move': ['a', 'admin'],
     'resource.adopt': ['a', 'admin'],
     'resource.approve': ['a', 'admin'],
+    'resource.restore': ['a', 'admin'],
     'source.read': ['aoe', 'read'],
     'source.purge': ['a', 'admin'],
     'group.read': ['aoe', 'read'],
@@ -51,6 +52,7 @@ const EXPECTED: Record<Action, [roles: string, scope: Scope]> = {
     'audit.read_all': ['a', 'admin'],
     'admin.read': ['a', 'admin'],
     'admin.grant': ['a', 'admin'],
+    'system.sync': ['a', 'admin'],
 };
 const SESSION_ONLY: Action[] = [
     'token.create',
@@ -62,6 +64,7 @@ const PLATFORM: Action[] = [
     'audit.read_all',
     'admin.read',
     'admin.grant',
+    'system.sync',
 ];
 const ACTIONS = Object.keys(EXPECTED) as Action[];
 

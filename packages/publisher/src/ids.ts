@@ -20,6 +20,9 @@ export type RevisionId = z.infer<typeof RevisionIdSchema>;
 export const JobIdSchema = z.uuid().brand<'JobId'>();
 export type JobId = z.infer<typeof JobIdSchema>;
 
+export const ApprovalIdSchema = z.uuid().brand<'ApprovalId'>();
+export type ApprovalId = z.infer<typeof ApprovalIdSchema>;
+
 /** The public API ID of a resource, such as `eng_kjv`. Only `parseResourceId()` makes new ones. */
 export const ResourceIdSchema = z.string().min(1).max(64).brand<'ResourceId'>();
 export type ResourceId = z.infer<typeof ResourceIdSchema>;

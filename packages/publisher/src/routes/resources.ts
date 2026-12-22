@@ -2,6 +2,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import {
     AuditEntrySchema,
     CreateResourceSchema,
+    JobSchema,
     MoveResourceSchema,
     ResourceKindSchema,
     ResourceSchema,
@@ -12,9 +13,9 @@ import {
 import { GroupIdSchema } from '../ids.js';
 import { listAudit } from '../services/audit.js';
 import { resourceTarget } from '../services/context.js';
+import { deleteResource } from '../services/publishing.js';
 import {
     createResource,
-    deleteResource,
     getResource,
     listResources,
     moveResource,
@@ -185,10 +186,12 @@ export function registerResourceRoutes(app: App) {
             method: 'delete',
             path: '/v1/resources/{kind}/{id}',
             operationId: 'deleteResource',
-            summary: "Delete a resource. Its ID can't be reused",
+            summary:
+                "Delete a resource. Its ID can't be reused. If it's published, a job unpublishes it first",
             security,
             request: { params: resourceParams },
             responses: {
+                202: json(JobSchema, 'The job that deletes it'),
                 ...NO_CONTENT,
                 ...ERRORS,
                 ...NOT_FOUND,
@@ -196,8 +199,11 @@ export function registerResourceRoutes(app: App) {
             },
         }),
         async (c) => {
-            await deleteResource(c.var.service, c.req.valid('param'));
-            return c.body(null, 204);
+            const job = await deleteResource(
+                c.var.service,
+                c.req.valid('param')
+            );
+            return job ? c.json(toJson(job), 202) : c.body(null, 204);
         }
     );
 

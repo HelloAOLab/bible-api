@@ -44,6 +44,9 @@ export const TOO_LARGE = {
 export const GONE = {
     410: error("It has expired, or isn't available any more"),
 } as const;
+export const UNAVAILABLE = {
+    503: error('A service that it needs is not set up, or is busy'),
+} as const;
 export const NO_CONTENT = { 204: { description: 'Done' } } as const;
 
 export const security = [{ bearer: [] }];

@@ -1,5 +1,6 @@
 import type { DatasetTranslationBook } from '@helloao/tools/generation/dataset.js';
 import type { Sha256 } from '../ids.js';
+import { deleteObjects } from '../storage/uploads.js';
 import type { TranslationMetadata } from './metadata.js';
 import type { FileResult } from './report.js';
 
@@ -58,4 +59,10 @@ export async function loadBooks(
     return await new Response(
         object.body.pipeThrough(new DecompressionStream('gzip'))
     ).json<DatasetTranslationBook[]>();
+}
+
+export async function deleteParsed(bucket: R2Bucket, keys: readonly string[]) {
+    // The results first, because they mean that the books are there.
+    await deleteObjects(bucket, keys.map(resultKey));
+    await deleteObjects(bucket, [...keys]);
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import {
     jobs,
@@ -23,7 +23,7 @@ import {
 } from '../storage/uploads.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
-import { assertNoActiveJob, type Job } from './jobs.js';
+import { insertJob, startNewJob, type Job } from './jobs.js';
 import {
     assertNotDeleted,
     getResource,
@@ -492,7 +492,6 @@ export async function submitRevision(
             throw new PublisherError({ code: 'not_found', what: 'revision' });
         }
         assertOpen(revision);
-        await assertNoActiveJob(tx, key);
         await lockActiveGroup(tx, resource.groupId, 'share');
 
         const files = await tx
@@ -517,19 +516,11 @@ export async function submitRevision(
             .update(revisions)
             .set({ state: 'queued', submittedAt: new Date() })
             .where(eq(revisions.id, revisionId));
-        const [job] = await tx
-            .insert(jobs)
-            .values({
-                type: 'import',
-                kind: resource.kind,
-                resourceId: resource.id,
-                revisionId,
-                createdBy: ctx.principal.userId,
-            })
-            .returning();
-        if (!job) {
-            throw new PublisherError({ code: 'internal' });
-        }
+        const job = await insertJob(tx, key, {
+            type: 'import',
+            revisionId,
+            createdBy: ctx.principal.userId,
+        });
         return {
             result: job,
             audit: {
@@ -540,10 +531,7 @@ export async function submitRevision(
             },
         };
     });
-    await ctx.startImport(job.id).catch((error: unknown) => {
-        // The cron job starts it later (see maintenance/jobs.ts).
-        console.error('Could not start the import', job.id, error);
-    });
+    await startNewJob(ctx, job);
     return job;
 }
 
@@ -551,6 +539,6 @@ export async function submitRevision(
 export async function supersedeRevisions(tx: Transaction, key: ResourceKey) {
     await tx
         .update(revisions)
-        .set({ state: 'superseded' })
-        .where(and(ofResource(key), eq(revisions.state, 'ready')));
+        .set({ state: 'superseded', contentSha256: null, parsedBooks: null })
+        .where(and(ofResource(key), isNotNull(revisions.parsedBooks)));
 }

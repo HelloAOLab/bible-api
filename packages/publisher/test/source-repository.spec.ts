@@ -17,7 +17,7 @@ import {
     type Sha256,
 } from '../src/ids.js';
 import { commitSources } from '../src/imports/import.js';
-import { reconcileJobs } from '../src/maintenance/jobs.js';
+import { getWorkflows, reconcileJobs } from '../src/maintenance/jobs.js';
 import { SCHEDULES } from '../src/maintenance/scheduled.js';
 import {
     BlobBusyError,
@@ -552,6 +552,8 @@ describe('purging a version', () => {
 });
 
 describe('jobs that got lost', () => {
+    const noPublishing = () => Promise.reject(new Error('Not a publish job'));
+
     const makeOld = (jobId: string) => client`
         update jobs set created_at = now() - interval '1 hour' where id = ${jobId}`;
 
@@ -559,10 +561,10 @@ describe('jobs that got lost', () => {
         const translation = await createTranslation();
         const { jobId } = await queueImport(translation);
         const { db: connection } = importContext();
-        await reconcileJobs(connection, env.IMPORT_WORKFLOW);
+        await reconcileJobs(connection, getWorkflows(env), noPublishing);
         await expect(env.IMPORT_WORKFLOW.get(jobId)).rejects.toThrow();
         await makeOld(jobId);
-        await reconcileJobs(connection, env.IMPORT_WORKFLOW);
+        await reconcileJobs(connection, getWorkflows(env), noPublishing);
         await waitForJob(jobId);
         await expectComplete(translation.id, 1);
     });
@@ -582,7 +584,11 @@ describe('jobs that got lost', () => {
                         status: () => Promise.resolve({ status: 'errored' }),
                     }),
             } as unknown as typeof env.IMPORT_WORKFLOW;
-            await reconcileJobs(importContext().db, workflow);
+            await reconcileJobs(
+                importContext().db,
+                { ...getWorkflows(env), import: workflow },
+                noPublishing
+            );
             expect(
                 await api(
                     translation.editor,

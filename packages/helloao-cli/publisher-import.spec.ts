@@ -1,14 +1,17 @@
 /**
- * Checks that the publisher imports translations the way that the CLI does (phase 2 of openspec/changes/add-publishing-service).
+ * Checks that the publisher imports and builds translations the way that the CLI does (phases 2 and 3 of
+ * openspec/changes/add-publishing-service).
  *
  * The CLI keeps the hashes of what it parsed in SQLite. The publisher keeps them in its reports. When both are the same,
  * so are the books, chapters and verses. The publisher's own tests run its workflow with one of these translations.
  */
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
     cpSync,
     existsSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     writeFileSync,
@@ -20,8 +23,11 @@ import { DOMParser, Element, Node } from 'linkedom';
 import { ModuleKind, transpileModule } from 'typescript';
 import { log } from '@helloao/tools';
 import { InputTranslationMetadata } from '@helloao/tools/generation/index.js';
+import { buildMergedFileContents } from '@helloao/tools/publishing/merge.js';
+import { serializeJsonFile } from '@helloao/tools/publishing/serialize.js';
 import { getDb, importTranslations } from './db';
 import { loadTranslationMetadata } from './files';
+import { syncWithConfig } from './sync';
 
 const BIBLES = path.resolve(__dirname, '..', '..', 'bible');
 const PUBLISHER = path.resolve(__dirname, '..', 'publisher');
@@ -65,15 +71,44 @@ async function loadMetadata(folder: string) {
 /** Copies a translation to where both can read it: its files, and metadata.json. */
 async function prepare(name: string): Promise<string> {
     const source = path.join(BIBLES, name);
-    const metadata = await loadMetadata(
-        name === USX_SAMPLE ? path.join(BIBLES, 'engwebp') : source
-    );
+    const metadata =
+        name === USX_SAMPLE
+            ? {
+                  ...(await loadMetadata(path.join(BIBLES, 'engwebp'))),
+                  // Both are published in the same test.
+                  id: 'ENGWEBP_USX',
+              }
+            : await loadMetadata(source);
     const files = path.join(source, 'usfm');
     const target = path.join(directory, name);
     cpSync(existsSync(files) ? files : source, target, { recursive: true });
     rmSync(path.join(target, 'metadata.ts'), { force: true });
     writeFileSync(path.join(target, 'metadata.json'), JSON.stringify(metadata));
     return target;
+}
+
+/** The publisher is made of ES modules, which Jest can't load. */
+async function runScript(name: string, args: string[]): Promise<string> {
+    const { stdout } = await promisify(execFile)(
+        path.join(PUBLISHER, 'node_modules', '.bin', 'tsx'),
+        [`scripts/${name}`, ...args],
+        { cwd: PUBLISHER, maxBuffer: 100 * 1024 * 1024 }
+    );
+    return stdout;
+}
+
+/** The hash of every file in a folder, by its path. */
+function hashTree(folder: string): Record<string, string> {
+    const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => path.join(entry.parentPath, entry.name))
+        .sort();
+    return Object.fromEntries(
+        files.map((file) => [
+            path.relative(folder, file),
+            createHash('sha256').update(readFileSync(file)).digest('hex'),
+        ])
+    );
 }
 
 beforeAll(async () => {
@@ -84,13 +119,9 @@ beforeAll(async () => {
     directory = mkdtempSync(path.join(tmpdir(), 'publisher-import-'));
 
     const folders = await Promise.all(ALL.map(prepare));
-    // The publisher is made of ES modules, which Jest can't load.
-    const { stdout } = await promisify(execFile)(
-        path.join(PUBLISHER, 'node_modules', '.bin', 'tsx'),
-        ['scripts/parse-translation.ts', ...folders],
-        { cwd: PUBLISHER, maxBuffer: 100 * 1024 * 1024 }
+    const results = JSON.parse(
+        await runScript('parse-translation.ts', folders)
     );
-    const results = JSON.parse(stdout);
     published = new Map(ALL.map((name, i) => [name, results[i]]));
 }, 120_000);
 
@@ -135,4 +166,72 @@ describe('publisher imports', () => {
         },
         60_000
     );
+});
+
+describe('publisher builds', () => {
+    /** Builds everything with the publisher. Each translation has its own process, but only a few run at once. */
+    async function buildWithPublisher(output: string) {
+        const merged = new Map<string, Record<string, unknown>>();
+        const queue = ALL.values();
+        await Promise.all(
+            Array.from({ length: 3 }, async () => {
+                for (const name of queue) {
+                    const folder = path.join(directory, name);
+                    const { id } = JSON.parse(
+                        readFileSync(
+                            path.join(folder, 'metadata.json'),
+                            'utf-8'
+                        )
+                    );
+                    merged.set(
+                        id,
+                        JSON.parse(
+                            await runScript('build-translation.ts', [
+                                output,
+                                folder,
+                            ])
+                        )
+                    );
+                }
+            })
+        );
+        for (const file of buildMergedFileContents(
+            [...merged.keys()]
+                .sort()
+                .map((id) => ({ merged: merged.get(id)!, present: true }))
+        )) {
+            const { content } = await serializeJsonFile(
+                file.path,
+                file.content
+            );
+            writeFileSync(path.join(output, file.path), content);
+        }
+    }
+
+    it('should have the same files as the CLI, byte for byte', async () => {
+        const output = path.join(directory, 'publisher-api');
+        const [{ errors }] = await Promise.all([
+            syncWithConfig({
+                baseDir: directory,
+                db: 'sync.db',
+                sources: ALL.map((name) => ({
+                    type: 'translation' as const,
+                    path: name,
+                })),
+                destinations: [
+                    { url: 'cli-api', generateOpenApiDocument: false },
+                ],
+            }),
+            buildWithPublisher(output),
+        ]);
+        expect(errors).toEqual([]);
+        const expected = hashTree(path.join(directory, 'cli-api'));
+        const actual = hashTree(output);
+        // Comparing the names first makes for a shorter message.
+        expect(Object.keys(actual)).toEqual(Object.keys(expected));
+        expect(
+            Object.keys(expected).filter((p) => actual[p] !== expected[p])
+        ).toEqual([]);
+        expect(Object.keys(expected).length).toBeGreaterThan(10_000);
+    }, 180_000);
 });

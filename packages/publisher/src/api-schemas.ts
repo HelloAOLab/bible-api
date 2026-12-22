@@ -2,6 +2,8 @@ import { z } from '@hono/zod-openapi';
 import { createSchemaFactory } from 'drizzle-zod';
 import {
     apiTokens,
+    approvals,
+    approvalState,
     auditLog,
     auditVia,
     groupInvites,
@@ -11,6 +13,7 @@ import {
     jobs,
     profiles,
     resourceKind,
+    resourceOrigin,
     resources,
     resourceStatus,
     revisions,
@@ -20,6 +23,7 @@ import {
 } from './db/schema.js';
 import { HTTP_STATUS, type ErrorCode } from './errors.js';
 import {
+    ApprovalIdSchema,
     GroupIdSchema,
     InviteIdSchema,
     JobIdSchema,
@@ -205,6 +209,7 @@ export const ResourceSchema = createSelectSchema(resources, {
     liveRevisionId: RevisionIdSchema.nullable(),
     approvedBy: UserIdSchema.nullable(),
     approvedAt: timestamp.nullable(),
+    deletedAt: timestamp.nullable(),
     createdBy: UserIdSchema,
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -245,11 +250,87 @@ export const MoveResourceSchema = z
 export const JobSchema = createSelectSchema(jobs, {
     id: JobIdSchema,
     resourceId: ResourceIdSchema,
-    revisionId: RevisionIdSchema,
+    revisionId: RevisionIdSchema.nullable(),
     createdBy: UserIdSchema,
     createdAt: timestamp,
     finishedAt: timestamp.nullable(),
 }).openapi('Job');
+
+export const ApprovalStateSchema = z
+    .enum(approvalState.enumValues)
+    .openapi('ApprovalState');
+
+export const ApprovalSchema = createSelectSchema(approvals, {
+    id: ApprovalIdSchema,
+    resourceId: ResourceIdSchema,
+    revisionId: RevisionIdSchema,
+    requestedBy: UserIdSchema,
+    requestedAt: timestamp,
+    decidedBy: UserIdSchema.nullable(),
+    decidedAt: timestamp.nullable(),
+}).openapi('Approval');
+
+export const PublishResultSchema = z
+    .object({
+        job: JobSchema.nullable(),
+        approval: ApprovalSchema.nullable().openapi({
+            description:
+                'If an admin has to approve it first. It is published as soon as they do',
+        }),
+    })
+    .openapi('PublishResult');
+
+export const ApprovedSchema = z
+    .object({ approval: ApprovalSchema, job: JobSchema })
+    .openapi('Approved');
+
+export const RejectApprovalSchema = z
+    .strictObject({ reason: z.string().trim().min(1).max(2000) })
+    .openapi('RejectApproval');
+
+export const AdoptResourceSchema = z
+    .strictObject({ groupId: GroupIdSchema })
+    .openapi('AdoptResource');
+
+const destination = z.string().max(500).openapi({
+    description: "The URL of the bucket, as in the CLI's sync config",
+    example: 's3://ao-bible-api',
+});
+export const DestinationQuerySchema = z.object({ destination });
+
+/** Empty for items that were imported before the CLI had hashes. */
+const hash = z.string().regex(/^([0-9a-f]{64})?$/);
+const merged = z.record(z.string(), z.unknown()).openapi({
+    description:
+        'What the resource adds to each merged file, such as /api/available_translations.json',
+});
+
+export const CliPublicationSchema = z
+    .strictObject({
+        destination,
+        sha256: hash,
+        generatorVersion: hash,
+        files: z.array(z.string().max(500)).max(100_000).openapi({
+            description: 'The paths of all files that the resource has',
+        }),
+        merged,
+    })
+    .openapi('CliPublication');
+
+export const ResourceKeySchema = z
+    .object({ kind: ResourceKindSchema, id: ResourceIdSchema })
+    .openapi('ResourceKey');
+
+export const PublicationSummarySchema = ResourceKeySchema.extend({
+    origin: z.enum(resourceOrigin.enumValues),
+    sha256: z.string(),
+    generatorVersion: z.string(),
+}).openapi('PublicationSummary');
+
+export const PublicationSchema = PublicationSummarySchema.extend({
+    files: z.array(z.string()),
+    merged,
+}).openapi('Publication');
 
 export const RevisionSchema = createSelectSchema(revisions, {
     id: RevisionIdSchema,

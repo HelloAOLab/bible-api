@@ -47,7 +47,7 @@ import {
 } from './actions.js';
 import { getPrismaDb } from './db.js';
 import { parseJavaMemorySize } from './conversion.js';
-import { sync } from './sync.js';
+import { exportPublisherFragments, sync } from './sync.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
 import {
@@ -1109,6 +1109,26 @@ async function start() {
 
             if (result.errors.length > 0) {
                 process.exitCode = 1;
+            }
+        });
+
+    program
+        .command('publisher')
+        .description(
+            'Commands for destinations that are shared with the publisher.'
+        )
+        .command('export-fragments [config]')
+        .description(
+            'Records everything that the publisher has uploaded to the destinations in the given sync config.\n' +
+                'Afterwards, the publisher can be removed from the config, and the sync keeps the items of the publisher in available_translations.json and the other lists.'
+        )
+        .action(async (config: string | undefined) => {
+            const result = await exportPublisherFragments(
+                config ?? './sync.config.json',
+                { db: program.opts().db }
+            );
+            for (let [url, items] of result) {
+                console.log(`${url}: recorded ${items.length} items`);
             }
         });
 

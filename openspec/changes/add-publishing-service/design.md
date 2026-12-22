@@ -74,12 +74,14 @@ Postgres holds metadata, permissions, state and merged-file fragments. Verse tex
 | `uploads/{revisionId}/source/{path}` | Files of an open revision, waiting to be submitted. They move into the source repository on submit, and a lifecycle rule removes files from revisions that were never submitted after 60 days |
 | `parsed/{revisionId}/meta.json` | The resource metadata as parsed, with its validation report |
 | `parsed/{revisionId}/books/{bookId}.json.gz` | One `DatasetTranslationBook` (or commentary/dataset book) with its chapters |
+| `builds/{revisionId}/outline.json.gz` | What the files of one book need to know about the others: their info, hashes, and the number of verses of each chapter |
+| `builds/{revisionId}/{generatorVersion}/books/{bookId}.json.gz` | All generated files of one book, with their hashes |
+| `builds/{revisionId}/{generatorVersion}/files/{path}` | The complete files, which are too large to keep with the others |
 | `builds/{revisionId}/{generatorVersion}/manifest.json.gz` | The list of output paths with their sha256, and the item's merged-file fragment |
-| `builds/{revisionId}/{generatorVersion}/files/{path}` | The generated files, kept for preview and for byte-exact publishing |
 
-Everything in `fubapi-publisher-staging` can be regenerated from the source repository, so it may be cleaned up at any time. The sources themselves are kept permanently in `fubapi-sources` (decision 14).
+Everything in `fubapi-publisher-staging` can be regenerated from the source repository, so it may be cleaned up at any time. A lifecycle rule deletes `builds/` after 30 days, and a build that is needed later is made again. The sources themselves are kept permanently in `fubapi-sources` (decision 14).
 
-Revisions are immutable. A publish copies `builds/…/files` to S3, so what a member previewed is exactly what goes live.
+Revisions are immutable. A preview is made from the same parsed books by the same code as the published files, and differs only in the prefix of its links.
 
 *Considered:* Supabase Storage for the blobs. It works, but every Worker read leaves Cloudflare's network, and its upload size limits are lower. R2 stays inside Cloudflare.
 
@@ -121,11 +123,21 @@ revision_files  (revision_id, path, size,                            -- only whi
                  pk (revision_id, path))
 
 -- publishing (mirrors SyncUpload / SyncPendingDelete / SyncDestination)
-publications    (destination text, kind, resource_id, revision_id uuid null, origin text,
-                 sha256 text, generator_version text, paths_key text /* R2 key */,
-                 merged_fragment jsonb, published_at, pk (destination, kind, resource_id))
-pending_deletes (destination, path, kind, resource_id, pk (destination, path))
-destinations    (url text pk, merged_sha256 text, lease_holder text, lease_expires_at timestamptz, updated_at)
+publications    (destination text, kind, resource_id, revision_id uuid null,
+                 sha256 text, generator_version text,
+                 files json,                                          -- {path: sha256}, null if the hash isn't known
+                 merged json,                                         -- json keeps the order of the keys, jsonb doesn't
+                 changing_job_id uuid null,                           -- the job that is overwriting the files
+                 published_at, pk (destination, kind, resource_id))
+pending_deletes (destination, path, kind, resource_id,
+                 request bigint,                                      -- the rebuild that has to come first
+                 pk (destination, path))
+destinations    (url text pk, requested bigint, built bigint,         -- counts the changes, and how far the merged files are
+                 empty_files json, lease_holder uuid, lease_expires_at timestamptz, built_at)
+approvals       (id uuid pk, kind, resource_id, revision_id,
+                 state text /* pending | approved | rejected | withdrawn */,
+                 requested_by, requested_at, decided_by, decided_at, reason)
+                 -- partial unique index: one pending request per resource
 
 -- operations
 jobs            (id uuid pk /* also the ID of the workflow */, type text, kind, resource_id, revision_id,
@@ -225,21 +237,29 @@ If a revision's `content_sha256` equals the live revision's, it is flagged `unch
 
 **Metadata-only revisions.** Changing a name or a license notice creates a revision with `from_version` and a new `metadata.json`. Parsed files are cached by the hash of the source file, the processor version, the ID and the language, so nothing is uploaded or parsed again. No separate kind of revision is needed for this.
 
-**Build and preview.** The `build` step generates output with `generateApiForDataset()` and `generateFilesForApi()` from a `DatasetOutput` holding just this item, with the production `GenerateApiOptions`. It writes the files and `manifest.json.gz` to `builds/{rev}/{generatorVersion}/`. Previews are a second build with `pathPrefix: '/preview/{rev}'`, so links inside the files work. The Worker serves them read-only at `https://publisher.<domain>/preview/{rev}/api/**`, behind the same auth. MCP's `get_preview` returns single files from that build. A big file such as `complete.json` is built as a `ReadableStream` (which `OutputFileContent` already allows): book by book from R2, never held whole in memory.
+**Build and preview.** A build is made one book at a time, because the largest translations don't fit in a Worker's memory. The files of a book depend on the others in only a few ways: the totals, and the links to the next and previous chapter with its audio and words. The *outline* has just those. `generateApiForDataset()` runs on the outline with the real chapters of one book, and only that book's files are kept. `complete.json` is then put together from the books as a stream. A test builds all 8 local translations this way and with the CLI, and requires the same bytes.
 
-**PublishRevision workflow.**
-1. `ensure-build` for the production options (or reuse the cached build).
-2. `upload:{batch}`: `PUT` files to S3 with `aws4fetch`, 50 at a time per step. Before uploading, compare against the previous publication's paths and hashes, and skip unchanged files.
-3. `record`: in one transaction, upsert `publications` (sha256, generator version, `paths_key`, `merged_fragment`), add the old revision's paths that are no longer produced to `pending_deletes`, set `resources.live_revision_id` and `status=published`, and mark the old revision `superseded`.
-4. `rebuild-merged` (decision 7).
-5. `delete-stale`: delete the `pending_deletes` paths, now that no merged file links to them.
-6. `invalidate` (optional): CDN invalidation for the merged files and changed paths, if the destination has a CDN configured.
+Previews use the same code with `pathPrefix: '/preview/{rev}'`, so links inside the files work. They're made when someone asks for a file, one book at a time, and kept with the builds. The Worker serves them read-only at `/preview/{rev}/api/**` on its own host, behind the same auth, with headers that keep browsers from running anything in them. They can move to a domain of their own later (open question 3).
+
+**PublishRevision workflow.** One workflow for publishing, unpublishing and deleting.
+1. `build-book:{id}` and `finish-build`, unless the build exists.
+2. `claim-files`: mark the publication as changing. If the job fails, nothing trusts the recorded hashes any more, and the next publish compares every file with the bucket. It also takes the paths that are about to be uploaded off `pending_deletes`, and waits if they are being deleted right now.
+3. `upload-book:{id}`, then `upload-lists`: `PUT` files to S3 with `aws4fetch`, skipping the ones whose hash is the same as in the last publication. `books.json` comes last, so it never lists a chapter that isn't there yet.
+4. `record`: in one transaction, upsert `publications`, add the paths that are no longer produced to `pending_deletes`, set `resources.live_revision_id` and `status=published`, mark the old revision `superseded`, and count up `destinations.requested`.
+5. `rebuild-merged` (decision 7).
+6. `delete-stale`: delete the `pending_deletes` paths, now that no merged file links to them.
+
+Every file of a translation has the translation's `sha256` in it, so a change of one book changes all of its files. The diff still saves uploads when a job is retried, on a rollback after a failed publish, and when only the generator version changed.
+
+There is no CDN invalidation. If there turns out to be a CDN (open question 5), it's one more step at the end.
 
 The order is the same as `sync-upload.ts`: new item files first, then merged files, then deletions. A reader never follows a link to a missing file.
 
 **Rollback** publishes an older `ready` or `superseded` revision through the same workflow. **Unpublish** deletes the item's paths, removes its `publications` row and rebuilds the merged files. **Delete** unpublishes, sets `status=deleted` and keeps the parsed files and builds for 30 days, so an admin can restore it quickly. Its source versions are never deleted with it (decision 14).
 
-**Concurrency.** A partial unique index on `jobs` allows one active job per resource. Merged files are protected by a lease on the `destinations` row: `UPDATE … SET lease_holder = $job, lease_expires_at = now()+'2 min' WHERE lease_expires_at < now()`. The workflow step that holds the lease reads **all** fragments, so two publishes in parallel can't overwrite each other's entries.
+**Concurrency.** A partial unique index on `jobs` allows one active job per resource. Merged files are protected by a lease on the `destinations` row, which ends by itself after 2 minutes. A rebuild stops its requests after 90 seconds, so two never write at the same time. The holder of the lease reads **all** fragments, so two publishes in parallel can't overwrite each other's entries. It remembers the value of `requested` from before it read them. Publishes that waited for the lease then see that this rebuild included them, and don't need their own. So any number of publishes at once share one or two rebuilds, without a fixed delay.
+
+**First use of a bucket.** If a bucket already has an `available_translations.json` and the publisher has never rebuilt it, publishing is refused (`destination_not_synced`). Otherwise the first rebuild would drop everything that the CLI hasn't registered yet.
 
 ### 6. Shared code between the CLI and the Worker
 
@@ -271,11 +291,11 @@ The CLI sync and the publisher both write to `s3://ao-bible-api`. If both rebuil
 
 ### 8. Moving resources from the CLI to the publisher
 
-An admin can **adopt** a `cli` resource into a group: `origin` changes to `publisher` and the resource moves to that group. From then on the CLI sync gets `GET /v1/system/owned-ids` and skips those IDs as if they matched `exclude`, with a log line. The first publisher revision of an adopted resource replaces the CLI's files through the normal publish diff. In the long run, sourced translations (eBible, open.bible) could also be imported into the publisher by a scheduled workflow, leaving the CLI for bulk sourcing and `bible.db` only.
+An admin can **adopt** a `cli` resource into a group: `origin` changes to `publisher` and the resource moves to that group. From then on the CLI sync gets `GET /v1/system/owned-ids` and leaves those IDs alone at this destination, with a log line. It still imports them into its database, because the config's other destinations (zip files, Typesense, `bible.db`) would lose them otherwise. The first publisher revision of an adopted resource replaces the CLI's files through the normal publish diff. In the long run, sourced translations (eBible, open.bible) could also be imported into the publisher by a scheduled workflow, leaving the CLI for bulk sourcing and `bible.db` only.
 
 ### 9. Approval guardrail for new resource IDs
 
-Group members are trusted to update their own resources, but a new public ID shows up to every API consumer. Groups have `requires_approval` (default `true`). Under it, the **first** publish of a new resource creates an approval request. An admin approves it after a look at the preview and the license, and from then on the group's publishes go straight through. Admins can turn the flag off for trusted groups. Later revisions of an approved resource never need approval.
+Group members are trusted to update their own resources, but a new public ID shows up to every API consumer. Groups have `requires_approval` (default `true`). Under it, the **first** publish of a new resource creates an approval request. An admin approves it after a look at the preview and the license, and it's published right away. An admin who publishes it themselves needs no request. A request for another revision replaces the open one. Admins can turn the flag off for trusted groups. Later revisions of an approved resource never need approval.
 
 ### 10. The MCP server
 
@@ -299,7 +319,7 @@ PATCH  /v1/groups/{g}/members/{u}       DELETE /v1/groups/{g}/members/{u}
 POST   /v1/invites/{token}/accept
 GET    /v1/resources?group=&kind=&status=&q=
 POST   /v1/resources                    GET/PATCH/DELETE /v1/resources/{kind}/{id}
-POST   /v1/resources/{kind}/{id}/move   (admin)   POST …/adopt (admin)
+POST   /v1/resources/{kind}/{id}/move   (admin)   POST …/adopt (admin)   POST …/restore (admin)
 GET/POST /v1/resources/{kind}/{id}/revisions
 GET    /v1/resources/{kind}/{id}/sources         GET  …/sources/{n}
 GET    /v1/resources/{kind}/{id}/sources/{n}/zip GET  …/sources/{n}/files/{path}
@@ -312,7 +332,7 @@ GET    /v1/jobs/{j}                     GET  /v1/approvals  POST /v1/approvals/{
 GET    /v1/audit?group=&target=
 GET/POST/DELETE /v1/tokens
 PUT/DELETE /v1/system/publications/{kind}/{id}   POST /v1/system/destinations/{d}/rebuild
-GET    /v1/system/owned-ids
+GET    /v1/system/owned-ids                       GET  /v1/system/publications[/{kind}/{id}]
 GET    /preview/{rev}/api/**
 ```
 
@@ -324,8 +344,8 @@ Routes are declared with `@hono/zod-openapi` (decision 15). Each route's params,
 |---|---|
 | 128 MB memory | Parse one file per step (at most 10 MB, two at a time), generate per item from gzipped books in R2, stream `complete.json` |
 | Open connections per invocation | Every Workflow step closes its database connection |
-| CPU time per invocation | Every heavy unit is its own Workflow step. Steps are small: one book, or 50 uploads |
-| Subrequests per invocation | Upload batches of 50, one batch per step |
+| CPU time per invocation | Every heavy unit is its own Workflow step. Steps are small: one book |
+| 10,000 subrequests per workflow | A Bible with word files takes more, so `limits.subrequests` is raised to 100,000 |
 | No `fs` / Node streams | `@helloao/tools` is already runtime-agnostic. The new `publishing/` module follows suit, with `nodejs_compat` only as a fallback |
 | No native `DOMParser` | `linkedom`, already a devDependency, used for USX, Codex and Tyndale XML |
 
@@ -428,7 +448,7 @@ The new `@helloao/tools/publishing` module (decision 6) follows the same compile
 ## Risks / Trade-offs
 
 - **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.
-- **Merged files grow linearly with resources.** About 1,000 fragments × ~1 KB each is roughly 1 MB of JSON per rebuild, which is fine. Rebuilds are debounced: several publishes within 30 s share one rebuild.
+- **Merged files grow linearly with resources.** About 1,000 fragments × ~1 KB each is roughly 1 MB of JSON per rebuild, which is fine. Publishes that come at once share rebuilds (decision 5).
 - **Parser drift between the CLI and the publisher.** Both build the same `@helloao/tools` version from the monorepo, the golden test (decision 6) runs in CI, and the generator version includes code hashes.
 - **Untrusted parsers on untrusted input.** The parsers were written for curated sources, so they will now face hostile input. Each step runs in a Workflow with a time limit. A fuzz test with a corpus of malformed USFM and USX is part of the tasks.
 - **OAuth for MCP is new ground.** Client support differs. PATs are the fallback that always works.

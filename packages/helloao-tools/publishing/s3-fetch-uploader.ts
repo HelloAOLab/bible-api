@@ -4,10 +4,31 @@ import type { UploadableFile, Uploader } from './uploader.js';
 
 /**
  * A file that the S3 fetch uploader can upload.
- * Streams aren't accepted: S3 needs to know the length of a PUT body, and a stream can't be retried.
  */
-export interface S3UploadFile extends UploadableFile {
+export type S3UploadFile = S3ContentFile | S3StreamFile;
+
+/**
+ * A file that is in memory.
+ */
+export interface S3ContentFile extends UploadableFile {
     readonly content: string | Uint8Array;
+}
+
+/**
+ * A file that is too large to hold in memory.
+ */
+export interface S3StreamFile extends UploadableFile {
+    /**
+     * Opens the file. Called for every attempt, because a stream can only be read once.
+     * The runtime has to know the length of the stream (in Workers, use a `FixedLengthStream`),
+     * because S3 doesn't accept uploads without a `Content-Length`.
+     */
+    readonly open: () => Promise<ReadableStream<Uint8Array>>;
+
+    /**
+     * The hash can't be computed from a stream that is still to be sent, so it has to be known.
+     */
+    sha256(): string;
 }
 
 /**
@@ -138,7 +159,10 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
      */
     async upload(file: S3UploadFile, _overwrite: boolean): Promise<boolean> {
         const url = this._objectUrl(file.path);
-        const hash = file.sha256?.() ?? sha256Base64(file.content);
+        const hash =
+            'open' in file
+                ? file.sha256()
+                : (file.sha256?.() ?? sha256Base64(file.content));
 
         const head = await this._send(url, {
             method: 'HEAD',
@@ -167,12 +191,27 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
         const put = await this._send(url, {
             method: 'PUT',
             headers,
-            body: file.content,
+            ...('open' in file
+                ? { open: file.open, payloadHash: base64ToHex(hash) }
+                : { body: file.content }),
         });
         if (!put.ok) {
             throw await s3Error('PUT', url, put);
         }
         return true;
+    }
+
+    /**
+     * Whether the bucket has a file at the path. If the credentials can't list the bucket,
+     * S3 doesn't say why it refuses, so a file that they can't read counts as missing.
+     */
+    async exists(path: string): Promise<boolean> {
+        const url = this._objectUrl(path);
+        const head = await this._send(url, { method: 'HEAD', headers: {} });
+        if (!head.ok && head.status !== 404 && head.status !== 403) {
+            throw await s3Error('HEAD', url, head);
+        }
+        return head.ok;
     }
 
     async delete(paths: string[]): Promise<void> {
@@ -226,9 +265,12 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
             method: string;
             headers: Record<string, string>;
             body?: string | Uint8Array;
+            open?: () => Promise<ReadableStream<Uint8Array>>;
+            /** The hex SHA-256 of what `open` returns. */
+            payloadHash?: string;
         }
     ): Promise<Response> {
-        const payloadHash = sha256Hex(init.body ?? '');
+        const payloadHash = init.payloadHash ?? sha256Hex(init.body ?? '');
         let lastError: unknown = null;
         for (let attempt = 0; attempt <= this._retries; attempt++) {
             if (attempt > 0) {
@@ -236,7 +278,7 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
                     this._initialRetryDelayMs * Math.pow(2, attempt - 1)
                 );
             }
-            const request = await this._client.sign(url, {
+            const signed = await this._client.sign(url, {
                 method: init.method,
                 headers: {
                     ...init.headers,
@@ -248,7 +290,15 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
             });
             let response: Response;
             try {
-                response = await this._fetch(request);
+                response = await this._fetch(
+                    init.open
+                        ? new Request(signed, {
+                              body: await init.open(),
+                              // Node.js needs this for streams. It isn't in the DOM types.
+                              duplex: 'half',
+                          } as RequestInit)
+                        : signed
+                );
             } catch (err) {
                 lastError = err;
                 continue;
@@ -272,6 +322,12 @@ function toBody(body: string | Uint8Array): string | ArrayBuffer {
     const copy = new Uint8Array(body.byteLength);
     copy.set(body);
     return copy.buffer;
+}
+
+function base64ToHex(base64: string): string {
+    return Array.from(atob(base64), (c) =>
+        c.charCodeAt(0).toString(16).padStart(2, '0')
+    ).join('');
 }
 
 /**

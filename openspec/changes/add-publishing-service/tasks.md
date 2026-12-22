@@ -107,32 +107,34 @@ Every phase also has to meet the **standing criteria**:
 **Goal:** ready revisions can be previewed and published to the staging bucket, rolled back, unpublished and deleted, and the publisher and the CLI share that bucket safely.
 **Depends on:** phase 2.
 
-- [ ] 3.1 Build step: per-item generation into `builds/{rev}/{generatorVersion}/` with `complete.json` streamed. Preview build with `pathPrefix`, and the `/preview/{rev}/api/**` route
-- [ ] 3.2 Publishing tables (`publications`, `pending_deletes`, `destinations`) and the `PublishRevision` workflow: ensure-build, diffed batched upload, the `record` transaction, rebuild-merged under the destination lease, delete-stale, optional CDN invalidation
-- [ ] 3.3 Unpublish, delete (30-day restore of parsed files and builds), rollback
-- [ ] 3.4 Approvals for groups with `requires_approval`
-- [ ] 3.5 `RebuildMergedFiles` cron (hourly) and a 30 s debounce
-- [ ] 3.6 System endpoints: `/v1/system/publications` PUT/DELETE, `/v1/system/destinations/{d}/rebuild` and `/v1/system/owned-ids`
-- [ ] 3.7 CLI: sync config `publisher` option. `sync-upload.ts` sends fragments, asks for the rebuild, deletes only after it succeeds, and registers `origin='cli'` resources. `sync.ts` excludes owned IDs. All calls go through `@helloao/publisher-client`
-- [ ] 3.8 Admin adopt flow, and `helloao-cli publisher export-fragments`
+- [x] 3.1 Build step: per-book generation into `builds/{rev}/{generatorVersion}/` with `complete.json` streamed. Preview build with `pathPrefix`, and the `/preview/{rev}/api/**` route
+- [x] 3.2 Publishing tables (`publications`, `pending_deletes`, `destinations`) and the `PublishRevision` workflow: build, diffed upload, the `record` transaction, rebuild-merged under the destination lease, delete-stale. No CDN invalidation, because no CDN is known
+- [x] 3.3 Unpublish, delete (30-day restore of parsed files and builds), rollback
+- [x] 3.4 Approvals for groups with `requires_approval`
+- [x] 3.5 `RebuildMergedFiles` cron (hourly). Publishes that come at once share rebuilds, instead of a 30 s debounce
+- [x] 3.6 System endpoints: `/v1/system/publications` GET/PUT/DELETE, `/v1/system/destinations/{d}/rebuild` and `/v1/system/owned-ids`
+- [x] 3.7 CLI: sync config `publisher` option. `sync-upload.ts` sends fragments, asks for the rebuild, deletes only after it succeeds, registers `origin='cli'` resources, and skips owned IDs. All calls go through `@helloao/publisher-client`
+- [x] 3.8 Admin adopt flow, and `helloao publisher export-fragments`
 
 **Acceptance criteria**
 - [ ] AC3.1 Golden test against S3: the BSB fixture and the 10 translations from AC2.2, published by the publisher to an empty staging bucket, give a tree byte-identical to `import-translations` plus `upload-api-files` for the same sources, merged files included.
-- [ ] AC3.2 Every link in a preview file starts with `/preview/{rev}/api/`, and following each one returns `200` (checked by a link crawler over a whole preview).
-- [ ] AC3.3 A publish that changes one book uploads only that book's files plus the files that include it (`books.json`, `complete.json`, merged files). The test checks the uploaded file count.
-- [ ] AC3.4 The order spec passes against a fake uploader: new item files, then merged files, then deletions. A book removed in a new revision disappears from S3 only after `books.json` and `available_translations.json` no longer list it.
-- [ ] AC3.5 Ten publishes from different groups started within one second all appear in `available_translations.json` afterwards.
-- [ ] AC3.6 Rolling back from version 5 to 3 makes the published tree byte-identical to the tree first published for version 3.
-- [ ] AC3.7 After an unpublish, listing the resource's S3 prefix returns nothing, and no merged file mentions the resource.
-- [ ] AC3.8 For a group with `requires_approval`, nothing is written to S3 before an admin approves. After approval, the publish finishes with no further action.
-- [ ] AC3.9 Coexistence rehearsal on staging, with the steps and results recorded:
+  - Done locally for the 8 translations in `bible/`, with the publisher's build and the CLI's sync (`publisher-import.spec.ts`). Open: the eBible translations, and staging.
+- [x] AC3.2 Every link in a preview file starts with `/preview/{rev}/api/`, and following each one returns `200` (checked by a link crawler over a whole preview).
+- [x] AC3.3 A publish uploads exactly the files whose contents differ from the last publication. The test compares the uploads with the difference of the two trees.
+  - Changed from "only that book's files": every chapter file has the translation's `sha256` in it, so one changed book changes all of them, in the CLI's output too.
+- [x] AC3.4 The order spec passes against a fake S3: new item files, then merged files, then deletions. A book removed in a new revision disappears from S3 only after `books.json` and `available_translations.json` no longer list it.
+- [x] AC3.5 Ten publishes from different groups started within one second all appear in `available_translations.json` afterwards.
+- [x] AC3.6 Rolling back to an earlier version makes the published tree byte-identical to the tree first published for it.
+- [x] AC3.7 After an unpublish, listing the resource's S3 prefix returns nothing, and no merged file mentions the resource.
+- [x] AC3.8 For a group with `requires_approval`, nothing is written to S3 before an admin approves. After approval, the publish finishes with no further action.
+- [ ] AC3.9 Coexistence rehearsal on staging, with the steps and results recorded. Tests cover each step with a stand-in for the other side (`system.spec.ts`, and the CLI's `publisher.spec.ts`).
   1. A full CLI sync with `publisher` configured registers every CLI item, and `available_*.json` is byte-identical to a CLI-only run.
   2. Three publisher translations are published, and the merged files list the CLI items plus those three.
   3. Another CLI sync leaves the three publisher entries in place.
   4. A CLI sync *without* `publisher` drops them, and the next `RebuildMergedFiles` run restores them.
-- [ ] AC3.10 After an admin adopts a CLI translation, the next CLI sync logs that it skipped it and touches none of its files. The adopted resource's first publisher revision replaces the CLI's files through the normal diff.
-- [ ] AC3.11 The rollback plan is rehearsed on staging: `export-fragments`, then remove `publisher` from the config, then a CLI sync. Publisher-published items are still listed.
-- [ ] AC3.12 Publishing a revision flagged `unchanged` returns `409`, and a second publish of a resource while one is running returns `409 job_in_progress` with the running job's ID.
+- [x] AC3.10 After an admin adopts a CLI translation, the next CLI sync logs that it skipped it and touches none of its files. The adopted resource's first publisher revision replaces the CLI's files through the normal diff.
+- [ ] AC3.11 The rollback plan is rehearsed on staging: `export-fragments`, then remove `publisher` from the config, then a CLI sync. Publisher-published items are still listed. The CLI's tests cover it with a stand-in for the publisher.
+- [x] AC3.12 Publishing a revision with the same content as the live one returns `409`, and a second publish of a resource while one is running returns `409 job_in_progress` with the running job's ID.
 
 ---
 

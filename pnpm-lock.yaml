@@ -253,6 +253,9 @@ importers:
             luxon:
                 specifier: 3.5.0
                 version: 3.5.0
+            openapi-fetch:
+                specifier: ^0.17.0
+                version: 0.17.0
             papaparse:
                 specifier: 5.4.1
                 version: 5.4.1
@@ -268,6 +271,10 @@ importers:
             zod-openapi:
                 specifier: 5.4.6
                 version: 5.4.6(zod@4.4.3)
+        devDependencies:
+            '@helloao/publisher-client':
+                specifier: workspace:*
+                version: link:../publisher-client
 
     packages/helloao-tools:
         dependencies:

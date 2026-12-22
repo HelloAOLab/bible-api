@@ -10,6 +10,7 @@ import {
 import { PublisherError } from '../errors.js';
 import { createZip } from '../imports/archive.js';
 import { authorizeFor } from '../policy.js';
+import { deleteBuilds } from '../publishing/build.js';
 import type { StoredFile } from '../storage/source-repository.js';
 import {
     mutate,
@@ -178,6 +179,12 @@ export async function purgeSource(
         await assertNoActiveJob(tx, key);
         const version = await findVersion(tx, key, number, 'update');
         assertNotPurged(version);
+        if (resource.liveRevisionId === version.revisionId) {
+            // It would still be in the API.
+            throw new PublisherError({ code: 'still_published' });
+        }
+        // The preview and the published files have the text too. If this fails, nothing is purged.
+        await deleteBuilds(ctx.staging, version.revisionId);
 
         // Revisions that started from it have the same files, until they are submitted.
         const affected = await tx

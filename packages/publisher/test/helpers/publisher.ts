@@ -27,6 +27,73 @@ import {
     type UserId,
 } from '../../src/ids.js';
 
+// Spec files run at the same time and share the database, so each one publishes to its own destination.
+Object.assign(env, { S3_BUCKET: `test-${crypto.randomUUID()}` });
+
+/** The bucket that the API is served from. */
+export class FakeBucket {
+    readonly url = `s3://${env.S3_BUCKET}`;
+    readonly files = new Map<string, { text: string; hash: string }>();
+    /** Every change, in order. */
+    readonly log: { method: 'PUT' | 'DELETE'; path: string }[] = [];
+    /** Can make a request fail. */
+    intercept: (method: string, path: string) => Response | null = () => null;
+
+    readonly host = `${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com`;
+
+    json(path: string): unknown {
+        return JSON.parse(this.files.get(path)?.text ?? 'null');
+    }
+
+    /** The paths of the files that are in the folder. */
+    paths(folder: string): string[] {
+        return [...this.files.keys()].filter((p) => p.startsWith(folder));
+    }
+
+    async respond(request: Request): Promise<Response> {
+        const url = new URL(request.url);
+        const path = decodeURIComponent(url.pathname);
+        const { method } = request;
+        if (!request.headers.get('Authorization')?.includes('s3-key-id')) {
+            return new Response(null, { status: 401 });
+        }
+        const failure = this.intercept(method, path);
+        if (failure) {
+            return failure;
+        }
+        if (method === 'HEAD') {
+            const file = this.files.get(path);
+            return new Response(null, {
+                status: file ? 200 : 404,
+                headers: { 'x-amz-checksum-sha256': file?.hash ?? '' },
+            });
+        }
+        const text = await request.text();
+        if (method === 'PUT') {
+            const digest = await crypto.subtle.digest(
+                'SHA-256',
+                new TextEncoder().encode(text)
+            );
+            const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+            if (request.headers.get('x-amz-checksum-sha256') !== hash) {
+                return new Response('BadDigest', { status: 400 });
+            }
+            this.files.set(path, { text, hash });
+            this.log.push({ method, path });
+            return new Response();
+        }
+        if (method === 'POST' && url.search.startsWith('?delete')) {
+            for (const [, key] of text.matchAll(/<Key>([^<]*)<\/Key>/g)) {
+                this.files.delete(`/${key ?? ''}`);
+                this.log.push({ method: 'DELETE', path: `/${key ?? ''}` });
+            }
+            return new Response('<DeleteResult></DeleteResult>');
+        }
+        return new Response(null, { status: 405 });
+    }
+}
+export const bucket = new FakeBucket();
+
 /** The parts that tests need of a real Supabase project and of Amazon SES. */
 export interface SentEmail {
     from: string;
@@ -69,7 +136,7 @@ export const fakes = {
 const signing = await generateKeyPair('ES256');
 const unknown = await generateKeyPair('ES256');
 
-/** Replaces the two services that the Worker calls. Call it once in each spec file. */
+/** Replaces the services that the Worker calls. Call it once in each spec file. */
 export function useFakeServices() {
     beforeAll(async () => {
         const jwk = await exportJWK(signing.publicKey);
@@ -98,6 +165,9 @@ export function useFakeServices() {
                         authorization: request.headers.get('Authorization'),
                     });
                     return Response.json({ MessageId: 'sent' });
+                }
+                if (new URL(request.url).host === bucket.host) {
+                    return await bucket.respond(request);
                 }
                 const website = fakes.websites.get(request.url);
                 if (website) {

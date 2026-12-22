@@ -29,9 +29,9 @@ When a destination's config has a `publisher`, the sync SHALL NOT upload merged 
 
 ### Requirement: Skip publisher-owned resources
 
-When a destination has a `publisher`, the sync SHALL get the list of resource IDs that the publisher owns before it imports anything. It SHALL treat those IDs as excluded, both when it imports and when it uploads, and SHALL log each one it skips.
+When a destination has a `publisher`, the sync SHALL get the list of resource IDs that the publisher owns before it uploads anything to that destination. It SHALL neither upload, change nor delete the files of those resources there, and SHALL log each one it skips. Other destinations in the config SHALL still get them.
 
 #### Scenario: Adopted translation
 
 - **WHEN** the publisher owns `eng_web` and the sync runs with a source directory that contains `eng_web`
-- **THEN** `eng_web` is neither imported nor uploaded, and none of its files in the destination are deleted
+- **THEN** `eng_web` is not uploaded, and none of its files in the destination are changed or deleted

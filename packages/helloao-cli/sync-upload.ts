@@ -26,6 +26,11 @@ import {
 } from '@helloao/tools/publishing/merge.js';
 import { prepareDatasetForPublishing } from '@helloao/tools/publishing/dataset.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
+import {
+    connectPublisher,
+    type Publisher,
+    type PublisherConfig,
+} from './publisher.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
 
 /**
@@ -69,7 +74,20 @@ export interface SyncDestinationConfig extends Pick<
      * Defaults to true.
      */
     generateSimpleChapterFiles?: boolean;
+
+    /**
+     * The publisher that uploads to the same destination, if there is one.
+     * It then builds the merged files (like available_translations.json), so that they list the items of both,
+     * and the items that it manages are left alone.
+     */
+    publisher?: PublisherConfig;
 }
+
+/**
+ * The generator version of items that the publisher has uploaded.
+ * They are recorded by exportPublisherItems(), so that a sync without the publisher keeps them.
+ */
+const PUBLISHER_VERSION = 'publisher';
 
 /**
  * The result of uploading to a destination.
@@ -158,6 +176,29 @@ export async function syncDestination(
 
     logger.log(`Syncing destination ${url}`);
 
+    let publisher: Publisher | null = null;
+    if (destination.publisher) {
+        try {
+            publisher = await connectPublisher(destination.publisher, url);
+        } catch (err) {
+            // Without the publisher, it isn't known which items must not be touched.
+            const message = `Failed to sync ${url}: ${(err as Error)?.message ?? err}`;
+            logger.error(message);
+            result.errors.push(message);
+            return result;
+        }
+        const { owned } = publisher;
+        items = items.filter((item) => {
+            const isOwned = owned.has(`${item.kind}:${item.id}`);
+            if (isOwned) {
+                logger.log(
+                    `Skipping ${item.kind} ${item.id} because it is managed by the publisher.`
+                );
+            }
+            return !isOwned;
+        });
+    }
+
     const currentHashes = getItemHashes(db);
     const states = new Map(
         (
@@ -168,6 +209,29 @@ export async function syncDestination(
                 .all(url) as UploadState[]
         ).map((s) => [`${s.itemKind}:${s.itemId}`, s])
     );
+
+    // The items of the publisher that this destination has.
+    const publisherItems = [...states.values()]
+        .filter((s) =>
+            publisher
+                ? s.generatorVersion === PUBLISHER_VERSION ||
+                  publisher.owned.has(`${s.itemKind}:${s.itemId}`)
+                : s.generatorVersion === PUBLISHER_VERSION
+        )
+        .map((s): SyncItem => ({ kind: s.itemKind, id: s.itemId }));
+    const publisherKeys = new Set(
+        publisherItems.map((i) => `${i.kind}:${i.id}`)
+    );
+    if (publisher) {
+        // Their files belong to the publisher now, so they are forgotten without deleting anything.
+        for (let key of publisherKeys) {
+            states.delete(key);
+        }
+    } else {
+        items = items.filter(
+            (item) => !publisherKeys.has(`${item.kind}:${item.id}`)
+        );
+    }
 
     const present: SyncItem[] = [];
     for (let item of items) {
@@ -180,6 +244,11 @@ export async function syncDestination(
         }
     }
     const presentKeys = new Set(present.map((i) => `${i.kind}:${i.id}`));
+    if (!publisher) {
+        for (let key of publisherKeys) {
+            presentKeys.add(key);
+        }
+    }
 
     let toUpload = present.filter((item) => {
         const key = `${item.kind}:${item.id}`;
@@ -231,6 +300,13 @@ export async function syncDestination(
         return result;
     }
 
+    if (publisher) {
+        forgetItems(db, url, [
+            ...publisherItems,
+            ...[...publisher.owned].map(parseItemKey),
+        ]);
+    }
+
     const pendingCount = (
         db
             .prepare(
@@ -243,7 +319,8 @@ export async function syncDestination(
         toUpload.length <= 0 &&
         toRemove.length <= 0 &&
         pendingCount <= 0 &&
-        destinationState
+        destinationState &&
+        !publisher
     ) {
         const merged = await buildMergedFiles(
             db,
@@ -294,6 +371,10 @@ export async function syncDestination(
             destinationState?.mergedSha256 ?? null,
             options
         );
+
+        if (publisher) {
+            await registerItems(db, url, present, publisher);
+        }
 
         // The files of removed items are only deleted after the merged files no longer list them,
         // so the API never links to files that don't exist.
@@ -607,12 +688,15 @@ async function buildMergedFiles(
         mergedJson: string;
     }[];
 
-    const merged = buildMergedFileContents(
-        rows.map((row) => ({
-            merged: JSON.parse(row.mergedJson) as Record<string, unknown>,
-            present: presentKeys.has(`${row.itemKind}:${row.itemId}`),
-        }))
-    );
+    // If there is a publisher, it builds them.
+    const merged = config.publisher
+        ? []
+        : buildMergedFileContents(
+              rows.map((row) => ({
+                  merged: JSON.parse(row.mergedJson) as Record<string, unknown>,
+                  present: presentKeys.has(`${row.itemKind}:${row.itemId}`),
+              }))
+          );
 
     const files: SerializedFile[] = [];
     for (let { path: p, content } of merged) {
@@ -644,6 +728,107 @@ async function buildMergedFiles(
     }
 
     return { files, sha256: hash.digest('hex') };
+}
+
+/**
+ * Tells the publisher about the items that were uploaded to the destination, by this sync or an earlier one.
+ */
+async function registerItems(
+    db: Database,
+    destination: string,
+    items: SyncItem[],
+    publisher: Publisher
+) {
+    const getUpload = db.prepare(
+        'SELECT * FROM SyncUpload WHERE destination = @destination AND itemKind = @itemKind AND itemId = @itemId;'
+    );
+    const load = (item: SyncItem) =>
+        getUpload.get({
+            destination,
+            itemKind: item.kind,
+            itemId: item.id,
+        }) as UploadState & { paths: Buffer; mergedJson: string };
+    await publisher.register(
+        items.map((item) => {
+            const { sha256, generatorVersion } = load(item);
+            return { ...item, sha256, generatorVersion };
+        }),
+        (item) => {
+            const { sha256, generatorVersion, paths, mergedJson } = load(item);
+            return {
+                sha256,
+                generatorVersion,
+                files: decodePaths(paths),
+                merged: JSON.parse(mergedJson),
+            };
+        }
+    );
+}
+
+/**
+ * Forgets that the given items were uploaded to the destination, without deleting their files.
+ */
+function forgetItems(db: Database, destination: string, items: SyncItem[]) {
+    const statements = ['SyncUpload', 'SyncPendingDelete'].map((table) =>
+        db.prepare(
+            `DELETE FROM ${table} WHERE destination = @destination AND itemKind = @itemKind AND itemId = @itemId;`
+        )
+    );
+    db.transaction(() => {
+        for (let item of items) {
+            for (let statement of statements) {
+                statement.run({
+                    destination,
+                    itemKind: item.kind,
+                    itemId: item.id,
+                });
+            }
+        }
+    })();
+}
+
+function parseItemKey(key: string): SyncItem {
+    const i = key.indexOf(':');
+    return { kind: key.slice(0, i) as SyncItemKind, id: key.slice(i + 1) };
+}
+
+/**
+ * Records everything that the publisher has uploaded to the destination.
+ * Afterwards, the publisher can be removed from the config: the sync keeps listing these items in the merged files,
+ * and never changes or deletes them.
+ * @returns The items.
+ */
+export async function exportPublisherItems(
+    db: Database,
+    destination: SyncDestinationConfig
+): Promise<SyncItem[]> {
+    if (!destination.publisher) {
+        throw new Error(`The destination ${destination.url} has no publisher.`);
+    }
+    const publisher = await connectPublisher(
+        destination.publisher,
+        destination.url
+    );
+    const items = await publisher.exportOwned();
+    const insert = db.prepare(
+        `INSERT OR REPLACE INTO SyncUpload(destination, itemKind, itemId, sha256, generatorVersion, paths, mergedJson, uploadedAt)
+        VALUES (@destination, @itemKind, @itemId, @sha256, @generatorVersion, @paths, @mergedJson, @uploadedAt);`
+    );
+    db.transaction(() => {
+        for (let item of items) {
+            insert.run({
+                destination: destination.url,
+                itemKind: item.kind,
+                itemId: item.id,
+                sha256: item.sha256,
+                generatorVersion: PUBLISHER_VERSION,
+                paths: encodePaths(item.files),
+                mergedJson: JSON.stringify(item.merged),
+                uploadedAt: new Date().toISOString(),
+            });
+        }
+    })();
+    return items.map(({ kind, id }) => ({ kind, id }));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import type { Transaction } from '../db/client.js';
 import { jobs, resources } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
@@ -42,4 +42,49 @@ export async function assertNoActiveJob(
     if (job) {
         throw new PublisherError({ code: 'job_in_progress', jobId: job.id });
     }
+}
+
+/** Call it with the resource locked. An import doesn't matter, because it changes nothing that is public. */
+export async function assertNoActivePublish(
+    tx: Transaction,
+    { kind, id }: ResourceKey
+): Promise<void> {
+    const [job] = await tx
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(
+            and(
+                eq(jobs.kind, kind),
+                eq(jobs.resourceId, id),
+                ne(jobs.type, 'import'),
+                isActive
+            )
+        );
+    if (job) {
+        throw new PublisherError({ code: 'job_in_progress', jobId: job.id });
+    }
+}
+
+/** Adds a job. Call it with the resource locked, then start its workflow with `startNewJob()` after the transaction. */
+export async function insertJob(
+    tx: Transaction,
+    { kind, id }: ResourceKey,
+    values: Pick<typeof jobs.$inferInsert, 'type' | 'revisionId' | 'createdBy'>
+): Promise<Job> {
+    await assertNoActiveJob(tx, { kind, id });
+    const [job] = await tx
+        .insert(jobs)
+        .values({ ...values, kind, resourceId: id })
+        .returning();
+    if (!job) {
+        throw new PublisherError({ code: 'internal' });
+    }
+    return job;
+}
+
+export async function startNewJob(ctx: ServiceContext, job: Job) {
+    await ctx.startJob(job).catch((error: unknown) => {
+        // The cron job starts it later (see maintenance/jobs.ts).
+        console.error('Could not start the job', job.id, error);
+    });
 }

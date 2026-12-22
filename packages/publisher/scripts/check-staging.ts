@@ -22,12 +22,16 @@ const INTERVAL_MS = 105;
 const MAX_P95_MS = 300;
 const TABLES = [
     'api_tokens',
+    'approvals',
     'audit_log',
+    'destinations',
     'group_invites',
     'group_members',
     'groups',
     'jobs',
+    'pending_deletes',
     'profiles',
+    'publications',
     'resources',
     'revision_files',
     'revisions',
