@@ -183,13 +183,14 @@ jobs:
                       --no-progress \
                       --cache-control "public, max-age=31536000, immutable"
 
-                  # Then the section and page HTML, before the home page and
-                  # the .html copies, so visitors and crawlers are not sent to
-                  # a page that is not uploaded yet (its 404 can be cached).
+                  # Then images and pages, before the home page and the .html
+                  # copies, so there is less chance of linking to a page that
+                  # is not uploaded yet (its 404 can be cached).
                   aws s3 sync ./build/docs "$dest" \
                       --no-progress \
-                      --exclude "*" \
+                      --exclude "*.html" \
                       --include "*/index.html" \
+                      --exclude "assets/*" \
                       --cache-control "public, max-age=0, must-revalidate"
 
                   # Everything else (HTML, sitemap, search index, images, ...)
