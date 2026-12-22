@@ -10,6 +10,7 @@ import {
     generateApiForDataset,
     GenerateApiOptions,
     generateFilesForApi,
+    spurgeonSermonsFile,
 } from '@helloao/tools/generation/api.js';
 import { PrismaClient } from './prisma-gen/client.js';
 import * as database from './db.js';
@@ -25,6 +26,7 @@ import {
     uploadFilesUsingUploader,
 } from './uploads.js';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
+import { loadAuthorDatasets } from './author-texts.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
 
@@ -325,6 +327,7 @@ export function getItemHashes(db: Database): Map<string, string> {
         ['translation', 'Translation'],
         ['commentary', 'Commentary'],
         ['dataset', 'Dataset'],
+        ['author', 'Author'],
     ] as const;
 
     for (let [kind, table] of tables) {
@@ -537,6 +540,23 @@ async function loadItems(
         }
     }
 
+    const authorIds = ids('author');
+    if (authorIds.length > 0) {
+        for await (let output of loadAuthorDatasets(
+            prisma,
+            authorIds.length,
+            authorIds
+        )) {
+            for (let author of output.authors) {
+                outputs.push({
+                    translations: [],
+                    commentaries: [],
+                    authors: [author],
+                });
+            }
+        }
+    }
+
     return outputs;
 }
 
@@ -665,6 +685,14 @@ async function buildMergedFiles(
         }
     }
 
+    const sermons = spurgeonSermonsFile();
+    const sermonsFile = await serializeFile(sermons.path, sermons.content, {
+        pretty: config.pretty,
+    });
+    if (sermonsFile) {
+        files.push(sermonsFile);
+    }
+
     if (config.generateOpenApiDocument !== false) {
         const file = await serializeFile(
             '/openapi.json',
@@ -775,6 +803,8 @@ function getSingleItem(output: DatasetOutput): SyncItem {
         return { kind: 'translation', id: output.translations[0].id };
     } else if (output.commentaries.length > 0) {
         return { kind: 'commentary', id: output.commentaries[0].id };
+    } else if (output.authors && output.authors.length > 0) {
+        return { kind: 'author', id: output.authors[0].id };
     } else {
         return { kind: 'dataset', id: output.datasets![0].id };
     }

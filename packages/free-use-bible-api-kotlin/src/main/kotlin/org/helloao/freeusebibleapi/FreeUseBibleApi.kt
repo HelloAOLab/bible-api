@@ -619,6 +619,81 @@ public class FreeUseBibleApi(
         )
 
     /**
+     * Gets the list of authors of texts (sermons, talks, essays and other texts that aren't aligned to the Bible's books and chapters).
+     * Includes authors who own no texts but are credited in one.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getAvailableAuthors(endpoint: String? = null): ApiAvailableAuthors =
+        getJson(ApiAvailableAuthors.serializer(), "api/available_authors.json", endpoint)
+
+    /**
+     * Gets the texts that an author owns, and the texts of other authors that credit them.
+     * @param author The ID of the author.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getAuthorTexts(author: String, endpoint: String? = null): ApiAuthorTexts =
+        getJson(ApiAuthorTexts.serializer(), "api/t/${encode(author)}/texts.json", endpoint)
+
+    /**
+     * Gets a part of a text: its content, authors, date, location, audio and links to the next and previous parts.
+     * @param author The ID of the author that owns the text.
+     * @param text The ID of the text.
+     * @param partNumber The number of the part, starting at 1.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getAuthorTextPart(
+        author: String,
+        text: String,
+        partNumber: Int,
+        endpoint: String? = null,
+    ): AuthorTextPart =
+        getJson(
+            AuthorTextPart.serializer(),
+            "api/t/${encode(author)}/${encode(text)}/$partNumber.json",
+            endpoint,
+        )
+
+    /**
+     * Gets the word-level audio timings for a part of a text, for one audio.
+     *
+     * Only some audio has timings. The audio that has them are the keys of the part's [AuthorTextPart.thisPartAudioTimings] property.
+     * Use [getAuthorTextWordText] to get the text of a timed word.
+     * @param author The ID of the author that owns the text.
+     * @param text The ID of the text.
+     * @param partNumber The number of the part, starting at 1.
+     * @param audio The ID of the audio. (e.g. "original")
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getAuthorTextPartAudioTimings(
+        author: String,
+        text: String,
+        partNumber: Int,
+        audio: String,
+        endpoint: String? = null,
+    ): AuthorTextPartAudioTimings =
+        getJson(
+            AuthorTextPartAudioTimings.serializer(),
+            "api/t/${encode(author)}/${encode(text)}/$partNumber.${encode(audio)}.audioTimings.json",
+            endpoint,
+        )
+
+    /**
+     * Gets the next part of a text, if there is one.
+     * @param part The part to get the next part for.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getNextPart(part: AuthorTextPart, endpoint: String? = null): AuthorTextPart? =
+        getLink(AuthorTextPart.serializer(), part.nextPartApiLink, endpoint)
+
+    /**
+     * Gets the previous part of a text, if there is one.
+     * @param part The part to get the previous part for.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getPreviousPart(part: AuthorTextPart, endpoint: String? = null): AuthorTextPart? =
+        getLink(AuthorTextPart.serializer(), part.previousPartApiLink, endpoint)
+
+    /**
      * Gets the next chapter for a given chapter, if available.
      * @param chapter The chapter to get the next chapter for.
      * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
@@ -845,6 +920,21 @@ public class FreeUseBibleApi(
             }
         }
         return result.toString()
+    }
+
+    /**
+     * Gets the text of a timed word from the part that the timings are for.
+     * @param part The part of the text.
+     * @param word The timing of the word.
+     * @return The text of the word, or null if the timing doesn't point at text in the part.
+     */
+    public fun getAuthorTextWordText(part: AuthorTextPart, word: AuthorTextWordTiming): String? {
+        val block = part.content.getOrNull(word.block) as? AuthorTextParagraph ?: return null
+        val item = block.content.getOrNull(word.item) as? PlainText ?: return null
+        if (word.start < 0 || word.end > item.text.length || word.start > word.end) {
+            return null
+        }
+        return item.text.substring(word.start, word.end)
     }
 
     /**

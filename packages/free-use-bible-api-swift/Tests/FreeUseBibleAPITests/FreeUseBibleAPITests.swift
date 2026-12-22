@@ -183,6 +183,51 @@ final class FreeUseBibleAPITests: XCTestCase {
 
     // MARK: - Requests
 
+    func testAuthorTextEndpoints() async throws {
+        let authors = try await api.getAvailableAuthors()
+        XCTAssertEqual(authors.authors.map(\.id), ["gracechurch", "jdoe", "jsmith", "traducciones"])
+
+        let texts = try await api.getAuthorTexts(author: "jdoe")
+        XCTAssertEqual(texts.texts.count, 0)
+        XCTAssertEqual(texts.contributions.map(\.id), ["easter-2024", "pascua-2024"])
+
+        let part = try await api.getAuthorTextPart(author: "gracechurch", text: "easter-2024", partNumber: 1)
+        XCTAssertEqual(part.date, "2024-03-31T10:30:00-05:00")
+        XCTAssertEqual(part.location?.country, "US")
+        XCTAssertEqual(part.authors.map(\.role), ["speaker", "interpreter"])
+        XCTAssertEqual(part.thisPartAudio["original"]?.durationSeconds, 2.5)
+        guard case .paragraph(let paragraph) = part.content.first else {
+            return XCTFail("Expected the part to start with a paragraph.")
+        }
+        XCTAssertEqual(paragraph.content.first, .text("Grace to you."))
+
+        let timings = try await api.getAuthorTextPartAudioTimings(author: "gracechurch", text: "easter-2024", partNumber: 1, audio: "original")
+        XCTAssertEqual(timings.words.count, 8)
+        XCTAssertEqual(timings.words[2].startTime, 0.6)
+        XCTAssertEqual(timings.blocks, [0.12, 2])
+
+        let audioOnly = try await api.getAuthorTextPart(author: "gracechurch", text: "easter-2024", partNumber: 2)
+        XCTAssertFalse(audioOnly.hasText)
+        XCTAssertEqual(audioOnly.content.count, 0)
+    }
+
+    func testPreservesUnknownTextBlocks() throws {
+        let json = #"[{"type":"paragraph","content":["Hi",{"lineBreak":true},{"text":"there"}]},{"type":"heading","content":["Title"]}]"#
+        let blocks = try JSONDecoder().decode([AuthorTextContent].self, from: Data(json.utf8))
+        guard case .paragraph(let paragraph) = blocks[0] else {
+            return XCTFail("Expected a paragraph.")
+        }
+        guard case .inlineLineBreak = paragraph.content[1] else {
+            return XCTFail("Expected a line break.")
+        }
+        guard case .unknown = paragraph.content[2] else {
+            return XCTFail("Expected an unknown item.")
+        }
+        guard case .unknown = blocks[1] else {
+            return XCTFail("Expected an unknown block.")
+        }
+    }
+
     func testRequestURLs() async throws {
         _ = try? await api.getTranslationBookChapter(translation: "a b/c", book: ._1SA, chapter: 3)
         _ = try? await api.getDatasetLexiconEntry(dataset: "stepbible-lexicon", strongs: "H1254")

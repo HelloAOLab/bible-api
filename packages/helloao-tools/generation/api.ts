@@ -46,8 +46,13 @@ import {
     SimpleChapterWordSchema,
     SimpleCommentaryChapterDataSchema,
     SimpleTranslationBookChapterSchema,
+    ApiAvailableAuthors,
+    ApiAuthorTexts,
+    AuthorTextPart,
+    AuthorTextPartAudioTimings,
 } from './common-types.js';
 import { DatasetOutput } from './dataset.js';
+import { generateAuthorTextsApi } from './texts.js';
 import {
     SimplifiedChapter,
     simplifyChapter,
@@ -287,6 +292,31 @@ export interface ApiOutput {
      * This maps to the /api/:translationId/complete.json endpoint.
      */
     translationComplete: ApiTranslationComplete[];
+
+    /**
+     * The list of available authors.
+     * Omitted when the dataset has no authors.
+     * This maps to the /api/available_authors.json endpoint.
+     */
+    availableAuthors?: ApiAvailableAuthors;
+
+    /**
+     * The list of texts of each author.
+     * This maps to the /api/t/:authorId/texts.json endpoint.
+     */
+    authorTexts?: ApiAuthorTexts[];
+
+    /**
+     * The parts of the texts.
+     * This maps to the /api/t/:authorId/:textId/:partNumber.json endpoint.
+     */
+    authorTextParts?: AuthorTextPart[];
+
+    /**
+     * The word-level audio timings of the parts.
+     * This maps to the /api/t/:authorId/:textId/:partNumber.:audio.audioTimings.json endpoint.
+     */
+    authorTextPartAudioTimings?: AuthorTextPartAudioTimings[];
 
     /**
      * The complete translation data for each translation, in the simplified format.
@@ -3588,6 +3618,11 @@ export interface GenerateApiOptions {
     pathPrefix?: string;
 
     /**
+     * Include the hosted Spurgeon collection link with a full API export.
+     */
+    includeSpurgeonSermons?: boolean;
+
+    /**
      * Whether to generate complete translation files for each translation.
      */
     generateCompleteTranslationFiles?: boolean;
@@ -5364,6 +5399,14 @@ export function generateApiForDataset(
         api.datasetBooks.push(datasetBooks);
     }
 
+    if (dataset.authors && dataset.authors.length > 0) {
+        const texts = generateAuthorTextsApi(dataset.authors, apiPathPrefix);
+        api.availableAuthors = { authors: texts.availableAuthors };
+        api.authorTexts = texts.authorTexts;
+        api.authorTextParts = texts.authorTextParts;
+        api.authorTextPartAudioTimings = texts.authorTextPartAudioTimings;
+    }
+
     return api;
 
     function getBookLink(book: TranslationBook | CommentaryBook): string {
@@ -5608,6 +5651,30 @@ export function generateFilesForApi(api: ApiOutput): OutputFile[] {
         );
     }
 
+    if (api.availableAuthors) {
+        files.push(
+            jsonFile(
+                `${api.pathPrefix}/api/available_authors.json`,
+                api.availableAuthors,
+                true
+            )
+        );
+    }
+
+    for (let authorTexts of api.authorTexts ?? []) {
+        files.push(
+            jsonFile(authorTexts.author.listOfTextsApiLink, authorTexts)
+        );
+    }
+
+    for (let part of api.authorTextParts ?? []) {
+        files.push(jsonFile(part.thisPartLink, part));
+    }
+
+    for (let timings of api.authorTextPartAudioTimings ?? []) {
+        files.push(jsonFile(timings.thisPartAudioTimingsLink, timings));
+    }
+
     // for (let audio of api.translationBookChapterAudio) {
     //     files.push(downloadedFile(audio.link, audio.originalUrl));
     // }
@@ -5630,6 +5697,29 @@ export async function* generateOutputFilesFromDatasets(
 
         yield files;
     }
+
+    if (options?.includeSpurgeonSermons) {
+        yield [spurgeonSermonsFile(options.pathPrefix)];
+    }
+}
+
+export const spurgeonSermonsPath = '/api/spurgeon-sermons.json';
+
+export const ApiSpurgeonSermonsSchema = z.object({
+    id: z.literal('spurgeon-sermons'),
+    title: z.string(),
+    catalogUrl: z.url(),
+});
+
+/** Links to the separately hosted collection without importing its content. */
+export function spurgeonSermonsFile(pathPrefix = ''): OutputFile {
+    const resource: z.infer<typeof ApiSpurgeonSermonsSchema> = {
+        id: 'spurgeon-sermons',
+        title: 'Spurgeon Sermons',
+        catalogUrl:
+            'https://audio.bible.helloao.org/api/c/spurgeon-sermons/index.json',
+    };
+    return jsonFile(`${pathPrefix}${spurgeonSermonsPath}`, resource);
 }
 
 /**

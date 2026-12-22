@@ -1,0 +1,25 @@
+{
+  "author": {
+    "id": "jdoe",
+    "name": "Jane Doe",
+    "numberOfTexts": 0,
+    "listOfTextsApiLink": "/api/t/jdoe/texts.json"
+  },
+  "texts": [],
+  "contributions": [
+    {
+      "authorId": "gracechurch",
+      "id": "easter-2024",
+      "title": "Easter",
+      "date": "2024-03-31T10:30:00-05:00",
+      "link": "/api/t/gracechurch/easter-2024/1.json"
+    },
+    {
+      "authorId": "traducciones",
+      "id": "pascua-2024",
+      "title": "Pascua",
+      "date": null,
+      "link": "/api/t/traducciones/pascua-2024/1.json"
+    }
+  ]
+}

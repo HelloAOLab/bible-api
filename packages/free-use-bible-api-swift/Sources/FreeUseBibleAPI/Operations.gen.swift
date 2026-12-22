@@ -4,6 +4,16 @@
 import Foundation
 
 extension FreeUseBibleAPI {
+    /// Get the catalog URL for Spurgeon’s sermons and audio.
+    ///
+    /// `GET /api/spurgeon-sermons.json`
+    ///
+    /// - Parameters:
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getSpurgeonSermons(endpoint: URL? = nil) async throws -> GetSpurgeonSermonsResponse {
+        try await getJSON("api/spurgeon-sermons.json", endpoint: endpoint)
+    }
+
     /// Get the list of available Bible translations.
     ///
     /// `GET /api/available_translations.json`
@@ -371,5 +381,53 @@ extension FreeUseBibleAPI {
     ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
     public func getDatasetCategory(dataset: String, category: String, endpoint: URL? = nil) async throws -> ApiDatasetCategory {
         try await getJSON("api/d/\(encodePathComponent(dataset))/categories/\(encodePathComponent(category)).json", endpoint: endpoint)
+    }
+
+    /// Get the list of authors of texts (sermons, talks, essays and other texts that aren't aligned to the Bible's books and chapters). Includes authors who own no texts but are credited in one.
+    ///
+    /// `GET /api/available_authors.json`
+    ///
+    /// - Parameters:
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getAvailableAuthors(endpoint: URL? = nil) async throws -> ApiAvailableAuthors {
+        try await getJSON("api/available_authors.json", endpoint: endpoint)
+    }
+
+    /// Get the texts that an author owns, with their parts, and the texts of other authors that credit them.
+    ///
+    /// `GET /api/t/{author}/texts.json`
+    ///
+    /// - Parameters:
+    ///   - author: The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getAuthorTexts(author: String, endpoint: URL? = nil) async throws -> ApiAuthorTexts {
+        try await getJSON("api/t/\(encodePathComponent(author))/texts.json", endpoint: endpoint)
+    }
+
+    /// Get a part of a text: its content, authors, date, location, audio and links to the next and previous parts. Skip content blocks whose type you do not know.
+    ///
+    /// `GET /api/t/{author}/{text}/{partNumber}.json`
+    ///
+    /// - Parameters:
+    ///   - author: The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".
+    ///   - text: The ID of the text, unique within its author.
+    ///   - partNumber: The number of the part, starting at 1.
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getAuthorTextPart(author: String, text: String, partNumber: Int, endpoint: URL? = nil) async throws -> AuthorTextPart {
+        try await getJSON("api/t/\(encodePathComponent(author))/\(encodePathComponent(text))/\(encodePathComponent(String(partNumber))).json", endpoint: endpoint)
+    }
+
+    /// Get the word-level audio timings for a part of a text, for one audio. Each word is located by a range of characters in the part's content.
+    ///
+    /// `GET /api/t/{author}/{text}/{partNumber}.{audio}.audioTimings.json`
+    ///
+    /// - Parameters:
+    ///   - author: The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".
+    ///   - text: The ID of the text, unique within its author.
+    ///   - partNumber: The number of the part, starting at 1.
+    ///   - audio: The ID of the audio to get the timings for, as a key of the part's thisPartAudioLinks. For example, "original".
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getAuthorTextPartAudioTimings(author: String, text: String, partNumber: Int, audio: String, endpoint: URL? = nil) async throws -> AuthorTextPartAudioTimings {
+        try await getJSON("api/t/\(encodePathComponent(author))/\(encodePathComponent(text))/\(encodePathComponent(String(partNumber))).\(encodePathComponent(audio)).audioTimings.json", endpoint: endpoint)
     }
 }

@@ -4475,6 +4475,801 @@ public struct DatasetCategory: Codable, Hashable, Sendable {
     }
 }
 
+/// The list of available authors. Maps to the /api/available_authors.json endpoint.
+public struct ApiAvailableAuthors: Codable, Hashable, Sendable {
+    /// The authors that own a text or are credited in one, sorted by ID.
+    public var authors: [Author]
+
+    public init(
+        authors: [Author]
+    ) {
+        self.authors = authors
+    }
+}
+
+/// Defines the schema for an author of texts. An author can own texts, be credited in texts that other authors own, or both.
+public struct Author: Codable, Hashable, Sendable {
+    /// The ID of the author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+    public var id: String
+
+    /// The name of the author.
+    public var name: String
+
+    /// The author's website. Omitted if there is none.
+    public var website: String?
+
+    /// A short description of the author. Omitted if there is none.
+    public var description: String?
+
+    /// The URL of an image of the author. Omitted if there is none.
+    public var imageUrl: String?
+
+    /// The number of texts that the author owns. Texts that only credit the author are not counted.
+    public var numberOfTexts: Int
+
+    /// The API link to the author's list of texts (`/api/t/{author}/texts.json`).
+    public var listOfTextsApiLink: String
+
+    public init(
+        id: String,
+        name: String,
+        website: String? = nil,
+        description: String? = nil,
+        imageUrl: String? = nil,
+        numberOfTexts: Int,
+        listOfTextsApiLink: String
+    ) {
+        self.id = id
+        self.name = name
+        self.website = website
+        self.description = description
+        self.imageUrl = imageUrl
+        self.numberOfTexts = numberOfTexts
+        self.listOfTextsApiLink = listOfTextsApiLink
+    }
+}
+
+/// The texts of an author. Maps to the /api/t/{author}/texts.json endpoint.
+public struct ApiAuthorTexts: Codable, Hashable, Sendable {
+    /// The author.
+    public var author: Author
+
+    /// The texts that the author owns, newest first. Texts without a date come last, sorted by ID.
+    public var texts: [AuthorText]
+
+    /// The texts owned by other authors that credit this author, newest first.
+    public var contributions: [AuthorTextSummary]
+
+    public init(
+        author: Author,
+        texts: [AuthorText],
+        contributions: [AuthorTextSummary]
+    ) {
+        self.author = author
+        self.texts = texts
+        self.contributions = contributions
+    }
+}
+
+/// Defines the schema for a text: one work, such as a sermon, talk, essay or series, made of one or more parts.
+public struct AuthorText: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the text.
+    public var authorId: String
+
+    /// The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+    public var id: String
+
+    /// The title of the text.
+    public var title: String
+
+    /// A description of the text. Omitted if there is none.
+    public var description: String?
+
+    /// The primary language of the text, as an ISO 639-3 code.
+    public var language: String
+
+    /// The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.
+    public var additionalLanguages: [String]
+
+    /// The direction that the primary language is written in.
+    public var textDirection: TextDirection
+
+    /// When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.
+    public var date: String?
+
+    /// Where the text was produced. Null when unknown.
+    public var location: AuthorTextLocation?
+
+    /// The authors credited in any part of the text, each once, in order of first appearance.
+    public var authors: [AuthorCredit]
+
+    /// The original text, when this text is a translation of it. Null for texts that are not translations.
+    public var translationOf: AuthorTextTranslationOf?
+
+    /// The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.
+    public var translations: [AuthorTextTranslation]
+
+    /// The URL of the license for the text.
+    public var licenseUrl: String
+
+    /// The API-added notes for the license.
+    public var licenseNotes: String?
+
+    /// The notice that should be displayed when displaying the text.
+    public var licenseNotice: String?
+
+    /// The structured license terms for the text, if known.
+    public var license: License?
+
+    /// The number of parts in the text. Parts are numbered from 1 to numberOfParts.
+    public var numberOfParts: Int
+
+    /// The API link to the first part.
+    public var firstPartApiLink: String
+
+    /// The API link to the last part.
+    public var lastPartApiLink: String
+
+    /// The parts of the text, in order.
+    public var parts: [AuthorTextPartSummary]
+
+    public init(
+        authorId: String,
+        id: String,
+        title: String,
+        description: String? = nil,
+        language: String,
+        additionalLanguages: [String],
+        textDirection: TextDirection,
+        date: String? = nil,
+        location: AuthorTextLocation? = nil,
+        authors: [AuthorCredit],
+        translationOf: AuthorTextTranslationOf? = nil,
+        translations: [AuthorTextTranslation],
+        licenseUrl: String,
+        licenseNotes: String? = nil,
+        licenseNotice: String? = nil,
+        license: License? = nil,
+        numberOfParts: Int,
+        firstPartApiLink: String,
+        lastPartApiLink: String,
+        parts: [AuthorTextPartSummary]
+    ) {
+        self.authorId = authorId
+        self.id = id
+        self.title = title
+        self.description = description
+        self.language = language
+        self.additionalLanguages = additionalLanguages
+        self.textDirection = textDirection
+        self.date = date
+        self.location = location
+        self.authors = authors
+        self.translationOf = translationOf
+        self.translations = translations
+        self.licenseUrl = licenseUrl
+        self.licenseNotes = licenseNotes
+        self.licenseNotice = licenseNotice
+        self.license = license
+        self.numberOfParts = numberOfParts
+        self.firstPartApiLink = firstPartApiLink
+        self.lastPartApiLink = lastPartApiLink
+        self.parts = parts
+    }
+}
+
+/// Defines the schema for the place that a text was produced, such as where a sermon was preached.
+public struct AuthorTextLocation: Codable, Hashable, Sendable {
+    /// The name of the place, for example `Grace Community Church`.
+    public var name: String
+
+    /// The city or town.
+    public var locality: String?
+
+    /// The state, province or region.
+    public var region: String?
+
+    /// The ISO 3166-1 alpha-2 country code, e.g. `US`.
+    public var country: String?
+
+    /// The latitude in WGS 84 decimal degrees.
+    public var latitude: Double?
+
+    /// The longitude in WGS 84 decimal degrees.
+    public var longitude: Double?
+
+    public init(
+        name: String,
+        locality: String? = nil,
+        region: String? = nil,
+        country: String? = nil,
+        latitude: Double? = nil,
+        longitude: Double? = nil
+    ) {
+        self.name = name
+        self.locality = locality
+        self.region = region
+        self.country = country
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
+/// Defines the schema for an author that is credited.
+public struct AuthorCredit: Codable, Hashable, Sendable {
+    /// The ID of the credited author. Matches an author in `/api/available_authors.json`.
+    public var id: String
+
+    /// The name of the credited author.
+    public var name: String
+
+    /// The role of the author, for example `speaker`, `author`, `translator`, `interpreter` or `editor`. Free text: clients should accept roles they do not know. Omitted if no role was given.
+    public var role: String?
+
+    public init(
+        id: String,
+        name: String,
+        role: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.role = role
+    }
+}
+
+/// Defines the schema for the link from a translated text to the original text that it translates.
+public struct AuthorTextTranslationOf: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the original text.
+    public var authorId: String
+
+    /// The ID of the original text.
+    public var id: String
+
+    /// The API link to the first part of the original text.
+    public var link: String
+
+    public init(
+        authorId: String,
+        id: String,
+        link: String
+    ) {
+        self.authorId = authorId
+        self.id = id
+        self.link = link
+    }
+}
+
+/// Defines the schema for a translation of a text, as listed on the original text.
+public struct AuthorTextTranslation: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the translation.
+    public var authorId: String
+
+    /// The ID of the translated text.
+    public var id: String
+
+    /// The title of the translated text.
+    public var title: String
+
+    /// The primary language of the translated text (ISO 639-3).
+    public var language: String
+
+    /// The API link to the first part of the translation.
+    public var link: String
+
+    public init(
+        authorId: String,
+        id: String,
+        title: String,
+        language: String,
+        link: String
+    ) {
+        self.authorId = authorId
+        self.id = id
+        self.title = title
+        self.language = language
+        self.link = link
+    }
+}
+
+/// Defines the schema for a part, as listed on its text.
+public struct AuthorTextPartSummary: Codable, Hashable, Sendable {
+    /// The number of the part, starting at 1.
+    public var number: Int
+
+    /// The title of the part. Omitted if it has none.
+    public var title: String?
+
+    /// Whether the part has text. False for an audio-only part, which has audio but no transcript yet.
+    public var hasText: Bool
+
+    /// The API link to the part.
+    public var link: String
+
+    public init(
+        number: Int,
+        title: String? = nil,
+        hasText: Bool,
+        link: String
+    ) {
+        self.number = number
+        self.title = title
+        self.hasText = hasText
+        self.link = link
+    }
+}
+
+/// Defines the schema for a short summary of a text that is owned by another author.
+public struct AuthorTextSummary: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the text.
+    public var authorId: String
+
+    /// The ID of the text.
+    public var id: String
+
+    /// The title of the text.
+    public var title: String
+
+    /// When the text was produced (ISO 8601), or null.
+    public var date: String?
+
+    /// The API link to the first part of the text.
+    public var link: String
+
+    public init(
+        authorId: String,
+        id: String,
+        title: String,
+        date: String? = nil,
+        link: String
+    ) {
+        self.authorId = authorId
+        self.id = id
+        self.title = title
+        self.date = date
+        self.link = link
+    }
+}
+
+/// Defines the schema for a part of a text. Maps to the /api/t/{author}/{id}/{partNumber}.json endpoint.
+public struct AuthorTextPart: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the text.
+    public var authorId: String
+
+    /// The ID of the text.
+    public var textId: String
+
+    /// The number of the part, starting at 1.
+    public var number: Int
+
+    /// The title of the part. Omitted if it has none.
+    public var title: String?
+
+    /// The information about the text that the part belongs to.
+    public var text: AuthorTextInfo
+
+    /// The authors credited in this part, in credit order.
+    public var authors: [AuthorCredit]
+
+    /// When this part was produced (ISO 8601): the part's own date, or the text's. Null when unknown.
+    public var date: String?
+
+    /// Where this part was produced: the part's own location, or the text's. Null when unknown.
+    public var location: AuthorTextLocation?
+
+    /// Whether the part has text. False for an audio-only part, whose content is empty until a transcript is added.
+    public var hasText: Bool
+
+    /// The content of the part, as blocks. Skip blocks whose type you do not know.
+    public var content: [AuthorTextContent]
+
+    /// The API link to this part.
+    public var thisPartLink: String
+
+    /// The API link to the next part. Null on the last part.
+    public var nextPartApiLink: String?
+
+    /// The API link to the previous part. Null on the first part.
+    public var previousPartApiLink: String?
+
+    /// The audio files for this part, keyed by audio ID. Empty when there are none.
+    public var thisPartAudioLinks: AuthorTextPartAudioLinks
+
+    /// The word-level timings files for this part, keyed by audio ID. Empty when there are none.
+    public var thisPartAudioTimings: AuthorTextPartAudioTimingsLinks
+
+    /// Information about each audio of this part, keyed by audio ID.
+    public var thisPartAudio: [String: AuthorTextPartAudio]
+
+    /// The audio files for the next part. Null on the last part.
+    public var nextPartAudioLinks: AuthorTextPartAudioLinks?
+
+    /// The timings files for the next part. Null on the last part.
+    public var nextPartAudioTimings: AuthorTextPartAudioTimingsLinks?
+
+    /// The audio files for the previous part. Null on the first part.
+    public var previousPartAudioLinks: AuthorTextPartAudioLinks?
+
+    /// The timings files for the previous part. Null on the first part.
+    public var previousPartAudioTimings: AuthorTextPartAudioTimingsLinks?
+
+    /// When the text is a translation, the API link to the part with the same number in the original. Null otherwise.
+    public var translationOfPartLink: String?
+
+    /// Maps `{authorId}/{id}` of each translation of the text to its part with the same number. Empty when there are none.
+    public var translationPartLinks: [String: String]
+
+    public init(
+        authorId: String,
+        textId: String,
+        number: Int,
+        title: String? = nil,
+        text: AuthorTextInfo,
+        authors: [AuthorCredit],
+        date: String? = nil,
+        location: AuthorTextLocation? = nil,
+        hasText: Bool,
+        content: [AuthorTextContent],
+        thisPartLink: String,
+        nextPartApiLink: String? = nil,
+        previousPartApiLink: String? = nil,
+        thisPartAudioLinks: AuthorTextPartAudioLinks,
+        thisPartAudioTimings: AuthorTextPartAudioTimingsLinks,
+        thisPartAudio: [String: AuthorTextPartAudio],
+        nextPartAudioLinks: AuthorTextPartAudioLinks? = nil,
+        nextPartAudioTimings: AuthorTextPartAudioTimingsLinks? = nil,
+        previousPartAudioLinks: AuthorTextPartAudioLinks? = nil,
+        previousPartAudioTimings: AuthorTextPartAudioTimingsLinks? = nil,
+        translationOfPartLink: String? = nil,
+        translationPartLinks: [String: String]
+    ) {
+        self.authorId = authorId
+        self.textId = textId
+        self.number = number
+        self.title = title
+        self.text = text
+        self.authors = authors
+        self.date = date
+        self.location = location
+        self.hasText = hasText
+        self.content = content
+        self.thisPartLink = thisPartLink
+        self.nextPartApiLink = nextPartApiLink
+        self.previousPartApiLink = previousPartApiLink
+        self.thisPartAudioLinks = thisPartAudioLinks
+        self.thisPartAudioTimings = thisPartAudioTimings
+        self.thisPartAudio = thisPartAudio
+        self.nextPartAudioLinks = nextPartAudioLinks
+        self.nextPartAudioTimings = nextPartAudioTimings
+        self.previousPartAudioLinks = previousPartAudioLinks
+        self.previousPartAudioTimings = previousPartAudioTimings
+        self.translationOfPartLink = translationOfPartLink
+        self.translationPartLinks = translationPartLinks
+    }
+}
+
+/// Defines the schema for the information about a text, without its list of parts.
+public struct AuthorTextInfo: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the text.
+    public var authorId: String
+
+    /// The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+    public var id: String
+
+    /// The title of the text.
+    public var title: String
+
+    /// A description of the text. Omitted if there is none.
+    public var description: String?
+
+    /// The primary language of the text, as an ISO 639-3 code.
+    public var language: String
+
+    /// The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.
+    public var additionalLanguages: [String]
+
+    /// The direction that the primary language is written in.
+    public var textDirection: TextDirection
+
+    /// When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.
+    public var date: String?
+
+    /// Where the text was produced. Null when unknown.
+    public var location: AuthorTextLocation?
+
+    /// The authors credited in any part of the text, each once, in order of first appearance.
+    public var authors: [AuthorCredit]
+
+    /// The original text, when this text is a translation of it. Null for texts that are not translations.
+    public var translationOf: AuthorTextTranslationOf?
+
+    /// The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.
+    public var translations: [AuthorTextTranslation]
+
+    /// The URL of the license for the text.
+    public var licenseUrl: String
+
+    /// The API-added notes for the license.
+    public var licenseNotes: String?
+
+    /// The notice that should be displayed when displaying the text.
+    public var licenseNotice: String?
+
+    /// The structured license terms for the text, if known.
+    public var license: License?
+
+    /// The number of parts in the text. Parts are numbered from 1 to numberOfParts.
+    public var numberOfParts: Int
+
+    /// The API link to the first part.
+    public var firstPartApiLink: String
+
+    /// The API link to the last part.
+    public var lastPartApiLink: String
+
+    public init(
+        authorId: String,
+        id: String,
+        title: String,
+        description: String? = nil,
+        language: String,
+        additionalLanguages: [String],
+        textDirection: TextDirection,
+        date: String? = nil,
+        location: AuthorTextLocation? = nil,
+        authors: [AuthorCredit],
+        translationOf: AuthorTextTranslationOf? = nil,
+        translations: [AuthorTextTranslation],
+        licenseUrl: String,
+        licenseNotes: String? = nil,
+        licenseNotice: String? = nil,
+        license: License? = nil,
+        numberOfParts: Int,
+        firstPartApiLink: String,
+        lastPartApiLink: String
+    ) {
+        self.authorId = authorId
+        self.id = id
+        self.title = title
+        self.description = description
+        self.language = language
+        self.additionalLanguages = additionalLanguages
+        self.textDirection = textDirection
+        self.date = date
+        self.location = location
+        self.authors = authors
+        self.translationOf = translationOf
+        self.translations = translations
+        self.licenseUrl = licenseUrl
+        self.licenseNotes = licenseNotes
+        self.licenseNotice = licenseNotice
+        self.license = license
+        self.numberOfParts = numberOfParts
+        self.firstPartApiLink = firstPartApiLink
+        self.lastPartApiLink = lastPartApiLink
+    }
+}
+
+/// Defines a block of text content. Only `paragraph` exists today. More block types will be added: skip any block whose `type` you do not know.
+public enum AuthorTextContent: Codable, Hashable, Sendable {
+    case paragraph(AuthorTextParagraph)
+    /// A value that this version of the SDK doesn't know about.
+    case unknown(JSONValue)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyCodingKey.self)
+        let discriminator = try container.decodeIfPresent(String.self, forKey: AnyCodingKey("type"))
+        switch discriminator ?? "" {
+        case "paragraph":
+            self = .paragraph(try AuthorTextParagraph(from: decoder))
+        default:
+            self = .unknown(try JSONValue(from: decoder))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        switch self {
+        case .paragraph(let value):
+            try value.encode(to: encoder)
+        case .unknown(let value):
+            try value.encode(to: encoder)
+        }
+    }
+}
+
+/// Defines the schema for a paragraph of a text.
+public struct AuthorTextParagraph: Codable, Hashable, Sendable {
+    public var type: String
+
+    /// The content of the paragraph: strings and line breaks. Render an unknown object that has a string `text` as that text, and ignore other unknown objects.
+    public var content: [Content]
+
+    public init(
+        type: String = "paragraph",
+        content: [Content]
+    ) {
+        self.type = type
+        self.content = content
+    }
+
+    public enum Content: Codable, Hashable, Sendable {
+        case text(String)
+        case inlineLineBreak(InlineLineBreak)
+        /// A value that this version of the SDK doesn't know about.
+        case unknown(JSONValue)
+
+        public init(from decoder: Decoder) throws {
+            if let value = try? decoder.singleValueContainer().decode(String.self) {
+                self = .text(value)
+                return
+            }
+            if let container = try? decoder.container(keyedBy: AnyCodingKey.self) {
+                if container.contains(AnyCodingKey("lineBreak")) {
+                    self = .inlineLineBreak(try InlineLineBreak(from: decoder))
+                    return
+                }
+            }
+            self = .unknown(try JSONValue(from: decoder))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            switch self {
+            case .text(let value):
+                var container = encoder.singleValueContainer()
+                try container.encode(value)
+            case .inlineLineBreak(let value):
+                try value.encode(to: encoder)
+            case .unknown(let value):
+                try value.encode(to: encoder)
+            }
+        }
+    }
+}
+
+/// Maps an audio ID (for example `original`) to the URL of that audio file for the part. Has the same shape as the audio links of a chapter.
+public typealias AuthorTextPartAudioLinks = [String: String]
+
+/// Maps an audio ID to the API link of the word-level timings file for that audio of the part.
+public typealias AuthorTextPartAudioTimingsLinks = [String: String]
+
+/// Defines the schema for information about one audio of a part.
+public struct AuthorTextPartAudio: Codable, Hashable, Sendable {
+    /// The language spoken in the audio (ISO 639-3). Omitted if not given.
+    public var language: String?
+
+    /// The length of the audio in seconds. Omitted if not known.
+    public var durationSeconds: Double?
+
+    /// True for the recording that the part's text is a transcript of. At most one audio per part has it.
+    public var isTranscriptSource: Bool?
+
+    public init(
+        language: String? = nil,
+        durationSeconds: Double? = nil,
+        isTranscriptSource: Bool? = nil
+    ) {
+        self.language = language
+        self.durationSeconds = durationSeconds
+        self.isTranscriptSource = isTranscriptSource
+    }
+}
+
+/// Defines the schema for the word-level audio timings of a part, for one audio. Maps to the /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json endpoint.
+public struct AuthorTextPartAudioTimings: Codable, Hashable, Sendable {
+    /// The ID of the author that owns the text.
+    public var authorId: String
+
+    /// The ID of the text.
+    public var textId: String
+
+    /// The number of the part.
+    public var partNumber: Int
+
+    /// The ID of the audio that the timings are for.
+    public var audio: String
+
+    /// The URL of the audio file that the timings are for.
+    public var audioLink: String
+
+    /// The API link to the part.
+    public var thisPartLink: String
+
+    /// The API link to the next part. Null on the last part.
+    public var nextPartLink: String?
+
+    /// The API link to the previous part. Null on the first part.
+    public var previousPartLink: String?
+
+    /// The API link to this timings file.
+    public var thisPartAudioTimingsLink: String
+
+    /// The timed words, in the order they appear in the text. Ranges do not overlap and startTime never decreases. Words can be left untimed.
+    public var words: [AuthorTextWordTiming]
+
+    /// The startTime of the first timed word in each block of the part's content, or null if none of its words are timed. Has one entry per block.
+    public var blocks: [Double?]
+
+    public init(
+        authorId: String,
+        textId: String,
+        partNumber: Int,
+        audio: String,
+        audioLink: String,
+        thisPartLink: String,
+        nextPartLink: String? = nil,
+        previousPartLink: String? = nil,
+        thisPartAudioTimingsLink: String,
+        words: [AuthorTextWordTiming],
+        blocks: [Double?]
+    ) {
+        self.authorId = authorId
+        self.textId = textId
+        self.partNumber = partNumber
+        self.audio = audio
+        self.audioLink = audioLink
+        self.thisPartLink = thisPartLink
+        self.nextPartLink = nextPartLink
+        self.previousPartLink = previousPartLink
+        self.thisPartAudioTimingsLink = thisPartAudioTimingsLink
+        self.words = words
+        self.blocks = blocks
+    }
+}
+
+/// Defines the schema for the timing of a word in a part's audio. The word is located by a range of characters in one item of the part's content.
+public struct AuthorTextWordTiming: Codable, Hashable, Sendable {
+    /// The index of the block in the part's content.
+    public var block: Int
+
+    /// The index of the item in that block's content. The item is a string (or an object with a string `text`).
+    public var item: Int
+
+    /// The index of the word's first character in the item's text, in UTF-16 code units.
+    public var start: Int
+
+    /// The index after the word's last character, in UTF-16 code units. text.slice(start, end) is the word.
+    public var end: Int
+
+    /// When the word starts, in seconds from the start of the audio file.
+    public var startTime: Double
+
+    /// When the word ends, in seconds from the start of the audio file.
+    public var endTime: Double
+
+    public init(
+        block: Int,
+        item: Int,
+        start: Int,
+        end: Int,
+        startTime: Double,
+        endTime: Double
+    ) {
+        self.block = block
+        self.item = item
+        self.start = start
+        self.end = end
+        self.startTime = startTime
+        self.endTime = endTime
+    }
+}
+
+public struct GetSpurgeonSermonsResponse: Codable, Hashable, Sendable {
+    public var id: String
+
+    public var title: String
+
+    public var catalogUrl: String
+
+    public init(
+        id: String = "spurgeon-sermons",
+        title: String,
+        catalogUrl: String
+    ) {
+        self.id = id
+        self.title = title
+        self.catalogUrl = catalogUrl
+    }
+}
+
 public enum ApiDatasetBookChapterResponse: Codable, Hashable, Sendable {
     case datasetBookChapter(ApiDatasetBookChapter)
     case datasetEntityBookChapter(ApiDatasetEntityBookChapter)

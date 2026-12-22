@@ -2653,3 +2653,671 @@ export const SimpleTranslationBookChapterWordsSchema = z
 export type SimpleTranslationBookChapterWords = z.infer<
     typeof SimpleTranslationBookChapterWordsSchema
 >;
+
+/*
+ * Author texts
+ *
+ * Texts that aren't aligned to the Bible's books and chapters (sermons, talks, essays, series),
+ * grouped by the author that owns them. See openspec/changes/add-author-texts.
+ */
+
+/**
+ * Defines a Zod schema for an author of texts.
+ * Maps to an entry in the /api/available_authors.json endpoint.
+ */
+export const AuthorSchema = z
+    .object({
+        id: z.string().meta({
+            description:
+                'The ID of the author. Matches `^[a-z0-9][a-z0-9_-]*$`.',
+        }),
+        name: z.string().meta({
+            description: 'The name of the author.',
+        }),
+        website: z.string().optional().meta({
+            description: "The author's website. Omitted if there is none.",
+        }),
+        description: z.string().optional().meta({
+            description:
+                'A short description of the author. Omitted if there is none.',
+        }),
+        imageUrl: z.string().optional().meta({
+            description:
+                'The URL of an image of the author. Omitted if there is none.',
+        }),
+        numberOfTexts: z.number().meta({
+            description:
+                'The number of texts that the author owns. Texts that only credit the author are not counted.',
+        }),
+        listOfTextsApiLink: z.string().meta({
+            description:
+                "The API link to the author's list of texts (`/api/t/{author}/texts.json`).",
+        }),
+    })
+    .meta({
+        id: 'Author',
+        description:
+            'Defines the schema for an author of texts. An author can own texts, be credited in texts that other authors own, or both.',
+    });
+
+export type Author = z.infer<typeof AuthorSchema>;
+
+/**
+ * Defines a Zod schema for an author that is credited in a text.
+ */
+export const AuthorCreditSchema = z
+    .object({
+        id: z.string().meta({
+            description:
+                'The ID of the credited author. Matches an author in `/api/available_authors.json`.',
+        }),
+        name: z.string().meta({
+            description: 'The name of the credited author.',
+        }),
+        role: z.string().optional().meta({
+            description:
+                'The role of the author, for example `speaker`, `author`, `translator`, `interpreter` or `editor`. Free text: clients should accept roles they do not know. Omitted if no role was given.',
+        }),
+    })
+    .meta({
+        id: 'AuthorCredit',
+        description: 'Defines the schema for an author that is credited.',
+    });
+
+export type AuthorCredit = z.infer<typeof AuthorCreditSchema>;
+
+/**
+ * Defines a Zod schema for the place that a text was produced.
+ */
+export const AuthorTextLocationSchema = z
+    .object({
+        name: z.string().meta({
+            description:
+                'The name of the place, for example `Grace Community Church`.',
+        }),
+        locality: z.string().optional().meta({
+            description: 'The city or town.',
+        }),
+        region: z.string().optional().meta({
+            description: 'The state, province or region.',
+        }),
+        country: z.string().optional().meta({
+            description: 'The ISO 3166-1 alpha-2 country code, e.g. `US`.',
+        }),
+        latitude: z.number().optional().meta({
+            description: 'The latitude in WGS 84 decimal degrees.',
+        }),
+        longitude: z.number().optional().meta({
+            description: 'The longitude in WGS 84 decimal degrees.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextLocation',
+        description:
+            'Defines the schema for the place that a text was produced, such as where a sermon was preached.',
+    });
+
+export type AuthorTextLocation = z.infer<typeof AuthorTextLocationSchema>;
+
+/**
+ * Defines a Zod schema for the link from a translation to the text that it translates.
+ */
+export const AuthorTextTranslationOfSchema = z
+    .object({
+        authorId: z.string().meta({
+            description: 'The ID of the author that owns the original text.',
+        }),
+        id: z.string().meta({
+            description: 'The ID of the original text.',
+        }),
+        link: z.string().meta({
+            description: 'The API link to the first part of the original text.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextTranslationOf',
+        description:
+            'Defines the schema for the link from a translated text to the original text that it translates.',
+    });
+
+export type AuthorTextTranslationOf = z.infer<
+    typeof AuthorTextTranslationOfSchema
+>;
+
+/**
+ * Defines a Zod schema for a translation of a text, as listed on the original text.
+ */
+export const AuthorTextTranslationSchema = z
+    .object({
+        authorId: z.string().meta({
+            description: 'The ID of the author that owns the translation.',
+        }),
+        id: z.string().meta({
+            description: 'The ID of the translated text.',
+        }),
+        title: z.string().meta({
+            description: 'The title of the translated text.',
+        }),
+        language: z.string().meta({
+            description:
+                'The primary language of the translated text (ISO 639-3).',
+        }),
+        link: z.string().meta({
+            description: 'The API link to the first part of the translation.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextTranslation',
+        description:
+            'Defines the schema for a translation of a text, as listed on the original text.',
+    });
+
+export type AuthorTextTranslation = z.infer<typeof AuthorTextTranslationSchema>;
+
+/**
+ * Defines a Zod schema for a part, as listed on its text.
+ */
+export const AuthorTextPartSummarySchema = z
+    .object({
+        number: z.number().meta({
+            description: 'The number of the part, starting at 1.',
+        }),
+        title: z.string().optional().meta({
+            description: 'The title of the part. Omitted if it has none.',
+        }),
+        hasText: z.boolean().meta({
+            description:
+                'Whether the part has text. False for an audio-only part, which has audio but no transcript yet.',
+        }),
+        link: z.string().meta({
+            description: 'The API link to the part.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextPartSummary',
+        description: 'Defines the schema for a part, as listed on its text.',
+    });
+
+export type AuthorTextPartSummary = z.infer<typeof AuthorTextPartSummarySchema>;
+
+/**
+ * Defines a Zod schema for the information about a text.
+ */
+export const AuthorTextInfoSchema = z
+    .object({
+        authorId: z.string().meta({
+            description: 'The ID of the author that owns the text.',
+        }),
+        id: z.string().meta({
+            description:
+                'The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.',
+        }),
+        title: z.string().meta({
+            description: 'The title of the text.',
+        }),
+        description: z.string().optional().meta({
+            description: 'A description of the text. Omitted if there is none.',
+        }),
+        language: z.string().meta({
+            description:
+                'The primary language of the text, as an ISO 639-3 code.',
+        }),
+        additionalLanguages: z.array(z.string()).meta({
+            description:
+                'The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.',
+        }),
+        textDirection: z.enum(['ltr', 'rtl']).meta({
+            description:
+                'The direction that the primary language is written in.',
+        }),
+        date: z.string().nullable().meta({
+            description:
+                'When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.',
+        }),
+        location: z
+            .lazy(() => AuthorTextLocationSchema)
+            .nullable()
+            .meta({
+                description: 'Where the text was produced. Null when unknown.',
+            }),
+        authors: z.array(z.lazy(() => AuthorCreditSchema)).meta({
+            description:
+                'The authors credited in any part of the text, each once, in order of first appearance.',
+        }),
+        translationOf: z
+            .lazy(() => AuthorTextTranslationOfSchema)
+            .nullable()
+            .meta({
+                description:
+                    'The original text, when this text is a translation of it. Null for texts that are not translations.',
+            }),
+        translations: z.array(z.lazy(() => AuthorTextTranslationSchema)).meta({
+            description:
+                'The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.',
+        }),
+        licenseUrl: z.string().meta({
+            description: 'The URL of the license for the text.',
+        }),
+        licenseNotes: z.string().nullable().optional().meta({
+            description: 'The API-added notes for the license.',
+        }),
+        licenseNotice: z.string().nullable().optional().meta({
+            description:
+                'The notice that should be displayed when displaying the text.',
+        }),
+        license: LicenseSchema.nullable().optional().meta({
+            description: 'The structured license terms for the text, if known.',
+        }),
+        numberOfParts: z.number().meta({
+            description:
+                'The number of parts in the text. Parts are numbered from 1 to numberOfParts.',
+        }),
+        firstPartApiLink: z.string().meta({
+            description: 'The API link to the first part.',
+        }),
+        lastPartApiLink: z.string().meta({
+            description: 'The API link to the last part.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextInfo',
+        description:
+            'Defines the schema for the information about a text, without its list of parts.',
+    });
+
+export type AuthorTextInfo = z.infer<typeof AuthorTextInfoSchema>;
+
+/**
+ * Defines a Zod schema for a text, including its list of parts.
+ */
+export const AuthorTextSchema = AuthorTextInfoSchema.extend({
+    parts: z.array(z.lazy(() => AuthorTextPartSummarySchema)).meta({
+        description: 'The parts of the text, in order.',
+    }),
+}).meta({
+    id: 'AuthorText',
+    description:
+        'Defines the schema for a text: one work, such as a sermon, talk, essay or series, made of one or more parts.',
+});
+
+export type AuthorText = z.infer<typeof AuthorTextSchema>;
+
+/**
+ * Defines a Zod schema for a text that credits an author but is owned by another author.
+ */
+export const AuthorTextSummarySchema = z
+    .object({
+        authorId: z.string().meta({
+            description: 'The ID of the author that owns the text.',
+        }),
+        id: z.string().meta({
+            description: 'The ID of the text.',
+        }),
+        title: z.string().meta({
+            description: 'The title of the text.',
+        }),
+        date: z.string().nullable().meta({
+            description: 'When the text was produced (ISO 8601), or null.',
+        }),
+        link: z.string().meta({
+            description: 'The API link to the first part of the text.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextSummary',
+        description:
+            'Defines the schema for a short summary of a text that is owned by another author.',
+    });
+
+export type AuthorTextSummary = z.infer<typeof AuthorTextSummarySchema>;
+
+/**
+ * Defines a Zod schema for a paragraph of a text.
+ */
+export const AuthorTextParagraphSchema = z
+    .object({
+        type: z.literal('paragraph'),
+        content: z
+            .array(z.union([z.string(), z.lazy(() => InlineLineBreakSchema)]))
+            .meta({
+                description:
+                    'The content of the paragraph: strings and line breaks. Render an unknown object that has a string `text` as that text, and ignore other unknown objects.',
+            }),
+    })
+    .meta({
+        id: 'AuthorTextParagraph',
+        description: 'Defines the schema for a paragraph of a text.',
+    });
+
+export type AuthorTextParagraph = z.infer<typeof AuthorTextParagraphSchema>;
+
+/**
+ * Defines a Zod schema for a block of text content.
+ * More block types will be added: clients must skip block types they do not know.
+ */
+export const AuthorTextContentSchema = z
+    .discriminatedUnion('type', [AuthorTextParagraphSchema])
+    .meta({
+        id: 'AuthorTextContent',
+        description:
+            'Defines a block of text content. Only `paragraph` exists today. More block types will be added: skip any block whose `type` you do not know.',
+    });
+
+export type AuthorTextContent = z.infer<typeof AuthorTextContentSchema>;
+
+/**
+ * Defines a Zod schema for the audio links of a part.
+ */
+export const AuthorTextPartAudioLinksSchema = z
+    .record(z.string(), z.string())
+    .meta({
+        id: 'AuthorTextPartAudioLinks',
+        description:
+            'Maps an audio ID (for example `original`) to the URL of that audio file for the part. Has the same shape as the audio links of a chapter.',
+    });
+
+export type AuthorTextPartAudioLinks = z.infer<
+    typeof AuthorTextPartAudioLinksSchema
+>;
+
+/**
+ * Defines a Zod schema for the audio timings links of a part.
+ */
+export const AuthorTextPartAudioTimingsLinksSchema = z
+    .record(z.string(), z.string())
+    .meta({
+        id: 'AuthorTextPartAudioTimingsLinks',
+        description:
+            'Maps an audio ID to the API link of the word-level timings file for that audio of the part.',
+    });
+
+export type AuthorTextPartAudioTimingsLinks = z.infer<
+    typeof AuthorTextPartAudioTimingsLinksSchema
+>;
+
+/**
+ * Defines a Zod schema for the information about one audio of a part.
+ */
+export const AuthorTextPartAudioSchema = z
+    .object({
+        language: z.string().optional().meta({
+            description:
+                'The language spoken in the audio (ISO 639-3). Omitted if not given.',
+        }),
+        durationSeconds: z.number().optional().meta({
+            description:
+                'The length of the audio in seconds. Omitted if not known.',
+        }),
+        isTranscriptSource: z.boolean().optional().meta({
+            description:
+                "True for the recording that the part's text is a transcript of. At most one audio per part has it.",
+        }),
+    })
+    .meta({
+        id: 'AuthorTextPartAudio',
+        description:
+            'Defines the schema for information about one audio of a part.',
+    });
+
+export type AuthorTextPartAudio = z.infer<typeof AuthorTextPartAudioSchema>;
+
+/**
+ * Defines a Zod schema for the timing of a word in a part's audio.
+ */
+export const AuthorTextWordTimingSchema = z
+    .object({
+        block: z.number().meta({
+            description: "The index of the block in the part's content.",
+        }),
+        item: z.number().meta({
+            description:
+                "The index of the item in that block's content. The item is a string (or an object with a string `text`).",
+        }),
+        start: z.number().meta({
+            description:
+                "The index of the word's first character in the item's text, in UTF-16 code units.",
+        }),
+        end: z.number().meta({
+            description:
+                "The index after the word's last character, in UTF-16 code units. text.slice(start, end) is the word.",
+        }),
+        startTime: z.number().meta({
+            description:
+                'When the word starts, in seconds from the start of the audio file.',
+        }),
+        endTime: z.number().meta({
+            description:
+                'When the word ends, in seconds from the start of the audio file.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextWordTiming',
+        description:
+            "Defines the schema for the timing of a word in a part's audio. The word is located by a range of characters in one item of the part's content.",
+    });
+
+export type AuthorTextWordTiming = z.infer<typeof AuthorTextWordTimingSchema>;
+
+/**
+ * Defines a Zod schema for a part of a text.
+ * Maps to the /api/t/{author}/{id}/{partNumber}.json endpoint.
+ */
+export const AuthorTextPartSchema = z
+    .object({
+        authorId: z.string().meta({
+            description: 'The ID of the author that owns the text.',
+        }),
+        textId: z.string().meta({
+            description: 'The ID of the text.',
+        }),
+        number: z.number().meta({
+            description: 'The number of the part, starting at 1.',
+        }),
+        title: z.string().optional().meta({
+            description: 'The title of the part. Omitted if it has none.',
+        }),
+        text: z
+            .lazy(() => AuthorTextInfoSchema)
+            .meta({
+                description:
+                    'The information about the text that the part belongs to.',
+            }),
+        authors: z.array(z.lazy(() => AuthorCreditSchema)).meta({
+            description: 'The authors credited in this part, in credit order.',
+        }),
+        date: z.string().nullable().meta({
+            description:
+                "When this part was produced (ISO 8601): the part's own date, or the text's. Null when unknown.",
+        }),
+        location: z
+            .lazy(() => AuthorTextLocationSchema)
+            .nullable()
+            .meta({
+                description:
+                    "Where this part was produced: the part's own location, or the text's. Null when unknown.",
+            }),
+        hasText: z.boolean().meta({
+            description:
+                'Whether the part has text. False for an audio-only part, whose content is empty until a transcript is added.',
+        }),
+        content: z.array(z.lazy(() => AuthorTextContentSchema)).meta({
+            description:
+                'The content of the part, as blocks. Skip blocks whose type you do not know.',
+        }),
+        thisPartLink: z.string().meta({
+            description: 'The API link to this part.',
+        }),
+        nextPartApiLink: z.string().nullable().meta({
+            description:
+                'The API link to the next part. Null on the last part.',
+        }),
+        previousPartApiLink: z.string().nullable().meta({
+            description:
+                'The API link to the previous part. Null on the first part.',
+        }),
+        thisPartAudioLinks: z
+            .lazy(() => AuthorTextPartAudioLinksSchema)
+            .meta({
+                description:
+                    'The audio files for this part, keyed by audio ID. Empty when there are none.',
+            }),
+        thisPartAudioTimings: z
+            .lazy(() => AuthorTextPartAudioTimingsLinksSchema)
+            .meta({
+                description:
+                    'The word-level timings files for this part, keyed by audio ID. Empty when there are none.',
+            }),
+        thisPartAudio: z
+            .record(
+                z.string(),
+                z.lazy(() => AuthorTextPartAudioSchema)
+            )
+            .meta({
+                description:
+                    'Information about each audio of this part, keyed by audio ID.',
+            }),
+        nextPartAudioLinks: z
+            .lazy(() => AuthorTextPartAudioLinksSchema)
+            .nullable()
+            .meta({
+                description:
+                    'The audio files for the next part. Null on the last part.',
+            }),
+        nextPartAudioTimings: z
+            .lazy(() => AuthorTextPartAudioTimingsLinksSchema)
+            .nullable()
+            .meta({
+                description:
+                    'The timings files for the next part. Null on the last part.',
+            }),
+        previousPartAudioLinks: z
+            .lazy(() => AuthorTextPartAudioLinksSchema)
+            .nullable()
+            .meta({
+                description:
+                    'The audio files for the previous part. Null on the first part.',
+            }),
+        previousPartAudioTimings: z
+            .lazy(() => AuthorTextPartAudioTimingsLinksSchema)
+            .nullable()
+            .meta({
+                description:
+                    'The timings files for the previous part. Null on the first part.',
+            }),
+        translationOfPartLink: z.string().nullable().meta({
+            description:
+                'When the text is a translation, the API link to the part with the same number in the original. Null otherwise.',
+        }),
+        translationPartLinks: z.record(z.string(), z.string()).meta({
+            description:
+                'Maps `{authorId}/{id}` of each translation of the text to its part with the same number. Empty when there are none.',
+        }),
+    })
+    .meta({
+        id: 'AuthorTextPart',
+        description:
+            'Defines the schema for a part of a text. Maps to the /api/t/{author}/{id}/{partNumber}.json endpoint.',
+    });
+
+export type AuthorTextPart = z.infer<typeof AuthorTextPartSchema>;
+
+/**
+ * Defines a Zod schema for the word-level audio timings of a part.
+ * Maps to the /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json endpoint.
+ */
+export const AuthorTextPartAudioTimingsSchema = z
+    .object({
+        authorId: z.string().meta({
+            description: 'The ID of the author that owns the text.',
+        }),
+        textId: z.string().meta({
+            description: 'The ID of the text.',
+        }),
+        partNumber: z.number().meta({
+            description: 'The number of the part.',
+        }),
+        audio: z.string().meta({
+            description: 'The ID of the audio that the timings are for.',
+        }),
+        audioLink: z.string().meta({
+            description: 'The URL of the audio file that the timings are for.',
+        }),
+        thisPartLink: z.string().meta({
+            description: 'The API link to the part.',
+        }),
+        nextPartLink: z.string().nullable().meta({
+            description:
+                'The API link to the next part. Null on the last part.',
+        }),
+        previousPartLink: z.string().nullable().meta({
+            description:
+                'The API link to the previous part. Null on the first part.',
+        }),
+        thisPartAudioTimingsLink: z.string().meta({
+            description: 'The API link to this timings file.',
+        }),
+        words: z.array(z.lazy(() => AuthorTextWordTimingSchema)).meta({
+            description:
+                'The timed words, in the order they appear in the text. Ranges do not overlap and startTime never decreases. Words can be left untimed.',
+        }),
+        blocks: z.array(z.number().nullable()).meta({
+            description:
+                "The startTime of the first timed word in each block of the part's content, or null if none of its words are timed. Has one entry per block.",
+        }),
+    })
+    .meta({
+        id: 'AuthorTextPartAudioTimings',
+        description:
+            'Defines the schema for the word-level audio timings of a part, for one audio. Maps to the /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json endpoint.',
+    });
+
+export type AuthorTextPartAudioTimings = z.infer<
+    typeof AuthorTextPartAudioTimingsSchema
+>;
+
+/**
+ * The list of available authors.
+ * Maps to the /api/available_authors.json endpoint.
+ */
+export const ApiAvailableAuthorsSchema = z
+    .object({
+        authors: z.array(z.lazy(() => AuthorSchema)).meta({
+            description:
+                'The authors that own a text or are credited in one, sorted by ID.',
+        }),
+    })
+    .meta({
+        id: 'ApiAvailableAuthors',
+        description:
+            'The list of available authors. Maps to the /api/available_authors.json endpoint.',
+    });
+
+export type ApiAvailableAuthors = z.infer<typeof ApiAvailableAuthorsSchema>;
+
+/**
+ * The texts of an author.
+ * Maps to the /api/t/{author}/texts.json endpoint.
+ */
+export const ApiAuthorTextsSchema = z
+    .object({
+        author: z
+            .lazy(() => AuthorSchema)
+            .meta({
+                description: 'The author.',
+            }),
+        texts: z.array(z.lazy(() => AuthorTextSchema)).meta({
+            description:
+                'The texts that the author owns, newest first. Texts without a date come last, sorted by ID.',
+        }),
+        contributions: z.array(z.lazy(() => AuthorTextSummarySchema)).meta({
+            description:
+                'The texts owned by other authors that credit this author, newest first.',
+        }),
+    })
+    .meta({
+        id: 'ApiAuthorTexts',
+        description:
+            'The texts of an author. Maps to the /api/t/{author}/texts.json endpoint.',
+    });
+
+export type ApiAuthorTexts = z.infer<typeof ApiAuthorTextsSchema>;

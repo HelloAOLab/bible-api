@@ -354,6 +354,12 @@ const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
                             )
                     ),
                 },
+                // Translated docs only list the texts reference once it has been translated.
+                ...(existsSync(
+                    path.join(docsDir, prefix, 'reference', 'texts', 'README.md')
+                )
+                    ? [{ text: labels.nav.texts, link: 'texts/' }]
+                    : []),
                 'openapi',
             ],
         },

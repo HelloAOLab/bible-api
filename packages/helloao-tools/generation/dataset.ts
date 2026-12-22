@@ -23,6 +23,12 @@ import {
     DatasetPeopleGroup,
     DatasetLexiconEntry,
     DatasetCategory,
+    AuthorCredit,
+    AuthorTextContent,
+    AuthorTextLocation,
+    AuthorTextPartAudio,
+    AuthorTextWordTiming,
+    License,
 } from './common-types.js';
 import {
     bookIdMap as defaultBookIdMap,
@@ -64,6 +70,11 @@ export interface DatasetOutput {
      * The list of datasets that are available in the dataset.
      */
     datasets?: DatasetDataset[];
+
+    /**
+     * The list of authors (and their texts) that are available in the dataset.
+     */
+    authors?: DatasetAuthor[];
 
     parseMessages?: {
         [key: string]: ParseMessage[];
@@ -158,6 +169,114 @@ export interface DatasetDataset extends CommonDataset {
 
 export interface DatasetDatasetBook extends DatasetBook {
     chapters: DatasetBookChapter[];
+}
+
+/**
+ * Defines an author of texts that is used in the dataset.
+ * See openspec/changes/add-author-texts.
+ */
+export interface DatasetAuthor {
+    id: string;
+    name: string;
+    website?: string;
+    description?: string;
+    imageUrl?: string;
+
+    /**
+     * The texts that the author owns, newest first, then the ones without a date by ID.
+     */
+    texts: DatasetAuthorText[];
+
+    /**
+     * The texts owned by other authors that credit this author, newest first.
+     */
+    contributions: DatasetAuthorTextSummary[];
+}
+
+/**
+ * A text owned by another author, as listed on an author that it credits.
+ */
+export interface DatasetAuthorTextSummary {
+    authorId: string;
+    id: string;
+    title: string;
+    date: string | null;
+}
+
+/**
+ * A translation of a text, as listed on the original text.
+ */
+export interface DatasetAuthorTextTranslation {
+    authorId: string;
+    id: string;
+    title: string;
+    language: string;
+}
+
+/**
+ * Defines a text that is used in the dataset.
+ */
+export interface DatasetAuthorText {
+    id: string;
+    title: string;
+    description?: string;
+    language: string;
+    additionalLanguages: string[];
+    textDirection: 'ltr' | 'rtl';
+    date: string | null;
+    location: AuthorTextLocation | null;
+    translationOf: { authorId: string; id: string } | null;
+    translations: DatasetAuthorTextTranslation[];
+    licenseUrl: string;
+    licenseNotes?: string | null;
+    licenseNotice?: string | null;
+    license?: License | null;
+    parts: DatasetAuthorTextPart[];
+}
+
+/**
+ * Information about one audio of a part, including the URL of its file.
+ */
+export interface DatasetAuthorTextPartAudio extends AuthorTextPartAudio {
+    url: string;
+}
+
+/**
+ * Defines a part of a text that is used in the dataset.
+ */
+export interface DatasetAuthorTextPart {
+    number: number;
+    title?: string;
+
+    /**
+     * The date that applies to the part: its own, or the text's.
+     */
+    date: string | null;
+
+    /**
+     * The location that applies to the part: its own, or the text's.
+     */
+    location: AuthorTextLocation | null;
+
+    /**
+     * The authors credited in the part, in credit order.
+     */
+    authors: AuthorCredit[];
+
+    /**
+     * The content of the part. Null for an audio-only part.
+     */
+    content: AuthorTextContent[] | null;
+
+    /**
+     * The audio of the part, keyed by audio ID.
+     */
+    audio: Record<string, DatasetAuthorTextPartAudio>;
+
+    /**
+     * The word timings of the part, keyed by audio ID.
+     */
+    timings: Record<string, AuthorTextWordTiming[]>;
 }
 
 /**

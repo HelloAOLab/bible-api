@@ -31,6 +31,14 @@ This is the log of changes for the Free Use Bible API.
     -   `GET /api/c/{commentary}/complete.json`
     -   `GET /api/c/{commentary}/complete.simple.json` (simplified chapter format)
     -   Commentaries have new `completeCommentaryApiLink` and `simpleCompleteCommentaryApiLink` fields that link to them.
+-   Added author texts: sermons, talks, essays, and other texts that aren't aligned to the Bible's books and chapters, grouped by the author that owns them. See the [Texts reference](https://bible.helloao.org/docs/reference/texts/).
+    -   `GET /api/available_authors.json` lists the authors, including authors who are only credited in another author's text.
+    -   `GET /api/t/{author}/texts.json` lists an author's texts and the texts of other authors that credit them.
+    -   `GET /api/t/{author}/{text}/{partNumber}.json` gets a part of a text. A text has one or more parts, and each part can have text, audio, or both.
+    -   `GET /api/t/{author}/{text}/{partNumber}.{audio}.audioTimings.json` gets word-level audio timings for a part, so apps can highlight each word as it is spoken.
+    -   Texts have a date and a location (which each part can override), a primary language and additional languages, and credit many authors with roles (e.g. a speaker and an interpreter). A translation of a text is its own text with a link back to the original.
+    -   Part content is a list of paragraph blocks today. More block types and formatting will be added later: clients should skip blocks they don't know.
+-   Translations can't use the ID `t`, because `/api/t/` is where author texts are served.
 -   Fixed section headings (`\s`, `\s1`–`\s4`) in the middle of a verse being included in the verse text for translations imported from USX (including the BSB). They are now inline headings (`{ "heading": "..." }`), like they are for USFM. For example, the speaker headings in Song of Songs 1:4.
 -   Fixed words of Jesus (`wordsOfJesus`) and other character formatting ending early when the USFM source nests a character marker inside another one without the `+` prefix (e.g. `\add` inside `\wj` in BSB John 3:16–17). USFM imports now add the prefix to nested character markers before converting them to USX, following the [USFM nesting rules](https://ubsicap.github.io/usfm/characters/nesting.html).
 -   Fixed words of Jesus and other character formatting being lost after a verse marker when the USFM source closes it in a later verse (e.g. `\wj … \v 17 … \wj*` in some BSB editions, John 7:17–19), or opens it just before the verse marker (`\wj \v 16 …`). USFM imports now split character markers at verse markers before converting them to USX.
@@ -54,6 +62,8 @@ This is the log of changes for the Free Use Bible API.
 -   The `free-use-bible-api` client has new methods for the new datasets: `getDatasetVerses()`, `getDatasetCategories()`, `getDatasetCategory()`, `getDatasetLexicon()`, and `getDatasetLexiconEntry()`.
 -   The `free-use-bible-api` client has new `getVerseOfTheDay(date)` and `pickVerseOfTheDay(verses, date)` functions. The same date always gives the same verse, and verses don't repeat within a year. See [Picking a Verse of the Day](https://bible.helloao.org/docs/reference/datasets/#picking-a-verse-of-the-day).
 -   The `free-use-bible-api` client and the Kotlin and Swift SDKs have new `getCompleteCommentary()` and `getSimpleCompleteCommentary()` methods. Like the complete translation methods, they don't cache the response.
+-   The `free-use-bible-api` client and the Kotlin and Swift SDKs have new methods for author texts: `getAvailableAuthors()`, `getAuthorTexts()`, `getAuthorTextPart()`, and `getAuthorTextPartAudioTimings()`. The `free-use-bible-api` client and the Kotlin SDK also have `getAuthorTextWordText()`, which gets the text of a timed word, and the Kotlin SDK has `getNextPart()` and `getPreviousPart()`.
+    -   Kotlin and Swift decode text blocks and paragraph items that they don't know as unknown values instead of failing.
 -   `free-use-bible-api` client requests can be cancelled with an `AbortSignal` (`{ signal }`).
 -   The MCP server (`packages/seed-bible-mcp`) has a new `getVerseOfTheDay` tool.
 -   The MCP server (`packages/seed-bible-mcp`) now has a setup page. Opening its URL (`/` or `/mcp`) in a browser explains what it is and how to connect it to Claude, Claude Code, Codex, ChatGPT, VS Code, Cursor, and other apps. Apps that can add a server from their settings screens (Claude, ChatGPT, VS Code) are marked "No code" and lead with those steps. MCP clients and the JSON status response are unchanged.
@@ -61,8 +71,9 @@ This is the log of changes for the Free Use Bible API.
 
 ### :hammer_and_wrench: Tool Changes
 
+-   Added the `import-texts <dir>` command, which imports author texts from a directory of `author.json`, `text.json`, `.txt`, and word timings files, and checks all of them first. Word timings can come straight from an aligner such as WhisperX: the words are matched to the text, and the command reports how many words are untimed. See the [CLI README](./packages/helloao-cli/README.md#importing-author-texts).
 -   Added the `sync` command, which keeps a database and API up to date from a JSON config, importing and uploading only what changed. See the [CLI README](./packages/helloao-cli/README.md#keeping-an-api-up-to-date-with-sync).
-    -   Supports `api`, `history-globe`, and `verse-of-the-day` sources.
+    -   Supports `api`, `history-globe`, `texts`, and `verse-of-the-day` sources.
     -   Supports `typesense` destinations, which upload the verses of every translation (or only the listed ones) to a Typesense instance, uploading only translations that changed and deleting the verses of removed translations.
     -   Warns about items in the database that no source provides.
 -   Added `import-verse-of-the-day` and `review-verse-of-the-day` commands. The verse list and `getVerseOfTheDay()` are also exported from `@helloao/tools`.
