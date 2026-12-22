@@ -243,7 +243,6 @@ export function hashCommentaryProfile(
 export function hashCommentary(
     commentary: Omit<Commentary, 'textDirection'> & {
         readonly textDirection: string;
-        readonly licenseNotice?: string | null | undefined;
     },
     bookHashes: readonly string[],
     profileHashes: readonly string[],
@@ -482,6 +481,9 @@ function prepareCommentary(
         website: commentary.website,
         licenseUrl: commentary.licenseUrl,
         licenseNotes: commentary.licenseNotes ?? null,
+        ...(commentary.licenseNotice
+            ? { licenseNotice: commentary.licenseNotice }
+            : {}),
         englishName: commentary.englishName,
         language: commentary.language,
         textDirection: commentary.textDirection,

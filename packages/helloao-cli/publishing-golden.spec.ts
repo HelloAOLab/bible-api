@@ -312,6 +312,7 @@ describe('publishing items from the database', () => {
             {
                 ...metadata,
                 id: 'comment',
+                licenseNotice: 'Commentary notice',
                 name: 'Commentary',
                 englishName: 'Commentary',
                 books: [
@@ -417,6 +418,10 @@ describe('publishing items from the database', () => {
             const direct = prepareDatasetForPublishing(source);
             const fromDatabase = prepareDatasetForPublishing(loaded, hashText);
             expect(JSON.stringify(fromDatabase)).toBe(JSON.stringify(direct));
+
+            expect(fromDatabase.commentaries[0]!.licenseNotice).toBe(
+                'Commentary notice'
+            );
 
             // The CLI detects changes with the same hashes that it publishes.
             const storedHash = (table: string) =>

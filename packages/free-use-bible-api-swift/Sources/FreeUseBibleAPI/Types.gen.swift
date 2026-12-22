@@ -2017,6 +2017,9 @@ public struct ApiCommentary: Codable, Hashable, Sendable {
     /// The API-added notes for the license.
     public var licenseNotes: String?
 
+    /// The notice that should be displayed when displaying content from the commentary.
+    public var licenseNotice: String?
+
     /// The English name for the commentary.
     public var englishName: String
 
@@ -2067,6 +2070,7 @@ public struct ApiCommentary: Codable, Hashable, Sendable {
         website: String,
         licenseUrl: String,
         licenseNotes: String? = nil,
+        licenseNotice: String? = nil,
         englishName: String,
         language: String,
         textDirection: TextDirection,
@@ -2088,6 +2092,7 @@ public struct ApiCommentary: Codable, Hashable, Sendable {
         self.website = website
         self.licenseUrl = licenseUrl
         self.licenseNotes = licenseNotes
+        self.licenseNotice = licenseNotice
         self.englishName = englishName
         self.language = language
         self.textDirection = textDirection

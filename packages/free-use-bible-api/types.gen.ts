@@ -1339,6 +1339,10 @@ export type ApiCommentary = {
      */
     licenseNotes?: string | null;
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    licenseNotice?: string | null;
+    /**
      * The English name for the commentary.
      */
     englishName: string;

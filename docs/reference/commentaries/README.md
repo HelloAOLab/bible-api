@@ -68,6 +68,12 @@ export interface Commentary {
     licenseNotes?: string | null;
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     * Omitted if the commentary doesn't have a notice.
+     */
+    licenseNotice?: string | null;
+
+    /**
      * The english name for the commentary.
      */
     englishName: string;

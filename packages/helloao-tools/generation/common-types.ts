@@ -310,6 +310,14 @@ export const CommentarySchema = z.object({
     }),
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    licenseNotice: z.string().nullable().optional().meta({
+        description:
+            'The notice that should be displayed when displaying content from the commentary.',
+    }),
+
+    /**
      * The english name for the commentary.
      */
     englishName: z.string().meta({

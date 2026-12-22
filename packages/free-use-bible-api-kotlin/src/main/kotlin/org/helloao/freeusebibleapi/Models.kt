@@ -1488,6 +1488,11 @@ public data class ApiCommentary(
     public val licenseNotes: String? = null,
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    public val licenseNotice: String? = null,
+
+    /**
      * The English name for the commentary.
      */
     public val englishName: String,

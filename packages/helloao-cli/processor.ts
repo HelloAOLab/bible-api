@@ -29,6 +29,12 @@ export { UPLOAD_VERSION };
 export const IMPORT_VERSION = 1;
 
 /**
+ * The version of the code in this package that imports commentaries, on top of IMPORT_VERSION.
+ * Increment this instead when a change only affects commentaries, so that only they get re-imported on the next sync.
+ */
+export const COMMENTARY_IMPORT_VERSION = 1;
+
+/**
  * The version of the code in this package that loads API files (see the load*FromDirectory functions in files.ts).
  * That code isn't part of @helloao/tools, so the build doesn't hash it.
  * Increment this when a change causes different items to be loaded from the same API files,
@@ -79,6 +85,10 @@ export function getProcessorVersion(
             parser: PARSER_VERSION,
             lockmanParser: LOCKMAN_PARSER_VERSION,
             code: codeHashes?.dataset ?? null,
+            // Left out for translations, so that their version doesn't depend on it.
+            ...(type === 'commentary'
+                ? { commentaryImport: COMMENTARY_IMPORT_VERSION }
+                : {}),
         };
     } else if (type === 'theographic') {
         versions = {

@@ -1002,6 +1002,7 @@ export function insertCommentaries(
         textDirection,
         licenseUrl,
         licenseNotes,
+        licenseNotice,
         website,
         englishName
     ) VALUES (
@@ -1011,6 +1012,7 @@ export function insertCommentaries(
         @textDirection,
         @licenseUrl,
         @licenseNotes,
+        @licenseNotice,
         @website,
         @englishName
     ) ON CONFLICT(id) DO 
@@ -1020,6 +1022,7 @@ export function insertCommentaries(
             textDirection=excluded.textDirection,
             licenseUrl=excluded.licenseUrl,
             licenseNotes=excluded.licenseNotes,
+            licenseNotice=excluded.licenseNotice,
             website=excluded.website,
             englishName=excluded.englishName;`);
 
@@ -1033,6 +1036,7 @@ export function insertCommentaries(
                     textDirection: commentary.textDirection,
                     licenseUrl: commentary.licenseUrl,
                     licenseNotes: commentary.licenseNotes,
+                    licenseNotice: commentary.licenseNotice,
                     website: commentary.website,
                     englishName: commentary.englishName,
                 });
