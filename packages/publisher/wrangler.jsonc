@@ -28,10 +28,13 @@
         // Where invite links point to.
         "DASHBOARD_URL": "https://fubapi-publisher-staging.workers.dev",
         "INVITE_FROM": "Free Use Bible API <publisher@helloao.org>",
+        // The AWS region where the address above is verified in SES, such as us-east-1.
+        "SES_REGION": "",
         // For upload URLs. The account that has the buckets.
         "R2_ACCOUNT_ID": "",
         "R2_STAGING_BUCKET_NAME": "fubapi-publisher-staging",
-        // Secret: RESEND_API_KEY. Invite emails aren't sent without it.
+        // Secrets: SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY, which can only send emails.
+        // Invite emails aren't sent without them.
         // Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, which can only access the staging bucket.
         // Without them, files can still be uploaded through the API.
     },

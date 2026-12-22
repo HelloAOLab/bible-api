@@ -109,7 +109,12 @@ const withService: MiddlewareHandler<AppEnv> = async (c, next) => {
             secretAccessKey: env.R2_SECRET_ACCESS_KEY,
         }),
         startImport: (jobId) => startImport(env.IMPORT_WORKFLOW, jobId),
-        mailer: createMailer(env.RESEND_API_KEY, env.INVITE_FROM),
+        mailer: createMailer({
+            from: env.INVITE_FROM,
+            region: env.SES_REGION,
+            accessKeyId: env.SES_ACCESS_KEY_ID,
+            secretAccessKey: env.SES_SECRET_ACCESS_KEY,
+        }),
         dashboardUrl: env.DASHBOARD_URL,
     };
     c.set('service', service);

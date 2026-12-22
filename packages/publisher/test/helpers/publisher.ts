@@ -27,11 +27,21 @@ import {
     type UserId,
 } from '../../src/ids.js';
 
-/** The parts that tests need of a real Supabase project and of Resend. */
+/** The parts that tests need of a real Supabase project and of Amazon SES. */
 export interface SentEmail {
-    to: string;
+    from: string;
+    to: string[];
     subject: string;
     text: string;
+    authorization: string | null;
+}
+
+interface SesRequest {
+    FromEmailAddress: string;
+    Destination: { ToAddresses: string[] };
+    Content: {
+        Simple: { Subject: { Data: string }; Body: { Text: { Data: string } } };
+    };
 }
 
 export interface TestUser {
@@ -72,12 +82,22 @@ export function useFakeServices() {
                         ? Response.json(jwks)
                         : new Response(null, { status: 500 });
                 }
-                if (request.url === 'https://api.resend.com/emails') {
+                if (
+                    request.url ===
+                    'https://email.eu-west-1.amazonaws.com/v2/email/outbound-emails'
+                ) {
                     if (!fakes.emailWorks) {
                         return new Response(null, { status: 500 });
                     }
-                    emails.push(await request.json<SentEmail>());
-                    return Response.json({ id: 'sent' });
+                    const body = await request.json<SesRequest>();
+                    emails.push({
+                        from: body.FromEmailAddress,
+                        to: body.Destination.ToAddresses,
+                        subject: body.Content.Simple.Subject.Data,
+                        text: body.Content.Simple.Body.Text.Data,
+                        authorization: request.headers.get('Authorization'),
+                    });
+                    return Response.json({ MessageId: 'sent' });
                 }
                 const website = fakes.websites.get(request.url);
                 if (website) {

@@ -67,6 +67,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 
 1. **Supabase project.** In its Auth settings:
     - turn on email sign-in (magic links) and one OAuth provider,
+    - set up custom SMTP, because Supabase's own sender is only for testing: few emails per hour, and only to members of your Supabase team. With Amazon SES, create SMTP credentials in the SES console. They are not the same as the access key in step 8,
     - keep "Confirm email" on, because invites rely on verified addresses,
     - turn anonymous sign-ins off,
     - switch JWT signing to an asymmetric key (ES256). The publisher refuses tokens that are signed with the legacy shared secret.
@@ -120,10 +121,16 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 7. **Deploy.** Merge to `main`. `.github/workflows/deploy-publisher.yml` applies new migrations and deploys. It needs these GitHub secrets, and skips the deploy while `wrangler.jsonc` still has placeholders:
     - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2.
     - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2.
-8. **Invite emails.** Optional. Without a [Resend](https://resend.com) key, the API still returns the link of each invite, to send it yourself.
+8. **Invite emails.** They're sent with Amazon SES. Optional: without it, the API still returns the link of each invite, to send it yourself.
+    - In `wrangler.jsonc`, set `SES_REGION` to the region where your domain is verified, and `INVITE_FROM` to an address of that domain. SES must be out of its sandbox there, or it only sends to verified addresses.
+    - Create an IAM user for this only, with the `ses:SendEmail` permission and nothing else. Set its access key as secrets:
 
     ```bash
-    pnpm exec wrangler secret put RESEND_API_KEY
+    pnpm exec wrangler secret put SES_ACCESS_KEY_ID
+    ```
+
+    ```bash
+    pnpm exec wrangler secret put SES_SECRET_ACCESS_KEY
     ```
 
 9. **The first admin.** They have to sign up first.

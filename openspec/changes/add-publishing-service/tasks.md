@@ -47,7 +47,7 @@ Every phase also has to meet the **standing criteria**:
 - [ ] 1.4 Supabase project (staging): auth providers (email magic link plus one OAuth provider), JWT signing keys, Hyperdrive config, and a `seed-admin` script for the first admin
 - [x] 1.5 Auth: Supabase JWT verification through cached JWKS, PAT lookup, and `Principal` loading with live memberships
 - [x] 1.6 `policy.ts` `can(principal, action, target)` with the matrix as a `satisfies Record<Action, Record<Role, Rule>>` object
-- [x] 1.7 Service and REST: `/v1/me`, groups, members, invites (email through Supabase's SMTP or Resend), tokens, resources (CRUD, move, ID rules, `id_taken`). Every mutation writes `audit_log` in the same transaction
+- [x] 1.7 Service and REST: `/v1/me`, groups, members, invites (email through Amazon SES), tokens, resources (CRUD, move, ID rules, `id_taken`). Every mutation writes `audit_log` in the same transaction
 - [x] 1.8 OpenAPI document at `/v1/openapi.json`. Generate `packages/publisher-client` with `openapi-typescript` + `openapi-fetch`, with a CI drift check
 - [x] 1.9 Rate limiting per principal (design decision 13)
 
