@@ -1,0 +1,12 @@
+{
+    // The scripts and config files, which run on Node.js.
+    "extends": "./tsconfig.json",
+    "compilerOptions": { "types": ["node"] },
+    "include": [
+        "scripts",
+        "*.config.ts",
+        "test/global-setup.ts",
+        "worker-configuration.d.ts"
+    ],
+    "exclude": []
+}

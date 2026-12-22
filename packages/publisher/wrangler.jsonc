@@ -1,0 +1,52 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    // The staging publisher. Production is added in phase 6 (see openspec/changes/add-publishing-service).
+    // Always run wrangler through the package scripts, which inject the code hashes (see tools/publisher-wrangler.ts).
+    "name": "fubapi-publisher-staging",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-08-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "observability": { "enabled": true },
+    // Every request makes a few queries, so run the Worker near the database.
+    "placement": { "mode": "smart" },
+    "vars": {
+        // The Supabase project that users sign in to. Its JWKS is used to verify access tokens.
+        "SUPABASE_URL": "https://REPLACE-WITH-PROJECT-REF.supabase.co",
+        // Where invite links point to.
+        "DASHBOARD_URL": "https://fubapi-publisher-staging.workers.dev",
+        "INVITE_FROM": "Free Use Bible API <publisher@helloao.org>",
+        // Secret: RESEND_API_KEY. Invite emails aren't sent without it.
+    },
+    "hyperdrive": [
+        {
+            "binding": "HYPERDRIVE",
+            // Created with `wrangler hyperdrive create` (see README.md).
+            "id": "00000000000000000000000000000000",
+            "localConnectionString": "postgres://publisher_app:publisher_app@127.0.0.1:5432/publisher_dev",
+        },
+    ],
+    "r2_buckets": [
+        // Uploads, parsed revisions and builds. Everything in it can be regenerated.
+        {
+            "binding": "STAGING_BUCKET",
+            "bucket_name": "fubapi-publisher-staging",
+        },
+        // The permanent source repository. Separate from production's `fubapi-sources`.
+        {
+            "binding": "SOURCES_BUCKET",
+            "bucket_name": "fubapi-sources-staging",
+        },
+    ],
+    "ratelimits": [
+        {
+            "name": "READ_LIMITER",
+            "namespace_id": "7301",
+            "simple": { "limit": 600, "period": 60 },
+        },
+        {
+            "name": "WRITE_LIMITER",
+            "namespace_id": "7302",
+            "simple": { "limit": 60, "period": 60 },
+        },
+    ],
+}

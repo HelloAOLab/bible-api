@@ -1,0 +1,136 @@
+import type { Scope } from './db/schema.js';
+
+/**
+ * Every error that the publisher reports to its clients. The adapters turn them into responses (see `HTTP_STATUS`).
+ */
+export type PublisherErrorInfo =
+    | { code: 'bad_request' }
+    | { code: 'unauthenticated' }
+    | { code: 'token_invalid' }
+    | { code: 'token_expired' }
+    | { code: 'token_revoked' }
+    | { code: 'forbidden' }
+    | { code: 'insufficient_scope'; requiredScope: Scope }
+    | { code: 'session_required' }
+    | { code: 'invite_email_mismatch' }
+    | { code: 'not_found'; what: string }
+    | { code: 'id_taken'; id: string }
+    | { code: 'slug_taken'; slug: string }
+    | { code: 'id_locked' }
+    | { code: 'still_published' }
+    | { code: 'cli_managed' }
+    | { code: 'last_owner' }
+    | { code: 'own_admin' }
+    | { code: 'already_member' }
+    | { code: 'invite_used' }
+    | { code: 'invite_expired' }
+    | { code: 'group_archived' }
+    | { code: 'invalid_id'; reason: string }
+    | { code: 'validation_failed'; issues: ValidationIssue[] }
+    | { code: 'rate_limited' }
+    | { code: 'internal' }
+    | { code: 'auth_unavailable' };
+
+export interface ValidationIssue {
+    path: string;
+    message: string;
+}
+
+export type ErrorCode = PublisherErrorInfo['code'];
+
+export class PublisherError extends Error {
+    override readonly name = 'PublisherError';
+
+    constructor(readonly info: PublisherErrorInfo) {
+        super(errorMessage(info));
+    }
+}
+
+export function errorMessage(info: PublisherErrorInfo): string {
+    switch (info.code) {
+        case 'bad_request':
+            return 'The request could not be read.';
+        case 'unauthenticated':
+            return 'Sign in, or send an access token in the Authorization header.';
+        case 'token_invalid':
+            return 'The access token is not valid.';
+        case 'token_expired':
+            return 'The access token has expired.';
+        case 'token_revoked':
+            return 'The access token has been revoked.';
+        case 'forbidden':
+            return "You don't have permission to do this.";
+        case 'insufficient_scope':
+            return `The access token needs the "${info.requiredScope}" scope to do this.`;
+        case 'session_required':
+            return 'This can only be done while signed in, not with a personal access token.';
+        case 'invite_email_mismatch':
+            return 'The invite was sent to a different email address, or your email address is not verified.';
+        case 'not_found':
+            return `The ${info.what} does not exist.`;
+        case 'id_taken':
+            return `The ID "${info.id}" is already taken.`;
+        case 'slug_taken':
+            return `The slug "${info.slug}" is already taken.`;
+        case 'id_locked':
+            return "The ID can't be changed after the resource has been published.";
+        case 'still_published':
+            return 'The resource is published. Unpublish it first.';
+        case 'cli_managed':
+            return 'The resource is published by the CLI. An admin has to adopt it before it can be changed here.';
+        case 'last_owner':
+            return 'A group needs at least one owner. Make someone else an owner first.';
+        case 'own_admin':
+            return "You can't remove your own admin access. Ask another admin.";
+        case 'already_member':
+            return 'This person is already a member of the group.';
+        case 'invite_used':
+            return 'The invite has already been used.';
+        case 'invite_expired':
+            return 'The invite has expired. Ask for a new one.';
+        case 'group_archived':
+            return "The group is archived, so it can't be changed.";
+        case 'invalid_id':
+            return `The ID is not valid: ${info.reason}`;
+        case 'validation_failed':
+            return `The request is not valid: ${info.issues.map((i) => `${i.path}: ${i.message}`).join('; ')}`;
+        case 'rate_limited':
+            return 'Too many requests. Try again in a minute.';
+        case 'internal':
+            return 'Something went wrong.';
+        case 'auth_unavailable':
+            return 'Sign-in could not be checked. Try again soon.';
+        default:
+            return info satisfies never;
+    }
+}
+
+/** The HTTP status of each error. */
+export const HTTP_STATUS = {
+    bad_request: 400,
+    unauthenticated: 401,
+    token_invalid: 401,
+    token_expired: 401,
+    token_revoked: 401,
+    forbidden: 403,
+    insufficient_scope: 403,
+    session_required: 403,
+    invite_email_mismatch: 403,
+    not_found: 404,
+    id_taken: 409,
+    slug_taken: 409,
+    id_locked: 409,
+    still_published: 409,
+    cli_managed: 409,
+    last_owner: 409,
+    own_admin: 409,
+    already_member: 409,
+    invite_used: 409,
+    group_archived: 409,
+    invite_expired: 410,
+    invalid_id: 422,
+    validation_failed: 422,
+    rate_limited: 429,
+    internal: 500,
+    auth_unavailable: 503,
+} as const satisfies Record<ErrorCode, number>;

@@ -41,27 +41,29 @@ Every phase also has to meet the **standing criteria**:
 **Goal:** a deployed publisher where admins can create groups, owners can manage members, and members can create (empty) resources, all through a typed, audited, permission-checked API.
 **Depends on:** phase 0.
 
-- [ ] 1.1 Scaffold the Worker: Hono + `@hono/zod-openapi`, `wrangler.jsonc` (Hyperdrive, R2 `fubapi-publisher-staging` and `fubapi-sources`, KV `OAUTH_KV`, Workflows, rate limiter, cron), `wrangler types`, and an esbuild that injects `__HELLOAO_CODE_HASHES__`. `GET /healthz`
-- [ ] 1.2 Type-safety baseline (design decision 15): strict `tsconfig`, typescript-eslint `strictTypeChecked`, Vitest with `@cloudflare/vitest-pool-workers`, branded ID schemas, the `PublisherError` union, and CI jobs for `tsc --noEmit`, lint and `wrangler types` drift
-- [ ] 1.3 Drizzle schema for the control-plane tables in design decision 2 (profiles, groups, members, invites, resources, tokens, audit): enums, RLS on with no policies, the `publisher_app` role. SQL migrations generated with `drizzle-kit`; row schemas with `drizzle-zod`
+- [x] 1.1 Scaffold the Worker: Hono + `@hono/zod-openapi`, `wrangler.jsonc` (Hyperdrive, R2 `fubapi-publisher-staging` and `fubapi-sources-staging`, rate limiters). The Workflows, cron and KV `OAUTH_KV` bindings come with the first code that uses them, in phases 2 to 4, `wrangler types`, and an esbuild that injects `__HELLOAO_CODE_HASHES__`. `GET /healthz`
+- [x] 1.2 Type-safety baseline (design decision 15): strict `tsconfig`, typescript-eslint `strictTypeChecked`, Vitest with `@cloudflare/vitest-plugin`, branded ID schemas, the `PublisherError` union, and CI jobs for `tsc --noEmit`, lint and `wrangler types` drift
+- [x] 1.3 Drizzle schema for the control-plane tables in design decision 2 (profiles, groups, members, invites, resources, tokens, audit): enums, RLS on with no policies for the Data API's roles, the `publisher_app` role. SQL migrations generated with `drizzle-kit`; row schemas with `drizzle-zod`
 - [ ] 1.4 Supabase project (staging): auth providers (email magic link plus one OAuth provider), JWT signing keys, Hyperdrive config, and a `seed-admin` script for the first admin
-- [ ] 1.5 Auth: Supabase JWT verification through cached JWKS, PAT lookup, and `Principal` loading with live memberships
-- [ ] 1.6 `policy.ts` `can(principal, action, target)` with the matrix as a `satisfies Record<Action, Record<Role, Rule>>` object
-- [ ] 1.7 Service and REST: `/v1/me`, groups, members, invites (email through Supabase's SMTP or Resend), tokens, resources (CRUD, move, ID rules, `id_taken`). Every mutation writes `audit_log` in the same transaction
-- [ ] 1.8 OpenAPI document at `/v1/openapi.json`. Generate `packages/publisher-client` with `openapi-typescript` + `openapi-fetch`, with a CI drift check
-- [ ] 1.9 Rate limiting per principal (design decision 13)
+- [x] 1.5 Auth: Supabase JWT verification through cached JWKS, PAT lookup, and `Principal` loading with live memberships
+- [x] 1.6 `policy.ts` `can(principal, action, target)` with the matrix as a `satisfies Record<Action, Record<Role, Rule>>` object
+- [x] 1.7 Service and REST: `/v1/me`, groups, members, invites (email through Supabase's SMTP or Resend), tokens, resources (CRUD, move, ID rules, `id_taken`). Every mutation writes `audit_log` in the same transaction
+- [x] 1.8 OpenAPI document at `/v1/openapi.json`. Generate `packages/publisher-client` with `openapi-typescript` + `openapi-fetch`, with a CI drift check
+- [x] 1.9 Rate limiting per principal (design decision 13)
+
+**Status:** the code is done. What is still open needs the staging Supabase project and Cloudflare account, which have to be set up by hand (see `packages/publisher/README.md`): task 1.4 (the `seed-admin` script exists), and AC1.1, AC1.2, AC1.3, AC1.6 and AC1.11. Of those, these parts are already covered by automated tests on a local PostgreSQL 16: the health check, applying the migrations to an empty database and the `drizzle-kit` drift check, the `anon` and `authenticated` roles seeing no rows, and a removed member's token being refused.
 
 **Acceptance criteria**
 - [ ] AC1.1 The staging Worker is deployed by CI from `main`, and `GET /healthz` reports the database and both R2 buckets as reachable.
 - [ ] AC1.2 The migrations apply to an empty Supabase project, and `drizzle-kit generate` on the committed schema produces no new migration.
 - [ ] AC1.3 Querying any publisher table through Supabase's Data API with an `anon` key or a user's access token returns zero rows.
-- [ ] AC1.4 The policy spec tests every `Action` × role × scope combination. Adding an `Action` without a rule fails to compile (checked by an `expectTypeOf` / `@ts-expect-error` type test).
-- [ ] AC1.5 The auth specs cover expired, wrongly signed and wrong-audience JWTs, and revoked, expired and group-limited PATs. Each gets `401` or `403` with the code the specs name.
+- [x] AC1.4 The policy spec tests every `Action` × role × scope combination. Adding an `Action` without a rule fails to compile (checked by an `expectTypeOf` / `@ts-expect-error` type test).
+- [x] AC1.5 The auth specs cover expired, wrongly signed and wrong-audience JWTs, and revoked, expired and group-limited PATs. Each gets `401` or `403` with the code the specs name.
 - [ ] AC1.6 On staging, a user removed from a group is refused on their very next request with a PAT they still hold.
-- [ ] AC1.7 A test walks every mutating route listed in `/v1/openapi.json` and asserts that each one writes exactly one audit entry with the right actor, `via` and target. A route that writes none fails the test.
-- [ ] AC1.8 The last owner of a group can't leave or be demoted (`409 last_owner`).
-- [ ] AC1.9 An invite works once, expires after 7 days, and is refused for a signed-in user whose verified email differs.
-- [ ] AC1.10 Creating a resource with an ID that breaks the ID rules returns `422`. A duplicate ID returns `409 id_taken`.
+- [x] AC1.7 A test walks every mutating route listed in `/v1/openapi.json` and asserts that each one writes exactly one audit entry with the right actor, `via` and target. A route that writes none fails the test.
+- [x] AC1.8 The last owner of a group can't leave or be demoted (`409 last_owner`).
+- [x] AC1.9 An invite works once, expires after 7 days, and is refused for a signed-in user whose verified email differs.
+- [x] AC1.10 Creating a resource with an ID that breaks the ID rules returns `422`. A duplicate ID returns `409 id_taken`.
 - [ ] AC1.11 The p95 latency of `GET /v1/me` and `GET /v1/resources` on staging is under 300 ms, measured over 1,000 requests.
 
 ---

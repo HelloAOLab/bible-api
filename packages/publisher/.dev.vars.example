@@ -1,0 +1,2 @@
+# Copy to .dev.vars for `pnpm dev`. `pnpm types` reads this file to know which secrets exist.
+RESEND_API_KEY=""

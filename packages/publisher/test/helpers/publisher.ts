@@ -1,0 +1,239 @@
+import { env, exports } from 'cloudflare:workers';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+import { afterAll, beforeAll, vi } from 'vitest';
+import {
+    createSecret,
+    hashSecret,
+    TOKEN_PREFIX,
+} from '../../src/auth/secrets.js';
+import {
+    apiTokens,
+    groupMembers,
+    groups,
+    profiles,
+    resources,
+    type GroupRole,
+    type ResourceKind,
+    type Scope,
+} from '../../src/db/schema.js';
+import {
+    GroupIdSchema,
+    ResourceIdSchema,
+    UserIdSchema,
+    type GroupId,
+    type TokenId,
+    type UserId,
+} from '../../src/ids.js';
+
+/** The parts that tests need of a real Supabase project and of Resend. */
+export interface SentEmail {
+    to: string;
+    subject: string;
+    text: string;
+}
+
+export interface TestUser {
+    userId: UserId;
+    email: string;
+    jwt: string;
+}
+
+const ISSUER = `${env.SUPABASE_URL}/auth/v1`;
+
+/** A connection that isn't limited to what the Worker can do. */
+export const client = postgres(env.TEST_ADMIN_DB.connectionString, {
+    fetch_types: false,
+});
+export const db = drizzle({ client });
+
+export const emails: SentEmail[] = [];
+export const fakes = { jwksWorks: true, emailWorks: true };
+
+const signing = await generateKeyPair('ES256');
+const unknown = await generateKeyPair('ES256');
+
+/** Replaces the two services that the Worker calls. Call it once in each spec file. */
+export function useFakeServices() {
+    beforeAll(async () => {
+        const jwk = await exportJWK(signing.publicKey);
+        const jwks = { keys: [{ ...jwk, kid: 'test', alg: 'ES256' }] };
+        vi.spyOn(globalThis, 'fetch').mockImplementation(
+            async (input, init) => {
+                const request = new Request(input, init);
+                if (request.url === `${ISSUER}/.well-known/jwks.json`) {
+                    return fakes.jwksWorks
+                        ? Response.json(jwks)
+                        : new Response(null, { status: 500 });
+                }
+                if (request.url === 'https://api.resend.com/emails') {
+                    if (!fakes.emailWorks) {
+                        return new Response(null, { status: 500 });
+                    }
+                    emails.push(await request.json<SentEmail>());
+                    return Response.json({ id: 'sent' });
+                }
+                throw new Error(`Unexpected request to ${request.url}`);
+            }
+        );
+    });
+    afterAll(() => {
+        vi.restoreAllMocks();
+    });
+}
+
+export interface JwtOptions {
+    audience?: string;
+    issuer?: string;
+    expiresAt?: number;
+    key?: 'signing' | 'unknown';
+    claims?: Record<string, unknown>;
+}
+
+export async function signJwt(
+    userId: string,
+    options: JwtOptions = {}
+): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    return await new SignJWT({ role: 'authenticated', ...options.claims })
+        .setProtectedHeader({ alg: 'ES256', kid: 'test' })
+        .setSubject(userId)
+        .setIssuer(options.issuer ?? ISSUER)
+        .setAudience(options.audience ?? 'authenticated')
+        .setIssuedAt(now - 60)
+        .setExpirationTime(options.expiresAt ?? now + 3600)
+        .sign((options.key === 'unknown' ? unknown : signing).privateKey);
+}
+
+/** Someone who signed up with Supabase, but never used the publisher. */
+export async function signUp({ verified = true } = {}): Promise<TestUser> {
+    const userId = UserIdSchema.parse(crypto.randomUUID());
+    const email = `${userId}@example.org`;
+    await client`insert into auth.users (id, email, email_confirmed_at)
+        values (${userId}, ${email}, ${verified ? new Date().toISOString() : null})`;
+    return { userId, email, jwt: await signJwt(userId) };
+}
+
+export async function createUser({ admin = false } = {}): Promise<TestUser> {
+    const user = await signUp();
+    await db.insert(profiles).values({ userId: user.userId, isAdmin: admin });
+    return user;
+}
+
+export async function addMember(
+    groupId: GroupId,
+    user: TestUser,
+    role: GroupRole
+) {
+    await db.insert(groupMembers).values({
+        groupId,
+        userId: user.userId,
+        role,
+        addedBy: user.userId,
+    });
+}
+
+/** A group with an owner and an editor. */
+export async function createTestGroup() {
+    const [owner, editor] = await Promise.all([createUser(), createUser()]);
+    const groupId = GroupIdSchema.parse(crypto.randomUUID());
+    await db.insert(groups).values({
+        id: groupId,
+        slug: groupId,
+        name: 'Test group',
+        createdBy: owner.userId,
+    });
+    await addMember(groupId, owner, 'owner');
+    await addMember(groupId, editor, 'editor');
+    return { groupId, owner, editor };
+}
+
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+
+export function newTranslationId(): string {
+    const random = crypto.getRandomValues(new Uint8Array(12));
+    return `eng_${Array.from(random, (b) => LETTERS[b % 26]).join('')}`;
+}
+
+export async function createTestResource(
+    groupId: GroupId,
+    user: TestUser,
+    values: Partial<typeof resources.$inferInsert> = {}
+) {
+    const kind: ResourceKind = values.kind ?? 'translation';
+    const id = values.id ?? ResourceIdSchema.parse(newTranslationId());
+    await db.insert(resources).values({
+        ...values,
+        kind,
+        id,
+        groupId,
+        createdBy: user.userId,
+    });
+    return { kind, id, path: `/v1/resources/${kind}/${id}` };
+}
+
+/** Creates a token directly in the database. */
+export async function createTestToken(
+    user: TestUser,
+    scopes: Scope[],
+    values: Partial<typeof apiTokens.$inferInsert> = {}
+): Promise<{ id: TokenId; secret: string }> {
+    const secret = createSecret(TOKEN_PREFIX);
+    const [token] = await db
+        .insert(apiTokens)
+        .values({
+            name: 'test',
+            prefix: secret.slice(0, 9),
+            ...values,
+            userId: user.userId,
+            scopes,
+            tokenHash: await hashSecret(secret),
+        })
+        .returning({ id: apiTokens.id });
+    if (!token) {
+        throw new Error('No token was created');
+    }
+    return { id: token.id, secret };
+}
+
+export interface ApiResponse<T> {
+    status: number;
+    body: T;
+    /** The error code, if it's an error. */
+    code: string | undefined;
+}
+
+/** Sends a request to the Worker, with an access token or a personal access token. */
+export async function api<T = unknown>(
+    credential: TestUser | string | null,
+    method: string,
+    path: string,
+    body?: unknown
+): Promise<ApiResponse<T>> {
+    const headers = new Headers();
+    if (credential) {
+        const token =
+            typeof credential === 'string' ? credential : credential.jwt;
+        headers.set('Authorization', `Bearer ${token}`);
+    }
+    if (body !== undefined) {
+        headers.set('Content-Type', 'application/json');
+    }
+    const response = await exports.default.fetch(
+        new Request(`https://publisher.test${path}`, {
+            method,
+            headers,
+            ...(body !== undefined && {
+                body: typeof body === 'string' ? body : JSON.stringify(body),
+            }),
+        })
+    );
+    const text = await response.text();
+    const json: unknown = text ? JSON.parse(text) : null;
+    return {
+        status: response.status,
+        body: json as T,
+        code: (json as { error?: { code?: string } } | null)?.error?.code,
+    };
+}

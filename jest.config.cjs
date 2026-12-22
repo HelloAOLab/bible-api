@@ -33,6 +33,11 @@ module.exports = {
         '@helloao/tools': '<rootDir>/packages/helloao-tools',
     },
     resolver: '<rootDir>/tools/jestResolver.cjs',
-    testPathIgnorePatterns: ['/node_modules/', '/build/'],
+    // The publisher's tests run in the Workers runtime with Vitest instead.
+    testPathIgnorePatterns: [
+        '/node_modules/',
+        '/build/',
+        '/packages/publisher/',
+    ],
     roots: ['<rootDir>/packages', '<rootDir>/docs'],
 };

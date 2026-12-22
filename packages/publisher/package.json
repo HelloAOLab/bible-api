@@ -1,0 +1,48 @@
+{
+    "name": "@helloao/publisher",
+    "private": true,
+    "version": "0.0.1",
+    "description": "The self-service publishing service for the Free Use Bible API. Runs on Cloudflare Workers.",
+    "license": "MIT",
+    "type": "module",
+    "scripts": {
+        "dev": "tsx ../../tools/publisher-wrangler.ts dev",
+        "deploy:staging": "tsx ../../tools/publisher-wrangler.ts deploy",
+        "build": "tsx ../../tools/publisher-wrangler.ts deploy --dry-run --outdir dist",
+        "types": "wrangler types --env-file .dev.vars.example",
+        "types:check": "wrangler types --env-file .dev.vars.example --check",
+        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && tsc -p ../publisher-client/tsconfig.json",
+        "lint": "eslint .",
+        "test": "vitest run",
+        "db:generate": "drizzle-kit generate",
+        "db:check": "tsx scripts/check-migrations.ts",
+        "db:migrate": "drizzle-kit migrate",
+        "db:seed-admin": "tsx scripts/seed-admin.ts",
+        "openapi": "tsx scripts/generate-client.ts",
+        "openapi:check": "tsx scripts/generate-client.ts --check",
+        "check:staging": "tsx scripts/check-staging.ts"
+    },
+    "dependencies": {
+        "@hono/zod-openapi": "^1.6.5",
+        "all-iso-language-codes": "1.0.17",
+        "drizzle-orm": "^0.45.4",
+        "drizzle-zod": "^0.8.3",
+        "hono": "^5.0.5",
+        "jose": "^6.3.1",
+        "postgres": "^3.4.11",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@cloudflare/vitest-plugin": "^1.13.2",
+        "@types/node": "^22.15.31",
+        "drizzle-kit": "^0.31.11",
+        "eslint": "^10.17.0",
+        "openapi-typescript": "^7.13.0",
+        "prettier": "^3.10.1",
+        "tsx": "^4.20.3",
+        "typescript": "^5.8.3",
+        "typescript-eslint": "^8.77.0",
+        "vitest": "^4.1.12",
+        "wrangler": "^4.148.0"
+    }
+}

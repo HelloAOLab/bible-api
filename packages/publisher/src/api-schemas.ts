@@ -1,0 +1,253 @@
+import { z } from '@hono/zod-openapi';
+import { createSchemaFactory } from 'drizzle-zod';
+import {
+    apiTokens,
+    auditLog,
+    auditVia,
+    groupInvites,
+    groupMembers,
+    groupRole,
+    groups,
+    profiles,
+    resourceKind,
+    resources,
+    resourceStatus,
+    tokenScope,
+} from './db/schema.js';
+import { HTTP_STATUS, type ErrorCode } from './errors.js';
+import {
+    GroupIdSchema,
+    InviteIdSchema,
+    ResourceIdSchema,
+    RevisionIdSchema,
+    TokenIdSchema,
+    UserIdSchema,
+} from './ids.js';
+
+// The bodies of the requests and responses. The columns come from the database schema,
+// and only the ones that are picked here are ever returned.
+
+const { createSelectSchema } = createSchemaFactory({ zodInstance: z });
+
+const timestamp = z.iso.datetime();
+
+export const ErrorSchema = z
+    .object({
+        error: z.object({
+            // The keys of an object literal that has to have every code.
+            code: z.enum(Object.keys(HTTP_STATUS) as [ErrorCode]),
+            message: z.string(),
+            issues: z
+                .array(z.object({ path: z.string(), message: z.string() }))
+                .optional()
+                .openapi({
+                    description: 'What is wrong, for validation_failed',
+                }),
+            requiredScope: z.enum(tokenScope.enumValues).optional(),
+        }),
+    })
+    .openapi('Error');
+
+export const GroupRoleSchema = z
+    .enum(groupRole.enumValues)
+    .openapi('GroupRole');
+export const ScopeSchema = z.enum(tokenScope.enumValues).openapi('Scope');
+export const ResourceKindSchema = z
+    .enum(resourceKind.enumValues)
+    .openapi('ResourceKind');
+export const ResourceStatusSchema = z
+    .enum(resourceStatus.enumValues)
+    .openapi('ResourceStatus');
+
+export const GroupSchema = createSelectSchema(groups, {
+    id: GroupIdSchema,
+    createdBy: UserIdSchema,
+    createdAt: timestamp,
+    archivedAt: timestamp.nullable(),
+}).openapi('Group');
+
+const slug = z
+    .string()
+    .regex(
+        /^[a-z0-9][a-z0-9-]{1,63}$/,
+        'Use lowercase letters, digits and dashes'
+    );
+const groupName = z.string().trim().min(1).max(200);
+const description = z.string().max(2000);
+
+export const CreateGroupSchema = z
+    .strictObject({
+        slug,
+        name: groupName,
+        description: description.optional(),
+        requiresApproval: z.boolean().optional(),
+    })
+    .openapi('CreateGroup');
+
+export const UpdateGroupSchema = z
+    .strictObject({
+        slug: slug.optional(),
+        name: groupName.optional(),
+        description: description.optional(),
+        requiresApproval: z.boolean().optional().openapi({
+            description:
+                'Whether an admin has to approve the first publish of each new resource. Admins only',
+        }),
+        archived: z.boolean().optional().openapi({
+            description: "Archived groups can't be changed. Admins only",
+        }),
+    })
+    .openapi('UpdateGroup');
+
+const PersonSchema = createSelectSchema(profiles, {
+    userId: UserIdSchema,
+})
+    .pick({ userId: true, displayName: true })
+    .extend({ email: z.string().nullable() });
+
+export const MemberSchema = PersonSchema.extend(
+    createSelectSchema(groupMembers, { createdAt: timestamp }).pick({
+        role: true,
+        createdAt: true,
+    }).shape
+).openapi('Member');
+
+export const AdminSchema = PersonSchema.openapi('Admin');
+
+export const UpdateMemberSchema = z
+    .strictObject({ role: GroupRoleSchema })
+    .openapi('UpdateMember');
+
+export const InviteSchema = createSelectSchema(groupInvites, {
+    id: InviteIdSchema,
+    groupId: GroupIdSchema,
+    invitedBy: UserIdSchema,
+    createdAt: timestamp,
+    expiresAt: timestamp,
+    acceptedBy: UserIdSchema.nullable(),
+    acceptedAt: timestamp.nullable(),
+})
+    .omit({ tokenHash: true })
+    .openapi('Invite');
+
+export const CreateInviteSchema = z
+    .strictObject({ email: z.email().max(320), role: GroupRoleSchema })
+    .openapi('CreateInvite');
+
+export const CreatedInviteSchema = z
+    .object({
+        invite: InviteSchema,
+        acceptUrl: z.url().openapi({
+            description:
+                'Where the invite can be accepted. It only works for the person with the invited email address',
+        }),
+        emailSent: z.boolean().openapi({
+            description: 'If false, send them the acceptUrl yourself',
+        }),
+    })
+    .openapi('CreatedInvite');
+
+export const AcceptedInviteSchema = z
+    .object({ groupId: GroupIdSchema, role: GroupRoleSchema })
+    .openapi('AcceptedInvite');
+
+export const TokenSchema = createSelectSchema(apiTokens, {
+    id: TokenIdSchema,
+    groupIds: z.array(GroupIdSchema).nullable(),
+    createdAt: timestamp,
+    expiresAt: timestamp.nullable(),
+    lastUsedAt: timestamp.nullable(),
+})
+    .omit({ userId: true, tokenHash: true, revokedAt: true })
+    .openapi('Token');
+
+export const CreateTokenSchema = z
+    .strictObject({
+        name: z.string().trim().min(1).max(100),
+        scopes: z.array(ScopeSchema).min(1),
+        groupIds: z.array(GroupIdSchema).min(1).max(100).optional().openapi({
+            description: 'Limits the token to these groups',
+        }),
+        expiresAt: timestamp.optional(),
+    })
+    .openapi('CreateToken');
+
+export const CreatedTokenSchema = z
+    .object({
+        token: TokenSchema,
+        secret: z.string().openapi({
+            description: 'The token itself. It is only shown once',
+        }),
+    })
+    .openapi('CreatedToken');
+
+export const ResourceSchema = createSelectSchema(resources, {
+    id: ResourceIdSchema,
+    groupId: GroupIdSchema,
+    liveRevisionId: RevisionIdSchema.nullable(),
+    approvedBy: UserIdSchema.nullable(),
+    approvedAt: timestamp.nullable(),
+    createdBy: UserIdSchema,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+}).openapi('Resource');
+
+const newResourceId = z.string().openapi({
+    description:
+        'The ID in the public API. For translations, an ISO 639-3 language code, an underscore, and 2 to 12 lowercase letters or digits. For others, 2 to 64 lowercase letters, digits and dashes',
+    example: 'eng_kjv',
+});
+
+export const CreateResourceSchema = z
+    .strictObject({
+        kind: ResourceKindSchema,
+        id: newResourceId,
+        groupId: GroupIdSchema,
+    })
+    .openapi('CreateResource');
+
+export const UpdateResourceSchema = z
+    .strictObject({ id: newResourceId })
+    .openapi('UpdateResource');
+
+export const MoveResourceSchema = z
+    .strictObject({ groupId: GroupIdSchema })
+    .openapi('MoveResource');
+
+export const AuditEntrySchema = createSelectSchema(auditLog, {
+    at: timestamp,
+    actorUserId: UserIdSchema.nullable(),
+    tokenId: TokenIdSchema.nullable(),
+    groupId: GroupIdSchema.nullable(),
+    details: z.record(z.string(), z.unknown()),
+}).openapi('AuditEntry');
+
+export const MeSchema = PersonSchema.extend({
+    isAdmin: z.boolean(),
+    via: z.enum(auditVia.enumValues).exclude(['system']),
+    scopes: z.array(ScopeSchema),
+    tokenGroupIds: z.array(GroupIdSchema).nullable(),
+    groups: z.array(
+        createSelectSchema(groups, { id: GroupIdSchema })
+            .pick({ id: true, slug: true, name: true })
+            .extend({ role: GroupRoleSchema })
+    ),
+}).openapi('Me');
+
+type Json<T> = {
+    [K in keyof T]: T[K] extends Date
+        ? string
+        : T[K] extends Date | null
+          ? string | null
+          : T[K];
+};
+
+/** Turns the dates of a database row into strings, the way that the response schemas declare them. */
+export function toJson<T extends object>(row: T): Json<T> {
+    return Object.fromEntries(
+        Object.entries(row).map(([key, value]: [string, unknown]) => [
+            key,
+            value instanceof Date ? value.toISOString() : value,
+        ])
+    ) as Json<T>;
+}

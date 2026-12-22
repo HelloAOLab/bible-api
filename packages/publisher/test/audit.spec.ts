@@ -1,0 +1,353 @@
+import { and, asc, gt, inArray, or, eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { auditLog, type Scope } from '../src/db/schema.js';
+import type { TokenId } from '../src/ids.js';
+import type { AuditAction } from '../src/services/context.js';
+import {
+    api,
+    client,
+    createTestGroup,
+    createTestResource,
+    createTestToken,
+    createUser,
+    db,
+    newTranslationId,
+    signUp,
+    useFakeServices,
+    type TestUser,
+} from './helpers/publisher.js';
+
+useFakeServices();
+
+interface Change {
+    user: TestUser;
+    path: string;
+    body?: unknown;
+    action: AuditAction;
+    groupId: string | null;
+    /** The expected target, which may depend on the response. */
+    target: string | ((response: unknown) => string);
+    /** For changes that can't be made with a token. */
+    sessionOnly?: true;
+}
+
+/** How to make each change. Every operation of the API that isn't a GET has to be here. */
+const CHANGES: Record<string, () => Promise<Change>> = {
+    async createToken() {
+        return {
+            user: await createUser(),
+            path: '/v1/tokens',
+            body: { name: 'x', scopes: ['read'] },
+            action: 'token.create',
+            groupId: null,
+            target: (r) => `token/${(r as { token: { id: string } }).token.id}`,
+            sessionOnly: true,
+        };
+    },
+    async revokeToken() {
+        const user = await createUser();
+        const { id } = await createTestToken(user, ['read']);
+        return {
+            user,
+            path: `/v1/tokens/${id}`,
+            action: 'token.revoke',
+            groupId: null,
+            target: `token/${id}`,
+            sessionOnly: true,
+        };
+    },
+    async grantAdmin() {
+        const { userId } = await createUser();
+        return {
+            user: await createUser({ admin: true }),
+            path: `/v1/admins/${userId}`,
+            action: 'admin.grant',
+            groupId: null,
+            target: `user/${userId}`,
+        };
+    },
+    async revokeAdmin() {
+        const { userId } = await createUser({ admin: true });
+        return {
+            user: await createUser({ admin: true }),
+            path: `/v1/admins/${userId}`,
+            action: 'admin.revoke',
+            groupId: null,
+            target: `user/${userId}`,
+        };
+    },
+    async createGroup() {
+        return {
+            user: await createUser({ admin: true }),
+            path: '/v1/groups',
+            body: { slug: crypto.randomUUID(), name: 'x' },
+            action: 'group.create',
+            groupId: 'new',
+            target: (r) => `group/${(r as { id: string }).id}`,
+        };
+    },
+    async updateGroup() {
+        const { groupId, owner } = await createTestGroup();
+        return {
+            user: owner,
+            path: `/v1/groups/${groupId}`,
+            body: { name: 'New' },
+            action: 'group.update',
+            groupId,
+            target: `group/${groupId}`,
+        };
+    },
+    async updateMember() {
+        const { groupId, owner, editor } = await createTestGroup();
+        return {
+            user: owner,
+            path: `/v1/groups/${groupId}/members/${editor.userId}`,
+            body: { role: 'owner' },
+            action: 'member.update_role',
+            groupId,
+            target: `user/${editor.userId}`,
+        };
+    },
+    async removeMember() {
+        const { groupId, owner, editor } = await createTestGroup();
+        return {
+            user: owner,
+            path: `/v1/groups/${groupId}/members/${editor.userId}`,
+            action: 'member.remove',
+            groupId,
+            target: `user/${editor.userId}`,
+        };
+    },
+    async createInvite() {
+        const { groupId, owner } = await createTestGroup();
+        return {
+            user: owner,
+            path: `/v1/groups/${groupId}/invites`,
+            body: { email: 'a@example.org', role: 'editor' },
+            action: 'invite.create',
+            groupId,
+            target: (r) =>
+                `invite/${(r as { invite: { id: string } }).invite.id}`,
+        };
+    },
+    async revokeInvite() {
+        const { groupId, owner } = await createTestGroup();
+        const { body } = await api<{ invite: { id: string } }>(
+            owner,
+            'POST',
+            `/v1/groups/${groupId}/invites`,
+            { email: 'a@example.org', role: 'editor' }
+        );
+        return {
+            user: owner,
+            path: `/v1/groups/${groupId}/invites/${body.invite.id}`,
+            action: 'invite.revoke',
+            groupId,
+            target: `invite/${body.invite.id}`,
+        };
+    },
+    async acceptInvite() {
+        const { groupId, owner } = await createTestGroup();
+        const user = await signUp();
+        const { body } = await api<{
+            invite: { id: string };
+            acceptUrl: string;
+        }>(owner, 'POST', `/v1/groups/${groupId}/invites`, {
+            email: user.email,
+            role: 'editor',
+        });
+        const secret = body.acceptUrl.split('/').at(-1) ?? '';
+        return {
+            user,
+            path: `/v1/invites/${secret}/accept`,
+            action: 'invite.accept',
+            groupId,
+            target: `invite/${body.invite.id}`,
+            sessionOnly: true,
+        };
+    },
+    async createResource() {
+        const { groupId, editor } = await createTestGroup();
+        const id = newTranslationId();
+        return {
+            user: editor,
+            path: '/v1/resources',
+            body: { kind: 'translation', id, groupId },
+            action: 'resource.create',
+            groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async updateResource() {
+        const { groupId, editor } = await createTestGroup();
+        const { path } = await createTestResource(groupId, editor);
+        const id = newTranslationId();
+        return {
+            user: editor,
+            path,
+            body: { id },
+            action: 'resource.update',
+            groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async deleteResource() {
+        const { groupId, editor } = await createTestGroup();
+        const { id, path } = await createTestResource(groupId, editor);
+        return {
+            user: editor,
+            path,
+            action: 'resource.delete',
+            groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async moveResource() {
+        const [from, to] = await Promise.all([
+            createTestGroup(),
+            createTestGroup(),
+        ]);
+        const { id, path } = await createTestResource(from.groupId, from.owner);
+        return {
+            user: await createUser({ admin: true }),
+            path: `${path}/move`,
+            body: { groupId: to.groupId },
+            action: 'resource.move',
+            groupId: from.groupId,
+            target: `translation/${id}`,
+        };
+    },
+};
+
+const document = await api<{
+    paths: Record<string, Record<string, { operationId: string }>>;
+}>(null, 'GET', '/v1/openapi.json');
+const operations = Object.values(document.body.paths).flatMap((path) =>
+    Object.entries(path)
+        .filter(([method]) => method !== 'get')
+        .map(([method, { operationId }]) => ({
+            method: method.toUpperCase(),
+            operationId,
+        }))
+);
+
+const ALL_SCOPES: Scope[] = ['read', 'write', 'publish', 'members', 'admin'];
+
+async function latestId(): Promise<number> {
+    const [row] = await client<{ id: number }[]>`
+        select coalesce(max(id), 0)::int as id from audit_log`;
+    return row?.id ?? 0;
+}
+
+describe('every change writes exactly one audit entry', () => {
+    it('covers the whole API', () => {
+        expect(operations.length).toBeGreaterThan(0);
+        expect(operations.map((o) => o.operationId).sort()).toEqual(
+            Object.keys(CHANGES).sort()
+        );
+    });
+
+    describe.each(operations)('$operationId', ({ method, operationId }) => {
+        it.each(['web', 'api'] as const)('via %s', async (via) => {
+            const change = await CHANGES[operationId]?.();
+            if (!change || (via === 'api' && change.sessionOnly)) {
+                return;
+            }
+            const { user, path, body } = change;
+            let tokenId: TokenId | null = null;
+            let credential = user.jwt;
+            if (via === 'api') {
+                const token = await createTestToken(user, ALL_SCOPES);
+                tokenId = token.id;
+                credential = token.secret;
+            }
+
+            const before = await latestId();
+            const response = await api(credential, method, path, body);
+            expect(response.status).toBeLessThan(300);
+
+            const target =
+                typeof change.target === 'string'
+                    ? change.target
+                    : change.target(response.body);
+            // Other tests write entries at the same time, so look for anything by this user or about this target.
+            const entries = await db
+                .select()
+                .from(auditLog)
+                .where(
+                    and(
+                        gt(auditLog.id, before),
+                        or(
+                            eq(auditLog.actorUserId, user.userId),
+                            inArray(auditLog.target, [target])
+                        )
+                    )
+                )
+                .orderBy(asc(auditLog.id));
+            expect(entries).toHaveLength(1);
+            expect(entries[0]).toMatchObject({
+                actorUserId: user.userId,
+                via,
+                tokenId,
+                action: change.action,
+                target,
+                groupId:
+                    change.groupId === 'new'
+                        ? target.replace('group/', '')
+                        : change.groupId,
+            });
+
+            // Asking again for something that can't be repeated fails, and isn't recorded.
+            const failed = await api(await createUser(), method, path, body);
+            if (failed.status >= 400) {
+                expect(
+                    await db
+                        .select()
+                        .from(auditLog)
+                        .where(
+                            and(
+                                gt(auditLog.id, entries[0]?.id ?? 0),
+                                eq(auditLog.target, target)
+                            )
+                        )
+                ).toEqual([]);
+            }
+        });
+    });
+});
+
+describe('reading the audit log', () => {
+    it('is limited to the own groups, except for admins', async () => {
+        const { groupId, owner, editor } = await createTestGroup();
+        const other = await createTestGroup();
+        for (const name of ['a', 'b', 'c']) {
+            await api(owner, 'PATCH', `/v1/groups/${groupId}`, { name });
+        }
+        interface Page {
+            entries: { id: number; details: unknown }[];
+            next: number | null;
+        }
+        const path = `/v1/audit?group=${groupId}`;
+        const first = await api<Page>(editor, 'GET', `${path}&limit=2`);
+        expect(first.body.entries.map((e) => e.details)).toEqual([
+            { from: { name: 'b' }, to: { name: 'c' } },
+            { from: { name: 'a' }, to: { name: 'b' } },
+        ]);
+        const second = await api<Page>(
+            editor,
+            'GET',
+            `${path}&limit=2&before=${String(first.body.next)}`
+        );
+        expect(second.body.entries).toHaveLength(1);
+        expect(second.body.next).toBeNull();
+
+        const forbidden = { status: 403, code: 'forbidden' };
+        expect(await api(other.owner, 'GET', path)).toMatchObject(forbidden);
+        expect(await api(owner, 'GET', '/v1/audit')).toMatchObject(forbidden);
+
+        const admin = await createUser({ admin: true });
+        const target = `group/${groupId}`;
+        const all = await api<Page>(admin, 'GET', `/v1/audit?target=${target}`);
+        expect(all.body.entries).toHaveLength(3);
+    });
+});

@@ -97,7 +97,7 @@ groups          (id uuid pk, slug text unique, name, description,
                  created_by uuid, created_at, archived_at)
 group_members   (group_id, user_id, role group_role /* 'owner' | 'editor' */, added_by, created_at,
                  pk (group_id, user_id))
-group_invites   (id uuid pk, group_id, email citext, role group_role, token_hash, invited_by,
+group_invites   (id uuid pk, group_id, email text (lowercase), role group_role, token_hash, invited_by,
                  expires_at, accepted_by, accepted_at)
 
 -- content
@@ -156,7 +156,7 @@ audit_log       (id bigserial pk, at timestamptz, actor_user_id uuid, via text /
 
 Resource IDs are the public API IDs (`eng_kjv`, `tyndale`, `open-cross-ref`), so `(kind, id)` is the primary key. Translation IDs must match `^[a-z]{3}_[a-z0-9]{2,12}$`, and the language prefix must be a known ISO 639-3 code. Commentary and dataset IDs must match `^[a-z0-9][a-z0-9-]{1,63}$`. Once a resource has been published, its ID can't be changed.
 
-Row-level security is enabled on every table with **no** policies, so Supabase's auto-generated Data API (PostgREST) exposes nothing. The Worker connects through Hyperdrive as a dedicated `publisher_app` role with table grants. *Considered:* putting authorization in RLS, by setting `request.jwt.claims` per transaction. It would split the policy between SQL and TypeScript. PATs and MCP tokens aren't Supabase JWTs anyway, so the Worker would still have to translate them. One policy module in TypeScript is easier to test and to audit.
+Row-level security is enabled on every table with **no** policies for the `anon` and `authenticated` roles, so Supabase's auto-generated Data API (PostgREST) exposes nothing. The Worker connects through Hyperdrive as a dedicated `publisher_app` role with table grants. That role has the only policy, which allows everything, because row-level security applies to it too. Its grants leave out changing or deleting audit entries. It reads people's email addresses through one `SECURITY DEFINER` function in a private schema, and can't read `auth.users` itself. Hyperdrive's query cache has to be off, or a removed member could keep their access for up to a minute. *Considered:* putting authorization in RLS, by setting `request.jwt.claims` per transaction. It would split the policy between SQL and TypeScript. PATs and MCP tokens aren't Supabase JWTs anyway, so the Worker would still have to translate them. One policy module in TypeScript is easier to test and to audit.
 
 ### 3. Authentication: three credential types, one Principal
 
@@ -392,7 +392,7 @@ The publisher handles untrusted input and permissions, so the type checker has t
 | Cloudflare bindings | **`wrangler types`** | `Env` (Hyperdrive, R2, KV, Workflows, rate limiter, secrets) is generated from `wrangler.jsonc`. CI checks that it's up to date |
 | Workflows | `WorkflowEntrypoint<Env, Params>` | `Params` is inferred from a zod schema and parsed again when the workflow starts. Step results are typed, and a type helper limits them to serializable values |
 | Tokens | **`jose`** | JWT signature and claims are verified, then the payload is parsed with a zod schema before it becomes a `Principal` |
-| Tests | **Vitest** with **`@cloudflare/vitest-pool-workers`** | Tests run inside `workerd` with the real typed `Env`. `expectTypeOf` tests pin the important types, such as the policy matrix and the client's response types |
+| Tests | **Vitest** with **`@cloudflare/vitest-plugin`** (formerly `vitest-pool-workers`) | Tests run inside `workerd` with the real typed `Env`. `expectTypeOf` tests pin the important types, such as the policy matrix and the client's response types |
 
 **Patterns enforced by types:**
 - **Branded IDs.** `RevisionId`, `UserId`, `GroupId`, `ResourceKey` (`{ kind, id }`) and `Sha256` are zod `.brand()` types, so a group ID can't be passed where a revision ID is expected, and a string hash from a client can't be used where a server-computed `Sha256` is required.

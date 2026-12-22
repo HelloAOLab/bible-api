@@ -1,0 +1,12 @@
+{
+    // Has to work in browsers, Workers and Node.js, so it can only use what they share.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "types": [],
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "verbatimModuleSyntax": true
+    },
+    "include": ["*.ts"]
+}
