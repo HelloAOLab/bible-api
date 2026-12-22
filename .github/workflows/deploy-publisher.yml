@@ -10,7 +10,8 @@ name: Deploy Publisher (staging)
 
 on:
     push:
-        branches: [main]
+        # The second one is only for testing on staging before it's merged. Remove it, here and below, when it is.
+        branches: [main, claude/great-mayer-b6rd21]
         paths:
             - 'packages/publisher/**'
             - 'packages/helloao-tools/**'
@@ -26,7 +27,7 @@ concurrency:
 jobs:
     deploy:
         name: Deploy staging
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/great-mayer-b6rd21'
         runs-on: ubuntu-latest
         permissions:
             contents: read
