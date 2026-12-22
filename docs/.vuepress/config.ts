@@ -159,6 +159,7 @@ const customLayouts = [
     'CompareLayout',
     'PrivacyLayout',
     'TermsLayout',
+    'BadgesLayout',
 ];
 
 const navbar = (prefix: string, labels: Labels): NavbarOptions => [
@@ -513,7 +514,7 @@ export default defineUserConfig({
     theme: defaultTheme({
         logo: '/seed_bible_logo.png',
         logoDark: '/seed_bible_logo_dark.png',
-        logoAlt: 'Seed Bible',
+        logoAlt: 'Free Use Bible API',
         themePlugins: {
             // ScrollCue.vue replaces the back-to-top button on every page.
             backToTop: false,

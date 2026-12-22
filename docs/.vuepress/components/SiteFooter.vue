@@ -31,6 +31,8 @@ const madeWith = computed(() =>
 
 const aoLabLogo = withBase('/ao_lab_logo.png');
 const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
+const badge = withBase('/badges/free-use-ecosystem-footer-black.svg');
+const badgeDark = withBase('/badges/free-use-ecosystem-footer-white.svg');
 </script>
 
 <template>
@@ -73,6 +75,22 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             </svg>
                         </a>
                     </div>
+                    <RouteLink class="foot-badge" :to="localePage('/badges/')">
+                        <img
+                            class="light-only"
+                            :src="badge"
+                            alt="Part of the Free Use Ecosystem"
+                            width="181"
+                            height="24"
+                        />
+                        <img
+                            class="dark-only"
+                            :src="badgeDark"
+                            alt="Part of the Free Use Ecosystem"
+                            width="181"
+                            height="24"
+                        />
+                    </RouteLink>
                 </div>
                 <div class="foot-reach">
                     <p class="lbl2">{{ labels.footer.contributePrompt }}</p>
@@ -170,6 +188,11 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                         <li>
                             <RouteLink :to="localePage('/compare/')">{{
                                 labels.footer.compare
+                            }}</RouteLink>
+                        </li>
+                        <li>
+                            <RouteLink :to="localePage('/badges/')">{{
+                                labels.footer.badge
                             }}</RouteLink>
                         </li>
                     </ul>
@@ -322,6 +345,16 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
         width: 18px;
         height: 18px;
         fill: currentColor;
+    }
+    .foot-badge {
+        display: inline-block;
+        margin-top: 22px;
+    }
+    .foot-badge img {
+        display: block;
+    }
+    .foot-badge:hover {
+        opacity: 0.7;
     }
     .foot-reach {
         display: flex;

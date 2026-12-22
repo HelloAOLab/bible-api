@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouteLink, usePageFrontmatter, usePageLang } from 'vuepress/client';
+import {
+    RouteLink,
+    usePageFrontmatter,
+    usePageLang,
+    withBase,
+} from 'vuepress/client';
 import SiteFooter from './SiteFooter.vue';
 import SupportWall from './SupportWall.vue';
 import TestimonyRiver from './TestimonyRiver.vue';
@@ -728,6 +733,42 @@ onBeforeUnmount(() => {
                             <span aria-hidden="true">&rarr;</span></RouteLink
                         >
                     </p>
+                </div>
+            </section>
+
+            <section class="section badge" aria-labelledby="badge-title">
+                <div class="shell">
+                    <h2 id="badge-title">
+                        {{ labels.home.badgeTitle }}
+                    </h2>
+                    <p>{{ labels.home.badgeBody }}</p>
+                    <!-- The badge's text is on the image in every language. -->
+                    <img
+                        class="light-only"
+                        :src="
+                            withBase('/badges/free-use-ecosystem-full-black.svg')
+                        "
+                        alt="Part of the Free Use Ecosystem"
+                        width="289"
+                        height="64"
+                    />
+                    <img
+                        class="dark-only"
+                        :src="
+                            withBase('/badges/free-use-ecosystem-full-white.svg')
+                        "
+                        alt="Part of the Free Use Ecosystem"
+                        width="289"
+                        height="64"
+                    />
+                    <div class="cta">
+                        <RouteLink
+                            class="btn secondary"
+                            :to="localePage('/badges/')"
+                            >{{ labels.home.badgeLink }}
+                            <span aria-hidden="true">&rarr;</span></RouteLink
+                        >
+                    </div>
                 </div>
             </section>
 
@@ -1700,6 +1741,36 @@ onBeforeUnmount(() => {
         font-weight: 700;
         letter-spacing: -0.015em;
     }
+    /* ---------- the badge ---------- */
+    .badge {
+        text-align: center;
+    }
+    .badge img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 36px auto 0;
+    }
+    .badge h2 {
+        text-wrap: balance;
+        margin: 0;
+        font-size: clamp(30px, 4vw, 44px);
+        letter-spacing: -0.04em;
+        line-height: 1.1;
+    }
+    .badge p {
+        max-width: 620px;
+        margin: 16px auto 0;
+        font-size: 18px;
+        line-height: 1.6;
+        color: var(--text-2);
+        text-wrap: balance;
+    }
+    // the badge section above already sets the gap
+    .badge + .build {
+        padding-top: 0;
+    }
+
     .fw-more {
         margin: clamp(30px, 4.4vh, 44px) 0 0;
         font-size: 15px;

@@ -7,6 +7,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/org.helloao/free-use-bible-api?label=kotlin)](https://central.sonatype.com/artifact/org.helloao/free-use-bible-api)
 [![npm](https://img.shields.io/npm/v/@helloao/cli?label=%40helloao%2Fcli)](https://www.npmjs.com/package/@helloao/cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+[![Part of the Free Use Ecosystem](./docs/.vuepress/public/badges/free-use-ecosystem-readme-black.svg)](https://bible.helloao.org)
 
 **[Documentation](https://bible.helloao.org/docs/guide/)** · **[API Reference](https://bible.helloao.org/docs/reference/)** · **[SDKs & MCP](https://bible.helloao.org/docs/sdks/)** · **[Compare Bible APIs](https://bible.helloao.org/docs/compare/)** · **[llms.txt](https://bible.helloao.org/llms.txt)**
 
