@@ -59,7 +59,7 @@ export const referenceCodeLinksPlugin =
                     if (target === ownPage) {
                         return name;
                     }
-                    const href = `${base}seed-bible/reference/${target.replace(/\.md$/, '.html')}`;
+                    const href = `${base}seed-bible/reference/${target.replace(/(README)?\.md$/, (_, readme) => (readme ? '' : '/'))}`;
                     return `<a class="code-link" href="${href}">${name}</a>`;
                 };
 

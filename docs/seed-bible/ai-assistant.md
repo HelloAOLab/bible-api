@@ -5,8 +5,8 @@ sitemap: false
 search: false
 head:
     - [meta, { name: robots, content: noindex }]
-    - [meta, { http-equiv: refresh, content: '0; url=ai/custom-bible.html' }]
-    - [link, { rel: canonical, href: 'https://bible.helloao.org/docs/seed-bible/ai/custom-bible.html' }]
+    - [meta, { http-equiv: refresh, content: '0; url=/docs/seed-bible/ai/custom-bible/' }]
+    - [link, { rel: canonical, href: 'https://bible.helloao.org/docs/seed-bible/ai/custom-bible/' }]
 ---
 
 <!--

@@ -94,7 +94,7 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                     <ul>
                         <li>
                             <RouteLink
-                                :to="localePath('/guide/getting-started.html')"
+                                :to="localePath('/guide/getting-started/')"
                                 >{{ labels.footer.quickStart }}</RouteLink
                             >
                         </li>
@@ -114,15 +114,14 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink :to="localePath('/sdks/mcp.html')">{{
+                            <RouteLink :to="localePage('/sdks/mcp/')">{{
                                 labels.footer.mcp
                             }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink
-                                :to="localePath('/guide/downloads.html')"
-                                >{{ labels.footer.downloads }}</RouteLink
-                            >
+                            <RouteLink :to="localePath('/guide/downloads/')">{{
+                                labels.footer.downloads
+                            }}</RouteLink>
                         </li>
                         <li>
                             <a :href="ISSUES_URL">{{
@@ -144,7 +143,7 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             <RouteLink
                                 :to="
                                     localePath(
-                                        '/reference/translations/standard.html#get-the-audio-timings-for-a-chapter'
+                                        '/reference/translations/standard/#get-the-audio-timings-for-a-chapter'
                                     )
                                 "
                                 >{{ labels.footer.audio }}</RouteLink
@@ -169,7 +168,7 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink :to="localePage('/compare.html')">{{
+                            <RouteLink :to="localePage('/compare/')">{{
                                 labels.footer.compare
                             }}</RouteLink>
                         </li>
@@ -195,13 +194,12 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             >
                         </li>
                         <li>
-                            <RouteLink
-                                :to="localePage('/free-use-fund.html')"
-                                >{{ labels.footer.freeUseFund }}</RouteLink
-                            >
+                            <RouteLink :to="localePage('/free-use-fund/')">{{
+                                labels.footer.freeUseFund
+                            }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink :to="localePage('/support.html')">{{
+                            <RouteLink :to="localePage('/support/')">{{
                                 labels.footer.support
                             }}</RouteLink>
                         </li>
@@ -223,11 +221,11 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                     <img class="dark-only" :src="aoLabLogoDark" alt="AO Lab" />
                 </a>
                 <span class="foot-terms">
-                    <RouteLink :to="localePage('/privacy.html')">{{
+                    <RouteLink :to="localePage('/privacy/')">{{
                         labels.footer.privacy
                     }}</RouteLink>
                     &middot;
-                    <RouteLink :to="localePage('/terms.html')">{{
+                    <RouteLink :to="localePage('/terms/')">{{
                         labels.footer.terms
                     }}</RouteLink>
                 </span>

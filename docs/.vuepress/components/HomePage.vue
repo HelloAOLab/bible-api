@@ -353,7 +353,7 @@ onBeforeUnmount(() => {
                     <div class="cta">
                         <RouteLink
                             class="btn primary"
-                            :to="localePath('/guide/getting-started.html')"
+                            :to="localePath('/guide/getting-started/')"
                         >
                             {{ labels.home.quickStart }}
                             <span aria-hidden="true">&rarr;</span>
@@ -408,7 +408,7 @@ onBeforeUnmount(() => {
                         </h2>
                         <RouteLink
                             class="btn primary cause-cta"
-                            :to="localePage('/support.html')"
+                            :to="localePage('/support/')"
                         >
                             {{ labels.home.support }}
                             <span aria-hidden="true">&rarr;</span>
@@ -416,7 +416,7 @@ onBeforeUnmount(() => {
                     </div>
                     <TestimonyRiver />
                     <SupportWall
-                        :fund-link="localePage('/free-use-fund.html')"
+                        :fund-link="localePage('/free-use-fund/')"
                         show-note
                     />
                 </div>
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
                             class="card"
                             :to="
                                 localePath(
-                                    '/reference/translations/standard.html#get-the-audio-timings-for-a-chapter'
+                                    '/reference/translations/standard/#get-the-audio-timings-for-a-chapter'
                                 )
                             "
                         >
@@ -558,7 +558,7 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
                     <p class="tiny-link">
-                        <RouteLink :to="localePage('/compare.html')">
+                        <RouteLink :to="localePage('/compare/')">
                             {{ labels.home.compareFullLink }} &rarr;
                         </RouteLink>
                     </p>
@@ -723,7 +723,7 @@ onBeforeUnmount(() => {
                     </ol>
                     <p class="fw-more">
                         <RouteLink
-                            :to="localePage('/open-ecosystem-flywheel.html')"
+                            :to="localePage('/open-ecosystem-flywheel/')"
                             >{{ labels.home.flywheelLink }}
                             <span aria-hidden="true">&rarr;</span></RouteLink
                         >
@@ -738,7 +738,7 @@ onBeforeUnmount(() => {
                             <h3>{{ labels.home.buildTitle }}</h3>
                             <RouteLink
                                 class="btn"
-                                :to="localePath('/guide/getting-started.html')"
+                                :to="localePath('/guide/getting-started/')"
                             >
                                 {{ labels.home.quickStart }}
                                 <span aria-hidden="true">&rarr;</span>

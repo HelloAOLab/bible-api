@@ -16,7 +16,7 @@ const ENDPOINT = 'https://lb.benchmarkemail.com//code/lbform/api';
    when sent, exactly as Benchmark's own embed code does, so the list receives
    the same value. */
 const TOKEN = 'mFcQnoBFKMTRrznJLzHAhsVHaffN5KY0DMasvGt8Kz7RfC4rKF5hHA%3D%3D';
-const PRIVACY_URL = 'https://helloao.org/privacy.html';
+const PRIVACY_URL = 'https://helloao.org/privacy';
 
 const labels = useLabels();
 

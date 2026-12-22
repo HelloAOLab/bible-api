@@ -8,7 +8,7 @@
 [![npm](https://img.shields.io/npm/v/@helloao/cli?label=%40helloao%2Fcli)](https://www.npmjs.com/package/@helloao/cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-**[Documentation](https://bible.helloao.org/docs/guide/)** · **[API Reference](https://bible.helloao.org/docs/reference/)** · **[SDKs & MCP](https://bible.helloao.org/docs/sdks/)** · **[Compare Bible APIs](https://bible.helloao.org/docs/compare.html)** · **[llms.txt](https://bible.helloao.org/llms.txt)**
+**[Documentation](https://bible.helloao.org/docs/guide/)** · **[API Reference](https://bible.helloao.org/docs/reference/)** · **[SDKs & MCP](https://bible.helloao.org/docs/sdks/)** · **[Compare Bible APIs](https://bible.helloao.org/docs/compare/)** · **[llms.txt](https://bible.helloao.org/llms.txt)**
 
 ## Quick start
 
@@ -56,7 +56,7 @@ AO Lab's code is MIT-licensed and AO Lab adds no accounts, usage quotas, or cont
 | **Commentaries** | `/api/c/{commentary}/{book}/{chapter}.json` | 26 Bible commentaries, including Tyndale Open Study Notes, Matthew Henry, John Gill, Keil & Delitzsch, and Treasury of Scripture Knowledge |
 | **Datasets** | `/api/d/{dataset}/...` | 6 structured study datasets: `bsb-interlinear` (443,625 Hebrew, Aramaic, and Greek words), `stepbible-lexicon` (18,085 Strong's entries), `open-cross-ref` (344,799 cross-references), `theographic` (people, places, events, groups), `history-globe` (places), and `verse-of-the-day` (750 categorized passages) |
 
-See the [API Reference](https://bible.helloao.org/docs/reference/) and [`openapi.json`](https://bible.helloao.org/docs/openapi.json) for every endpoint and schema.
+See the [API Reference](https://bible.helloao.org/docs/reference/) and [`openapi.json`](https://bible.helloao.org/openapi.json) for every endpoint and schema.
 
 ## Bulk downloads
 
@@ -82,7 +82,7 @@ Download the entire API for offline apps, local search, or data analysis:
 
 **"Freely you have received; freely give." ([Matthew 10:8](https://seedbible.org/?translation=AAB&book=MAT&chapter=10&verse=8))**
 
-Read the case for open Scripture on [bible.helloao.org](https://bible.helloao.org/docs/#freely) and [a Biblical model for licensing the Bible](https://bible.helloao.org/docs/guide/a-biblical-model-for-licensing-the-bible.html).
+Read the case for open Scripture on [bible.helloao.org](https://bible.helloao.org/docs/#freely) and [a Biblical model for licensing the Bible](https://bible.helloao.org/docs/guide/a-biblical-model-for-licensing-the-bible/).
 
 ## License
 
