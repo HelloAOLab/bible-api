@@ -99,7 +99,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     - keep "Confirm email" on, because invites rely on verified addresses,
     - turn anonymous sign-ins off,
     - switch JWT signing to an asymmetric key (ES256). The publisher refuses tokens that are signed with the legacy shared secret.
-2. **Migrations.** `DATABASE_URL` is the direct connection string of the `postgres` user.
+2. **Migrations.** `DATABASE_URL` is the connection string of the `postgres` user. Use the one of the **session pooler** (port 5432), because the direct connection only works with IPv6.
 
     ```bash
     DATABASE_URL='postgres://…' pnpm db:migrate
@@ -154,7 +154,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 6. **Settings.** In `wrangler.jsonc`, fill in the Hyperdrive ID, `SUPABASE_URL`, `DASHBOARD_URL` and `R2_ACCOUNT_ID`, then run `pnpm types`.
 7. **Deploy.** Merge to `main`. `.github/workflows/deploy-publisher.yml` applies new migrations and deploys. It needs these GitHub secrets, and skips the deploy while `wrangler.jsonc` still has placeholders:
     - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2.
-    - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2.
+    - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2. It has to be the session pooler's, because GitHub Actions doesn't have IPv6.
 8. **Invite emails.** They're sent with Amazon SES. Optional: without it, the API still returns the link of each invite, to send it yourself.
 
     - In `wrangler.jsonc`, set `SES_REGION` to the region where your domain is verified, and `INVITE_FROM` to an address of that domain. SES must be out of its sandbox there, or it only sends to verified addresses.
