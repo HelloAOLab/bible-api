@@ -9,6 +9,7 @@ import AppTab from './components/AppTab.vue';
 import AppTabs from './components/AppTabs.vue';
 import NewsletterDialog from './components/NewsletterDialog.vue';
 import ScrollCue from './components/ScrollCue.vue';
+import BadgesLayout from './layouts/BadgesLayout.vue';
 import CompareLayout from './layouts/CompareLayout.vue';
 import FlywheelLayout from './layouts/FlywheelLayout.vue';
 import FreeUseFundLayout from './layouts/FreeUseFundLayout.vue';
@@ -47,6 +48,7 @@ function textDirection(lang: string): 'ltr' | 'rtl' {
 
 export default defineClientConfig({
     layouts: {
+        BadgesLayout,
         CompareLayout,
         FlywheelLayout,
         FreeUseFundLayout,

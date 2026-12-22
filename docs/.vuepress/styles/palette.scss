@@ -1,0 +1,4 @@
+// The theme's settings. The navbar has more links than the theme allows for,
+// so switch to the menu button earlier: at 719px, the theme's default, the
+// links run into the site name. See also `.vp-site-name` in index.scss.
+$MQMobile: 959px;

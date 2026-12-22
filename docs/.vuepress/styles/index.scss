@@ -176,6 +176,13 @@ div[class*='language-'] pre a.code-link {
 .vp-site-name {
     font-weight: 700;
     letter-spacing: -0.02em;
+
+    // Just the logo where the name and the links don't fit side by side. The
+    // widest links are Zulu's: check them when adding one. Narrower than this,
+    // the menu button takes over (see palette.scss).
+    @media screen and (max-width: 1099px) {
+        display: none;
+    }
 }
 
 .vp-navbar .vp-site-logo {
