@@ -3,6 +3,7 @@ package org.helloao.freeusebibleapi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.builtins.ListSerializer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,6 +33,48 @@ class FreeUseBibleApiTest {
             listOf("theographic", "bsb-interlinear", "stepbible-lexicon", "verse-of-the-day", "default"),
             api.getAvailableDatasets().datasets.map { it.id },
         )
+    }
+
+    @Test
+    fun `gets author texts, their parts and word timings`() = runTest {
+        val authors = api.getAvailableAuthors()
+        assertEquals(listOf("gracechurch", "jdoe", "jsmith", "traducciones"), authors.authors.map { it.id })
+
+        val texts = api.getAuthorTexts("jdoe")
+        assertEquals(emptyList(), texts.texts)
+        assertEquals(listOf("easter-2024", "pascua-2024"), texts.contributions.map { it.id })
+
+        val part = api.getAuthorTextPart("gracechurch", "easter-2024", 1)
+        assertEquals("2024-03-31T10:30:00-05:00", part.date)
+        assertEquals("US", part.location?.country)
+        assertEquals(listOf("speaker", "interpreter"), part.authors.map { it.role })
+        assertEquals(2.5, part.thisPartAudio["original"]?.durationSeconds)
+
+        val timings = api.getAuthorTextPartAudioTimings("gracechurch", "easter-2024", 1, "original")
+        assertEquals(
+            listOf("Grace", "to", "you", "And", "peace", "Let", "us", "pray"),
+            timings.words.map { api.getAuthorTextWordText(part, it) },
+        )
+        assertEquals(listOf(0.12, 2.0), timings.blocks)
+
+        val next = assertNotNull(api.getNextPart(part))
+        assertEquals(false, next.hasText)
+        assertEquals(emptyList(), next.content)
+        assertNull(api.getNextPart(next))
+        assertEquals(1, api.getPreviousPart(next)?.number)
+    }
+
+    @Test
+    fun `decodes text blocks that it does not know`() {
+        val blocks = FreeUseBibleApi.json.decodeFromString(
+            ListSerializer(AuthorTextContent.serializer()),
+            """[{"type":"paragraph","content":["Hi",{"lineBreak":true},{"text":"there"}]},{"type":"heading","content":["Title"]}]""",
+        )
+        val paragraph = assertIs<AuthorTextParagraph>(blocks[0])
+        assertIs<PlainText>(paragraph.content[0])
+        assertIs<InlineLineBreak>(paragraph.content[1])
+        assertIs<UnknownAuthorTextParagraphContentItem>(paragraph.content[2])
+        assertIs<UnknownAuthorTextContent>(blocks[1])
     }
 
     @Test

@@ -22,6 +22,7 @@ import type {
 } from './types.gen.js';
 
 const operationMethods = {
+    GetSpurgeonSermons: 'getSpurgeonSermons',
     GetAvailableTranslations: 'getAvailableTranslations',
     GetTranslationBooks: 'getTranslationBooks',
     GetTranslationBookChapter: 'getTranslationBookChapter',
@@ -55,6 +56,10 @@ const operationMethods = {
     GetDatasetVerses: 'getDatasetVerses',
     GetDatasetCategories: 'getDatasetCategories',
     GetDatasetCategory: 'getDatasetCategory',
+    GetAvailableAuthors: 'getAvailableAuthors',
+    GetAuthorTexts: 'getAuthorTexts',
+    GetAuthorTextPart: 'getAuthorTextPart',
+    GetAuthorTextPartAudioTimings: 'getAuthorTextPartAudioTimings',
 } as const satisfies Record<string, keyof FreeUseBibleApi>;
 
 describe('FreeUseBibleApi', () => {
@@ -117,6 +122,57 @@ describe('FreeUseBibleApi', () => {
         for (const method of Object.values(operationMethods)) {
             expect(typeof api[method]).toBe('function');
         }
+    });
+
+    it('requests author texts and reads timed words', async () => {
+        const part = {
+            content: [
+                {
+                    type: 'paragraph',
+                    content: ['Grace to you.', { lineBreak: true }],
+                },
+            ],
+        };
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ authors: [] }))
+            .mockResolvedValueOnce(jsonResponse({ texts: [] }))
+            .mockResolvedValueOnce(jsonResponse(part))
+            .mockResolvedValueOnce(jsonResponse({ words: [] }));
+
+        const api = new FreeUseBibleApi();
+        await api.getAvailableAuthors();
+        await api.getAuthorTexts('grace church');
+        const loaded = await api.getAuthorTextPart(
+            'gracechurch',
+            'easter-2024',
+            1
+        );
+        await api.getAuthorTextPartAudioTimings(
+            'gracechurch',
+            'easter-2024',
+            1,
+            'original'
+        );
+
+        expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+            'https://bible.helloao.org/api/available_authors.json',
+            'https://bible.helloao.org/api/t/grace%20church/texts.json',
+            'https://bible.helloao.org/api/t/gracechurch/easter-2024/1.json',
+            'https://bible.helloao.org/api/t/gracechurch/easter-2024/1.original.audioTimings.json',
+        ]);
+
+        const timing = {
+            block: 0,
+            item: 0,
+            start: 6,
+            end: 8,
+            startTime: 0.5,
+            endTime: 0.6,
+        };
+        expect(api.getAuthorTextWordText(loaded, timing)).toBe('to');
+        expect(
+            api.getAuthorTextWordText(loaded, { ...timing, item: 1 })
+        ).toBeNull();
     });
 
     it('returns commentary-specific response types', async () => {

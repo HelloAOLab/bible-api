@@ -76,6 +76,7 @@ describe('paragraph database round trip', () => {
                 },
                 commentary: { count: async () => 0, findMany: async () => [] },
                 dataset: { count: async () => 0, findMany: async () => [] },
+                author: { findMany: async () => [] },
                 book: {
                     findMany: async () =>
                         db!

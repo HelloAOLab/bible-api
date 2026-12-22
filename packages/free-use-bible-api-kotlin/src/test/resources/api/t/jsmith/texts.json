@@ -1,0 +1,18 @@
+{
+  "author": {
+    "id": "jsmith",
+    "name": "John Smith",
+    "numberOfTexts": 0,
+    "listOfTextsApiLink": "/api/t/jsmith/texts.json"
+  },
+  "texts": [],
+  "contributions": [
+    {
+      "authorId": "gracechurch",
+      "id": "easter-2024",
+      "title": "Easter",
+      "date": "2024-03-31T10:30:00-05:00",
+      "link": "/api/t/gracechurch/easter-2024/1.json"
+    }
+  ]
+}

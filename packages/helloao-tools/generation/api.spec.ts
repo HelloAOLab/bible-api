@@ -19,6 +19,7 @@ import {
 } from './common-types.js';
 import { DOMParser, Element, Node } from 'linkedom';
 import { unparse } from 'papaparse';
+import { buildAuthorTexts } from './texts.js';
 
 it('publishes the sermon catalog link once for a complete API export', async () => {
     async function* datasets(): AsyncGenerator<DatasetOutput> {
@@ -4668,3 +4669,73 @@ function fileTree(outputFiles: OutputFile[]): any {
 
     return result;
 }
+
+describe('generateFilesForApi() for author texts', () => {
+    it('should generate the author, text, part and timings files', () => {
+        const { authors } = buildAuthorTexts({
+            authors: [
+                {
+                    id: 'gracechurch',
+                    path: 'texts/gracechurch',
+                    metadata: { name: 'Grace Church' },
+                    texts: [
+                        {
+                            id: 'easter-2024',
+                            path: 'texts/gracechurch/easter-2024',
+                            metadata: {
+                                title: 'Easter',
+                                language: 'eng',
+                                licenseUrl: 'https://example.com',
+                                audio: {
+                                    original: {
+                                        type: 'free-use-bible-api',
+                                        parts: [1, 2],
+                                    },
+                                },
+                            },
+                            parts: { 1: 'He is risen.' },
+                            timings: {
+                                1: {
+                                    original: {
+                                        words: [
+                                            { text: 'He', start: 0, end: 1 },
+                                        ],
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+        const dataset: DatasetOutput = {
+            translations: [],
+            commentaries: [],
+            authors,
+        };
+
+        const files = generateFilesForApi(generateApiForDataset(dataset));
+        const authorFiles = files.filter((f) =>
+            /available_authors|\/api\/t\//.test(f.path)
+        );
+        expect(authorFiles.map((f) => [f.path, !!f.mergable])).toEqual([
+            ['/api/available_authors.json', true],
+            ['/api/t/gracechurch/texts.json', false],
+            ['/api/t/gracechurch/easter-2024/1.json', false],
+            ['/api/t/gracechurch/easter-2024/2.json', false],
+            [
+                '/api/t/gracechurch/easter-2024/1.original.audioTimings.json',
+                false,
+            ],
+        ]);
+    });
+
+    it('should not generate author files when there are no authors', () => {
+        const files = generateFilesForApi(
+            generateApiForDataset({ translations: [], commentaries: [] })
+        );
+        expect(files.some((f) => f.path.includes('available_authors'))).toBe(
+            false
+        );
+    });
+});

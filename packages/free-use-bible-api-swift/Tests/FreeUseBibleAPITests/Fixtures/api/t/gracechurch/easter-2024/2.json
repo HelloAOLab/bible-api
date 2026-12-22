@@ -1,0 +1,99 @@
+{
+  "authorId": "gracechurch",
+  "textId": "easter-2024",
+  "number": 2,
+  "text": {
+    "authorId": "gracechurch",
+    "id": "easter-2024",
+    "title": "Easter",
+    "language": "eng",
+    "additionalLanguages": [
+      "spa"
+    ],
+    "textDirection": "ltr",
+    "date": "2024-03-31T10:30:00-05:00",
+    "location": {
+      "name": "Grace Community Church",
+      "locality": "Dallas",
+      "region": "TX",
+      "country": "US",
+      "latitude": 32.7767,
+      "longitude": -96.797
+    },
+    "authors": [
+      {
+        "id": "jsmith",
+        "name": "John Smith",
+        "role": "speaker"
+      },
+      {
+        "id": "jdoe",
+        "name": "Jane Doe",
+        "role": "interpreter"
+      }
+    ],
+    "translationOf": null,
+    "translations": [
+      {
+        "authorId": "traducciones",
+        "id": "pascua-2024",
+        "title": "Pascua",
+        "language": "spa",
+        "link": "/api/t/traducciones/pascua-2024/1.json"
+      }
+    ],
+    "licenseUrl": "https://example.com/license",
+    "numberOfParts": 2,
+    "firstPartApiLink": "/api/t/gracechurch/easter-2024/1.json",
+    "lastPartApiLink": "/api/t/gracechurch/easter-2024/2.json",
+    "description": "An Easter sermon."
+  },
+  "authors": [
+    {
+      "id": "jsmith",
+      "name": "John Smith",
+      "role": "speaker"
+    },
+    {
+      "id": "jdoe",
+      "name": "Jane Doe",
+      "role": "interpreter"
+    }
+  ],
+  "date": "2024-03-31T10:30:00-05:00",
+  "location": {
+    "name": "Grace Community Church",
+    "locality": "Dallas",
+    "region": "TX",
+    "country": "US",
+    "latitude": 32.7767,
+    "longitude": -96.797
+  },
+  "hasText": false,
+  "content": [],
+  "thisPartLink": "/api/t/gracechurch/easter-2024/2.json",
+  "nextPartApiLink": null,
+  "previousPartApiLink": "/api/t/gracechurch/easter-2024/1.json",
+  "thisPartAudioLinks": {
+    "original": "https://audio.bible.helloao.org/api/t/gracechurch/easter-2024/2/audio/original.mp3"
+  },
+  "thisPartAudioTimings": {},
+  "thisPartAudio": {
+    "original": {
+      "durationSeconds": 61
+    }
+  },
+  "nextPartAudioLinks": null,
+  "nextPartAudioTimings": null,
+  "previousPartAudioLinks": {
+    "original": "https://audio.bible.helloao.org/api/t/gracechurch/easter-2024/1/audio/original.mp3"
+  },
+  "previousPartAudioTimings": {
+    "original": "/api/t/gracechurch/easter-2024/1.original.audioTimings.json"
+  },
+  "translationOfPartLink": null,
+  "translationPartLinks": {
+    "traducciones/pascua-2024": "/api/t/traducciones/pascua-2024/2.json"
+  },
+  "title": "Questions"
+}
