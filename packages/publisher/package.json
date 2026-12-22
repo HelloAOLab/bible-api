@@ -17,7 +17,7 @@
         "test": "vitest run",
         "db:generate": "drizzle-kit generate",
         "db:check": "tsx scripts/check-migrations.ts",
-        "db:migrate": "drizzle-kit migrate",
+        "db:migrate": "tsx scripts/migrate.ts",
         "db:seed-admin": "tsx scripts/seed-admin.ts",
         "db:restore-sources": "tsx scripts/restore-sources.ts",
         "openapi": "tsx scripts/generate-client.ts",
