@@ -202,6 +202,7 @@ const syncConfigSchema = z.object({
                     pretty: z.boolean().optional(),
                     useCommonName: z.boolean().optional(),
                     generateAudioFiles: z.boolean().optional(),
+                    pronunciations: z.string().min(1).optional(),
                     generateCompleteTranslationFiles: z.boolean().optional(),
                     generateCompleteCommentaryFiles: z.boolean().optional(),
                     generateSimpleChapterFiles: z.boolean().optional(),

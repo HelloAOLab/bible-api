@@ -327,7 +327,7 @@ extension FreeUseBibleAPI {
         try await getJSON("api/d/\(encodePathComponent(dataset))/lexicon.json", endpoint: endpoint)
     }
 
-    /// Get the information about a specific lexicon entry for a specific dataset. Includes the senses (lemma, transliteration, part of speech, gloss, and definition) of the base Strong's number.
+    /// Get the information about a specific lexicon entry for a specific dataset. Includes the senses (lemma, transliteration, part of speech, gloss, definition, and available pronunciation recordings) of the base Strong's number.
     ///
     /// `GET /api/d/{dataset}/lexicon/{strongs}.json`
     ///

@@ -181,6 +181,25 @@ final class FreeUseBibleAPITests: XCTestCase {
         XCTAssertEqual(entry.entry.senses.first?.language, .hebrew)
     }
 
+    func testPronunciationURLs() async throws {
+        let custom = FreeUseBibleAPI(endpoint: URL(string: "https://example.com/bible/")!, transport: transport)
+        let entry = try await custom.getDatasetLexiconEntry(dataset: "stepbible-lexicon", strongs: "H1254")
+        let recorded = try XCTUnwrap(entry.entry.senses.first)
+        XCTAssertEqual(recorded.pronunciation?.tradition, .israeliHebrew)
+        XCTAssertEqual(recorded.pronunciation?.attributionUrl, "https://hinneh.us/")
+        XCTAssertEqual(try custom.getPronunciationURL(recorded)?.absoluteString, "https://example.com/api/audio/lexicon/v1/H1254A.mp3")
+        let mirror = URL(string: "https://mirror.example.com/")!
+        XCTAssertEqual(try custom.getPronunciationURL(recorded, endpoint: mirror)?.host, "mirror.example.com")
+        let legacy = try XCTUnwrap(entry.entry.senses.last)
+        XCTAssertNil(try custom.getPronunciationURL(legacy))
+        let silent = try JSONDecoder().decode(
+            DatasetLexiconSense.self,
+            from: Data(#"{"id":"H1254A","language":"hebrew","lemma":"בָּרָא","definition":"create","pronunciation":null}"#.utf8)
+        )
+        XCTAssertNil(try custom.getPronunciationURL(silent))
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     // MARK: - Requests
 
     func testRequestURLs() async throws {
