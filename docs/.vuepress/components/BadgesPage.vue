@@ -124,9 +124,9 @@ const copyLabel = (kind: 'html' | 'markdown') =>
             <section class="hero">
                 <div class="shell">
                     <h1>
-                        <span v-for="(line, i) in titleLines" :key="i">{{
-                            line
-                        }}</span>
+                        <template v-for="(line, i) in titleLines" :key="i"
+                            >{{ i ? ' ' : '' }}<span>{{ line }}</span></template
+                        >
                     </h1>
                     <p class="sub">{{ b.sub }}</p>
                 </div>
@@ -246,9 +246,6 @@ const copyLabel = (kind: 'html' | 'markdown') =>
 .fuba-page.fuba-badges {
     .hero {
         padding-bottom: clamp(28px, 3.4vw, 44px);
-    }
-    .hero h1 span + span::before {
-        content: ' ';
     }
     .hero .sub {
         max-width: 780px;
@@ -414,9 +411,6 @@ const copyLabel = (kind: 'html' | 'markdown') =>
         }
         .hero h1 span {
             display: block;
-        }
-        .hero h1 span + span::before {
-            content: none;
         }
         .preview {
             flex-direction: column;
