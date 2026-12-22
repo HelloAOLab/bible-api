@@ -24,7 +24,7 @@
 ## 5. OpenAPI and clients
 
 - [x] 5.1 Add the endpoints and schemas to `helloao-cli/openapi.ts`; regenerate `packages/free-use-bible-api/types.gen.ts` and add fetch helpers; verify with the client spec
-- [ ] 5.2 Regenerate Kotlin `Models.kt` and Swift models; add decoding tests for a part, an audio-only part, a translated part, and a part with an unknown block (`{ "type": "heading" }`) and an unknown inline item; verify `./gradlew test` and `swift test` — models regenerated and tests written; not run here: Gradle could not download its plugins (Maven Central answered 429) and there is no Swift toolchain in this environment
+- [ ] 5.2 Regenerate Kotlin `Models.kt` and Swift models; add decoding tests for a part, an audio-only part, a translated part, and a part with an unknown block (`{ "type": "heading" }`) and an unknown inline item; verify `./gradlew test` and `swift test` — Kotlin tests pass (`gradle test`); the Swift tests are written but were not run, because there is no Swift toolchain in this environment
 
 ## 6. Docs and changelog
 
@@ -33,5 +33,5 @@
 
 ## 7. Verification
 
-- [ ] 7.1 Run `pnpm test` and the Kotlin/Swift tests — `pnpm test` run; Kotlin/Swift tests not run (see 5.2)
+- [ ] 7.1 Run `pnpm test` and the Kotlin/Swift tests — `pnpm test` and the Kotlin tests pass; the Swift tests were not run (see 5.2)
 - [ ] 7.2 Import one real sermon with its recording and word timings from an aligner (e.g. WhisperX), check how many words are untimed, generate, and check the output against every scenario in `specs/author-texts/spec.md` — not done: needs a real recording and an aligner run
