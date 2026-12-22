@@ -78,6 +78,7 @@ function principal(role: Role, token?: Partial<Principal>): Principal {
         scopes: new Set(SCOPES),
         tokenGroupIds: null,
         tokenId: null,
+        clientName: null,
         via: 'web',
         ...token,
     };

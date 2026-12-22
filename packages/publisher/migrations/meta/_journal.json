@@ -50,6 +50,13 @@
       "when": 1797967184343,
       "tag": "0006_publishing_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797974577503,
+      "tag": "0007_audit_client",
+      "breakpoints": true
     }
   ]
 }

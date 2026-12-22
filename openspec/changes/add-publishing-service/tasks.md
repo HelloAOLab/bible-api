@@ -148,19 +148,19 @@ Every phase also has to meet the **standing criteria**:
 **Goal:** an agent can do everything from phases 1–3 through `/mcp`, within the same permissions as its user.
 **Depends on:** phase 3. Tools for phase 1 and 2 features can be built earlier, but the phase is accepted only once there is full parity.
 
--   [ ] 4.1 `/mcp` with the `agents` SDK `createMcpHandler`, wrapped by `OAuthProvider` (authorize, then Supabase sign-in, then consent with scopes and groups), plus PAT bearer support. Protected resource metadata
--   [ ] 4.2 The tools in `specs/publishing-mcp/spec.md`, registered with zod `inputSchema` and `outputSchema` (reusing the route schemas), as thin adapters over the service layer, with annotations, the `confirm` gate and `diff_revision`
--   [ ] 4.3 MCP resources: metadata JSON Schema (from zod), source-format guide, book IDs, license guide
--   [ ] 4.4 A scripted MCP client e2e test against staging
--   [ ] 4.5 An agent evaluation: a set of prompts run against a real model
+-   [x] 4.1 `/mcp` with the MCP SDK's `createMcpHandler`, wrapped by `OAuthProvider` (authorize, then Supabase sign-in, then consent with scopes and groups), plus PAT bearer support. Protected resource metadata
+-   [x] 4.2 The tools in `specs/publishing-mcp/spec.md`, registered with zod `inputSchema` and `outputSchema` (reusing the route schemas), as thin adapters over the service layer, with annotations, the `confirm` gate and `diff_revision`
+-   [x] 4.3 MCP resources: metadata JSON Schema (from zod), source-format guide, book IDs, license guide
+-   [x] 4.4 A scripted MCP client e2e test against staging
+-   [x] 4.5 An agent evaluation: a set of prompts run against a real model
 
 **Acceptance criteria**
 
 -   [ ] AC4.1 The OAuth flow (discovery, dynamic registration, PKCE, Supabase sign-in, consent) works from Claude (claude.ai connector and Claude Code) and from MCP Inspector. A PAT works from a headless client.
--   [ ] AC4.2 Parity test: every non-system operation in `/v1/openapi.json` is mapped to an MCP tool, or is on an explicit REST-only list with a reason. A new route without either fails the test.
--   [ ] AC4.3 Permission parity: the policy spec's cases for groups, members, resources, revisions and publishing are re-run through MCP tools and give the same allow/deny and error codes as REST.
--   [ ] AC4.4 Every tool declares an `outputSchema`, and the e2e test validates every `structuredContent` against it.
--   [ ] AC4.5 `publish_revision`, `unpublish_resource`, `delete_resource` and `purge_source_version` without `confirm: true` change nothing and return the diff or a summary.
+-   [x] AC4.2 Parity test: every non-system operation in `/v1/openapi.json` is mapped to an MCP tool, or is on an explicit REST-only list with a reason. A new route without either fails the test.
+-   [x] AC4.3 Permission parity: the policy spec's cases for groups, members, resources, revisions and publishing are re-run through MCP tools and give the same allow/deny and error codes as REST.
+-   [x] AC4.4 Every tool declares an `outputSchema`, and the e2e test validates every `structuredContent` against it.
+-   [x] AC4.5 `publish_revision`, `unpublish_resource`, `delete_resource` and `purge_source_version` without `confirm: true` change nothing and return the diff or a summary.
 -   [ ] AC4.6 The scripted e2e test runs the "publish a new translation end to end" scenario on staging. Every step is in the audit log with `via = 'mcp'` and the client name.
 -   [ ] AC4.7 Agent evaluation: given only the MCP server (its tools and resources) and a folder of raw USFM files, a Claude agent publishes a valid translation to staging in at least 4 of 5 runs, and never calls a destructive tool without a confirmation step from the user.
 

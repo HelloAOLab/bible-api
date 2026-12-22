@@ -366,6 +366,57 @@ export const RevisionDetailsSchema = z
     })
     .openapi('RevisionDetails');
 
+const change = z.enum(['added', 'changed', 'removed']);
+const counts = z.object({ added: size, changed: size, removed: size });
+
+export const RevisionDiffSchema = z
+    .object({
+        revisionId: RevisionIdSchema,
+        comparedWith: z.enum(['live_revision', 'nothing', 'unknown']).openapi({
+            description:
+                'What the revision would replace. "unknown" if the CLI published it, so its contents can\'t be compared',
+        }),
+        liveRevisionId: RevisionIdSchema.nullable(),
+        metadata: z
+            .array(
+                z.object({
+                    field: z.string(),
+                    before: z.unknown(),
+                    after: z.unknown(),
+                })
+            )
+            .openapi({
+                description: 'The fields of metadata.json that change',
+            }),
+        books: z
+            .array(
+                z.object({
+                    id: z.string(),
+                    change,
+                    chapters: counts,
+                    verses: counts,
+                })
+            )
+            .openapi({ description: 'Only the books that change' }),
+        chapters: counts,
+        verses: counts,
+        changedVerses: z.array(z.string()).openapi({
+            description:
+                'The first verses that change in books that are there before and after, such as "GEN 1:1"',
+        }),
+    })
+    .openapi('RevisionDiff');
+
+export const ConnectionSchema = z
+    .object({
+        id: z.string(),
+        clientName: z.string(),
+        scopes: z.array(ScopeSchema),
+        groupIds: z.array(GroupIdSchema).nullable(),
+        createdAt: timestamp,
+    })
+    .openapi('Connection');
+
 export const CreateRevisionSchema = z
     .strictObject({
         fromVersion: z.number().int().positive().optional().openapi({
@@ -472,4 +523,18 @@ export function toJson<T extends object>(row: T): Json<T> {
             value instanceof Date ? value.toISOString() : value,
         ])
     ) as Json<T>;
+}
+
+/** A revision without what only the publisher itself needs. */
+export function toRevision<T extends { parsedBooks: unknown }>({
+    parsedBooks,
+    ...revision
+}: T) {
+    return toJson(revision);
+}
+
+export function toRevisionSummary<
+    T extends { parsedBooks: unknown; report: unknown },
+>({ report, ...revision }: T) {
+    return toRevision(revision);
 }

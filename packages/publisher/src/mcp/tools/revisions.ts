@@ -1,0 +1,286 @@
+import { z } from '@hono/zod-openapi';
+import {
+    CreateRevisionSchema,
+    CreateUploadUrlsSchema,
+    ImportUrlSchema,
+    JobSchema,
+    PublishResultSchema,
+    RevisionDiffSchema,
+    RevisionFileSchema,
+    RevisionSchema,
+    RevisionSummarySchema,
+    toJson,
+    toRevision,
+    toRevisionSummary,
+    UploadUrlsSchema,
+} from '../../api-schemas.js';
+import { PublisherError } from '../../errors.js';
+import { JobIdSchema } from '../../ids.js';
+import { authorizeFor } from '../../policy.js';
+import { diffRevision } from '../../services/diff.js';
+import { getJob } from '../../services/jobs.js';
+import { readPreview } from '../../services/previews.js';
+import { publishRevision } from '../../services/publishing.js';
+import { getResource } from '../../services/resources.js';
+import {
+    createRevision,
+    createUploadUrls,
+    deleteRevisionFile,
+    findRevision,
+    getRevision,
+    importFromUrl,
+    listRevisions,
+    putRevisionFile,
+    submitRevision,
+} from '../../services/revisions.js';
+import { limitBytes, readAll } from '../../storage/streams.js';
+import { confirm, ConfirmationRequired, defineTool } from '../tool.js';
+import { DONE, DoneSchema, resourceKey, revisionKey } from './common.js';
+
+const filePath = z
+    .string()
+    .describe('The path of the file, such as "metadata.json" or "GEN.usfm"');
+
+const streamOf = (content: string | Uint8Array) =>
+    new Blob([content]).stream() as ReadableStream<Uint8Array>;
+
+export const revisionTools = [
+    defineTool({
+        name: 'list_revisions',
+        title: 'List revisions',
+        description: 'List the revisions of a resource, newest first.',
+        kind: 'read',
+        operations: ['listRevisions'],
+        input: z.object(resourceKey),
+        output: z.object({ revisions: z.array(RevisionSummarySchema) }),
+        run: async (service, key) => ({
+            revisions: (await listRevisions(service, key)).map(
+                toRevisionSummary
+            ),
+        }),
+    }),
+    defineTool({
+        name: 'create_revision',
+        title: 'Start a revision',
+        description:
+            'Start a new version of a translation. Then add its files, and submit it. To change only some files, such as metadata.json, use `fromVersion` to start with the files of an earlier version.',
+        kind: 'write',
+        operations: ['createRevision'],
+        input: CreateRevisionSchema.extend(resourceKey),
+        output: RevisionSchema,
+        run: async (service, { fromVersion, message, ...key }) =>
+            toRevision(
+                await createRevision(service, key, { fromVersion, message })
+            ),
+    }),
+    defineTool({
+        name: 'put_revision_file',
+        title: 'Add a file',
+        description:
+            'Add a file to an open revision, or replace it. Send either `text` or `base64`. A translation needs one metadata.json (see the guide "metadata-schema"), and usually one file for each book (see the guide "source-formats"). At most 5 MB. Use get_upload_urls for larger files, and import_revision_from_url for files that are on a website.',
+        kind: 'upload',
+        operations: ['putRevisionFile'],
+        input: z.object({
+            ...revisionKey,
+            path: filePath,
+            text: z.string().optional(),
+            base64: z.base64().optional(),
+        }),
+        output: RevisionFileSchema,
+        run: async (service, { revisionId, path, text, base64 }) => {
+            if ((text === undefined) === (base64 === undefined)) {
+                throw new PublisherError({
+                    code: 'validation_failed',
+                    issues: [
+                        { path: 'text', message: 'Send either text or base64' },
+                    ],
+                });
+            }
+            const bytes =
+                base64 === undefined
+                    ? new TextEncoder().encode(text)
+                    : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+            return await putRevisionFile(
+                service,
+                revisionId,
+                path,
+                streamOf(bytes)
+            );
+        },
+    }),
+    defineTool({
+        name: 'get_upload_urls',
+        title: 'Get upload URLs',
+        description:
+            'Get a URL for each file, to send it to with PUT within 15 minutes. For large files, if you can make web requests. Submitting fails until all of them were uploaded.',
+        kind: 'write',
+        operations: ['createUploadUrls'],
+        input: CreateUploadUrlsSchema.extend(revisionKey),
+        output: UploadUrlsSchema,
+        run: async (service, { revisionId, files }) => {
+            const { uploads, expiresAt } = await createUploadUrls(
+                service,
+                revisionId,
+                files
+            );
+            return { uploads, expiresAt: expiresAt.toISOString() };
+        },
+    }),
+    defineTool({
+        name: 'import_revision_from_url',
+        title: 'Add files from a website',
+        description:
+            'Download a zip from a public https URL and add all of its files to an open revision, or add a single file.',
+        kind: 'write',
+        operations: ['importUrl'],
+        input: ImportUrlSchema.extend(revisionKey),
+        output: z.object({ files: z.array(RevisionFileSchema) }),
+        run: async (service, { revisionId, ...input }) => ({
+            files: await importFromUrl(service, revisionId, input),
+        }),
+    }),
+    defineTool({
+        name: 'list_revision_files',
+        title: 'List files',
+        description: 'List the files of a revision.',
+        kind: 'read',
+        operations: ['getRevision'],
+        input: z.object(revisionKey),
+        output: z.object({ files: z.array(RevisionFileSchema) }),
+        run: async (service, { revisionId }) => ({
+            files: (await getRevision(service, revisionId)).files,
+        }),
+    }),
+    defineTool({
+        name: 'delete_revision_file',
+        title: 'Remove a file',
+        description: 'Remove a file from an open revision.',
+        kind: 'write',
+        operations: ['deleteRevisionFile'],
+        input: z.object({ ...revisionKey, path: filePath }),
+        output: DoneSchema,
+        run: async (service, { revisionId, path }) => {
+            await deleteRevisionFile(service, revisionId, path);
+            return DONE;
+        },
+    }),
+    defineTool({
+        name: 'submit_revision',
+        title: 'Submit a revision',
+        description:
+            "Store the files for good, and check them. They can't be changed afterwards. Call get_job until the job is over, then get_revision to read the report.",
+        kind: 'write',
+        operations: ['submitRevision'],
+        input: z.object(revisionKey),
+        output: z.object({ job: JobSchema }),
+        run: async (service, { revisionId }) => ({
+            job: toJson(await submitRevision(service, revisionId)),
+        }),
+    }),
+    defineTool({
+        name: 'get_job',
+        title: 'Get a job',
+        description:
+            'Get the state of a job. Call it every few seconds until the state is "succeeded" or "failed". A whole Bible takes about a minute to check, and a few minutes to publish.',
+        kind: 'read',
+        operations: ['getJob'],
+        input: z.object({ jobId: JobIdSchema }),
+        output: JobSchema,
+        run: async (service, { jobId }) => toJson(await getJob(service, jobId)),
+    }),
+    defineTool({
+        name: 'get_revision',
+        title: 'Get a revision',
+        description:
+            'Get the state of a revision, its latest job, and the report of what was found in its files. If the report has errors, fix them in a new revision (use `fromVersion`). Tell the user about the warnings.',
+        kind: 'read',
+        operations: ['getRevision'],
+        input: z.object(revisionKey),
+        output: z.object({
+            revision: RevisionSchema,
+            job: JobSchema.nullable(),
+        }),
+        run: async (service, { revisionId }) => {
+            const { revision, job } = await getRevision(service, revisionId);
+            return { revision: toRevision(revision), job: job && toJson(job) };
+        },
+    }),
+    defineTool({
+        name: 'get_preview',
+        title: 'Preview a file',
+        description:
+            'Get a file of the public API as it will be once the revision is published. Look at "books.json" and a few chapters, such as "GEN/1.json", before you publish.',
+        kind: 'read',
+        operations: [],
+        input: z.object({
+            ...revisionKey,
+            path: z
+                .string()
+                .max(200)
+                .default('books.json')
+                .describe('Without the ID of the translation'),
+        }),
+        output: z.object({ path: z.string(), content: z.unknown() }),
+        run: async (service, { revisionId, path }) => {
+            const { resource } = await findRevision(service.db, revisionId);
+            authorizeFor(service.principal, 'resource.read_draft', resource);
+            const file = await readPreview(
+                service,
+                revisionId,
+                `/preview/${revisionId}/api/${resource.id}/${path}`
+            );
+            // The files with the whole translation can be larger. Nobody can read that much.
+            const stream =
+                file instanceof ReadableStream ? file : streamOf(file);
+            const bytes = await readAll(
+                stream.pipeThrough(limitBytes('inline_file_size'))
+            );
+            return {
+                path,
+                content: JSON.parse(new TextDecoder().decode(bytes)) as unknown,
+            };
+        },
+    }),
+    defineTool({
+        name: 'diff_revision',
+        title: 'Compare a revision',
+        description:
+            'Get what publishing a revision would change in the public API: the metadata, books, chapters and verses. The revision has to be ready.',
+        kind: 'read',
+        operations: ['diffRevision'],
+        input: z.object(revisionKey),
+        output: RevisionDiffSchema,
+        run: (service, { revisionId }) => diffRevision(service, revisionId),
+    }),
+    defineTool({
+        name: 'publish_revision',
+        title: 'Publish a revision',
+        description:
+            "Publish a revision to the public API, where everyone can see it. An earlier one can be published again to go back to it. The first publish of a resource may need an admin's approval. Then there is an `approval` instead of a `job`. Needs `confirm`.",
+        kind: 'destructive',
+        operations: ['publishRevision'],
+        input: z.object({ ...revisionKey, confirm }),
+        output: PublishResultSchema,
+        run: async (service, { revisionId, confirm }) => {
+            if (!confirm) {
+                const { resource } = await findRevision(service.db, revisionId);
+                authorizeFor(service.principal, 'resource.publish', resource);
+                throw new ConfirmationRequired(
+                    `This would publish ${resource.id} to the public API, where everyone can see it. Show the user what changes and ask them, then call this again with confirm: true.`,
+                    {
+                        resource: toJson(await getResource(service, resource)),
+                        diff: await diffRevision(service, revisionId),
+                    }
+                );
+            }
+            const { job, approval } = await publishRevision(
+                service,
+                revisionId
+            );
+            return {
+                job: job && toJson(job),
+                approval: approval && toJson(approval),
+            };
+        },
+    }),
+];

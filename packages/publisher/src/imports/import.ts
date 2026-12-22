@@ -179,7 +179,12 @@ async function recordSources(
             .where(eq(jobs.id, jobId));
         await recordAudit(
             tx,
-            { userId: job.createdBy, via: 'system', tokenId: null },
+            {
+                userId: job.createdBy,
+                via: 'system',
+                tokenId: null,
+                clientName: null,
+            },
             {
                 action: 'source.store',
                 target: resourceTarget(resource.kind, resource.id),

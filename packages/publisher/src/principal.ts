@@ -14,5 +14,7 @@ export interface Principal {
     readonly tokenGroupIds: ReadonlySet<GroupId> | null;
     /** The personal access token, or null for people who are signed in. */
     readonly tokenId: TokenId | null;
+    /** The name of the token or MCP client, or null for people who are signed in. */
+    readonly clientName: string | null;
     readonly via: Exclude<AuditVia, 'system'>;
 }

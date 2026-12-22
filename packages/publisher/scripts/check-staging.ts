@@ -10,9 +10,10 @@
  */
 import { setTimeout } from 'node:timers/promises';
 
-const { PUBLISHER_URL, PUBLISHER_TOKEN, REQUESTS = '1000' } = process.env;
-const { SUPABASE_PROJECT_URL, SUPABASE_ANON_KEY, SUPABASE_USER_JWT } =
-    process.env;
+// The generated types say that these are set, but only to the Worker.
+const settings: Record<string, string | undefined> = process.env;
+const { PUBLISHER_URL, PUBLISHER_TOKEN, REQUESTS = '1000' } = settings;
+const { SUPABASE_PROJECT_URL, SUPABASE_ANON_KEY, SUPABASE_USER_JWT } = settings;
 if (!PUBLISHER_URL || !PUBLISHER_TOKEN) {
     throw new Error('PUBLISHER_URL and PUBLISHER_TOKEN are required');
 }

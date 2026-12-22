@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { auditLog, resources, type Scope } from '../src/db/schema.js';
 import type { TokenId } from '../src/ids.js';
 import type { AuditAction } from '../src/services/context.js';
+import { connectApp } from './helpers/oauth.js';
 import {
     api,
     bucket,
@@ -93,6 +94,24 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             action: 'admin.revoke',
             groupId: null,
             target: `user/${userId}`,
+        };
+    },
+    async revokeConnection() {
+        const user = await createUser();
+        await connectApp(user, { 'all-groups': 'yes' });
+        const { body } = await api<{ connections: { id: string }[] }>(
+            user,
+            'GET',
+            '/v1/connections'
+        );
+        const id = body.connections[0]?.id ?? '';
+        return {
+            user,
+            path: `/v1/connections/${id}`,
+            action: 'connection.revoke',
+            groupId: null,
+            target: `connection/${id}`,
+            sessionOnly: true,
         };
     },
     async createGroup() {

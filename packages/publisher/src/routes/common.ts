@@ -1,10 +1,16 @@
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { z, type OpenAPIHono } from '@hono/zod-openapi';
 import { ErrorSchema, ResourceKindSchema } from '../api-schemas.js';
 import { ResourceIdSchema } from '../ids.js';
 import type { ReadContext, ServiceContext } from '../services/context.js';
 
+/** What handlers of requests get. The OAuth provider adds its helpers (see src/index.ts). */
+export interface RequestEnv extends Env {
+    OAUTH_PROVIDER: OAuthHelpers;
+}
+
 export interface AppEnv {
-    Bindings: Env;
+    Bindings: RequestEnv;
     Variables: {
         /** Only set if someone is signed in. That's always the case, except for the routes that use `reader`. */
         service: ServiceContext;
@@ -65,5 +71,17 @@ export function file(description: string, type: string) {
         content: {
             [type]: { schema: z.string().openapi({ format: 'binary' }) },
         },
+    };
+}
+
+/** For downloads. The browser must never show them as a page, because anyone in a group can upload anything. */
+export function downloadHeaders(
+    name: string,
+    type: string
+): Record<string, string> {
+    return {
+        'Content-Type': type,
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+        'X-Content-Type-Options': 'nosniff',
     };
 }

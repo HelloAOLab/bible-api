@@ -13,19 +13,19 @@ The publisher must reproduce steps 1, 3 and 4 inside Cloudflare Workers. It must
 
 **Goals**
 
--   Self-service create, update, preview, publish, unpublish, delete and roll back of translations, commentaries and datasets.
--   Output identical to the CLI's output for the same input, so clients cannot tell who published a file.
--   Group-scoped permissions, platform admins, and a full audit trail.
--   An MCP interface that is a first-class client: an agent can do anything a person can do from the dashboard, within the same permissions.
--   Safe coexistence with `helloao-cli sync` in the same bucket.
--   A clean upgrade path toward one pipeline, by moving resources from the CLI into the publisher one at a time.
+- Self-service create, update, preview, publish, unpublish, delete and roll back of translations, commentaries and datasets.
+- Output identical to the CLI's output for the same input, so clients cannot tell who published a file.
+- Group-scoped permissions, platform admins, and a full audit trail.
+- An MCP interface that is a first-class client: an agent can do anything a person can do from the dashboard, within the same permissions.
+- Safe coexistence with `helloao-cli sync` in the same bucket.
+- A clean upgrade path toward one pipeline, by moving resources from the CLI into the publisher one at a time.
 
 **Non-Goals (this change)**
 
--   Audio uploads and audio timings.
--   Typesense search indexing, `bible.db` and `api.zip` for service-managed resources (later changes, after phase 7).
--   Public self sign-up of groups, billing and quotas beyond rate limits.
--   Editing verse text in the browser. The unit of change is an uploaded source bundle.
+- Audio uploads and audio timings.
+- Typesense search indexing, `bible.db` and `api.zip` for service-managed resources (later changes, after phase 7).
+- Public self sign-up of groups, billing and quotas beyond rate limits.
+- Editing verse text in the browser. The unit of change is an uploaded source bundle.
 
 ## Architecture
 
@@ -167,7 +167,7 @@ source_blobs    (sha256 text pk, size bigint, first_seen_at, last_claimed_at,
 api_tokens      (id uuid pk, user_id, name, prefix text, token_hash text unique,
                  scopes text[], group_ids uuid[] null, expires_at, last_used_at, revoked_at, created_at)
 audit_log       (id bigserial pk, at timestamptz, actor_user_id uuid, via text /* web | api | mcp | system */,
-                 token_id uuid null, action text, group_id uuid null, target text, details jsonb)
+                 token_id uuid null, client_name text null, action text, group_id uuid null, target text, details jsonb)
 ```
 
 Resource IDs are the public API IDs (`eng_kjv`, `tyndale`, `open-cross-ref`), so `(kind, id)` is the primary key. Translation IDs must match `^[a-z]{3}_[a-z0-9]{2,12}$`, and the language prefix must be a known ISO 639-3 code. Commentary and dataset IDs must match `^[a-z0-9][a-z0-9-]{1,63}$`. Once a resource has been published, its ID can't be changed.
@@ -180,13 +180,13 @@ Row-level security is enabled on every table with **no** policies for the `anon`
 | --------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Supabase access token (JWT)                               | Dashboard                             | `jose.jwtVerify` against the project's JWKS (`/auth/v1/.well-known/jwks.json`, cached), with `iss`, `aud=authenticated` and `exp` checked |
 | Personal access token `fubp_<32 random bytes, base64url>` | Scripts, CI, headless agents, the CLI | SHA-256 lookup in `api_tokens`; not revoked, not expired                                                                                  |
-| MCP OAuth access token                                    | Interactive MCP clients               | `@cloudflare/workers-oauth-provider` (grants in KV); the grant props hold `userId` and `scopes`                                           |
+| MCP OAuth access token                                    | Interactive MCP clients               | `@cloudflare/workers-oauth-provider` (grants in KV); the grant holds the user, the scopes, the groups and the client's name               |
 
 Each credential resolves to the same `Principal`: `{ userId, isAdmin, memberships: Map<groupId, role>, scopes, tokenGroupIds?, via }`. Memberships and `is_admin` are read from Postgres **on every request**, not taken from token claims. Removing someone from a group takes effect at once, even for tokens they already hold.
 
 Scopes narrow what a token can do. They never grant more than the user's role allows. The scopes are `read`, `write` (create resources and revisions), `publish` (publish, unpublish, roll back), `members` (manage group members) and `admin` (only works for admins). A PAT can also be limited to a list of groups.
 
-**MCP OAuth.** The MCP authorization spec expects OAuth 2.1 with PKCE and dynamic client registration. The Worker acts as that authorization server through `workers-oauth-provider`. `/oauth/authorize` sends the user to the dashboard's Supabase sign-in, then shows a consent screen with the scopes and groups to grant, and then issues the grant. Supabase now also offers an OAuth 2.1 server. If it becomes generally available and supports dynamic client registration, the Worker can accept its tokens instead, and the policy layer doesn't change. That decision only touches `auth/mcp.ts`.
+**MCP OAuth.** The MCP authorization spec expects OAuth 2.1 with PKCE and dynamic client registration. The Worker acts as that authorization server through `workers-oauth-provider`. `/oauth/authorize` is served by the Worker itself, without the dashboard and without JavaScript. The user signs in with their email address and password, which the Worker passes to Supabase, then chooses the scopes and groups to grant on a consent screen. The `admin` scope is only offered to admins, and is never ticked by default. The Supabase session is kept in an HttpOnly cookie that only this page reads. Clients can be known by a client ID metadata document or by dynamic registration. Users can list and disconnect their clients with `/v1/connections`. Supabase now also offers an OAuth 2.1 server. If it becomes generally available and supports dynamic client registration, the Worker can accept its tokens instead, and the policy layer doesn't change. That decision only touches `src/oauth`.
 
 ### 4. Authorization policy
 
@@ -220,9 +220,9 @@ A group can't be left without an owner: the last owner can't leave or be demoted
 
 **Upload.** A new revision can start empty, or start with every file of an earlier source version (`from_version`). Then only the changed files need uploading. For example, to fix a typo in Genesis you replace just `GEN.usfm`. There are three ways to get files into a revision. A file's `path` is its path inside the bundle, such as `metadata.json` or `GEN.usfm`.
 
--   `PUT` to a presigned R2 URL, valid for 15 minutes. This is the best way for big files, and the dashboard uses it.
--   Inline content in the request, up to 5 MB per file. This suits MCP agents that write USFM themselves.
--   `import_from_url` with an `https` URL to a `.zip` or a single file, fetched by the Worker during the request. Limits: 200 MB, 20 s, no IP-literal hosts, at most 2,000 entries, and 1 GB uncompressed. Redirects are followed one at a time, and each one is checked. If anything is wrong, the response names the limit and the revision stays as it was.
+- `PUT` to a presigned R2 URL, valid for 15 minutes. This is the best way for big files, and the dashboard uses it.
+- Inline content in the request, up to 5 MB per file. This suits MCP agents that write USFM themselves.
+- `import_from_url` with an `https` URL to a `.zip` or a single file, fetched by the Worker during the request. Limits: 200 MB, 20 s, no IP-literal hosts, at most 2,000 entries, and 1 GB uncompressed. Redirects are followed one at a time, and each one is checked. If anything is wrong, the response names the limit and the revision stays as it was.
 
 A file can have at most 10 MB, because parsing takes about 40 times its size in memory. A revision can have 500 MB in 2,000 files, of which 400 can be parsed. The limits are in `packages/publisher/src/limits.ts`. Submitting fails with `upload_missing` if a file with an upload URL was never uploaded, and the revision stays open.
 
@@ -269,11 +269,11 @@ The order is the same as `sync-upload.ts`: new item files first, then merged fil
 
 Move into a new `@helloao/tools/publishing` module, with no `fs`, `path`, `stream` or `node:crypto`:
 
--   `mergeFileContents`, `emptyLists` and the fragment-building half of `buildMergedFiles` from `sync-upload.ts` / `files.ts`.
--   JSON serialization, with Web Streams instead of `Readable.fromWeb`, and synchronous sha256 through `hash.js`, with the same base64 output as today.
--   `getGeneratorVersion(options, codeHashes)`. The Worker's esbuild build injects the same `__HELLOAO_CODE_HASHES__` as `tools/build.ts`, so the CLI and the publisher compute the **same** generator version for the same code. A publish after a generator change regenerates the files, as the CLI's sync does.
--   `prepareDatasetForPublishing(dataset)`, which both publishers must call before `generateApiForDataset`. It keeps only the documented fields in a fixed order, sorts the content, and computes the `sha256` of each item and book, so the files don't depend on whether a dataset came from the CLI's database or straight from the parsers.
--   A `Uploader`-compatible `S3FetchUploader` built on `aws4fetch`. The CLI keeps its AWS SDK uploader.
+- `mergeFileContents`, `emptyLists` and the fragment-building half of `buildMergedFiles` from `sync-upload.ts` / `files.ts`.
+- JSON serialization, with Web Streams instead of `Readable.fromWeb`, and synchronous sha256 through `hash.js`, with the same base64 output as today.
+- `getGeneratorVersion(options, codeHashes)`. The Worker's esbuild build injects the same `__HELLOAO_CODE_HASHES__` as `tools/build.ts`, so the CLI and the publisher compute the **same** generator version for the same code. A publish after a generator change regenerates the files, as the CLI's sync does.
+- `prepareDatasetForPublishing(dataset)`, which both publishers must call before `generateApiForDataset`. It keeps only the documented fields in a fixed order, sorts the content, and computes the `sha256` of each item and book, so the files don't depend on whether a dataset came from the CLI's database or straight from the parsers.
+- A `Uploader`-compatible `S3FetchUploader` built on `aws4fetch`. The CLI keeps its AWS SDK uploader.
 
 A golden test generates a fixture translation through both the CLI path (`import-translations` + `upload-api-files` into a directory) and the publisher path (with the workflow steps run in-process), and asserts that the file trees are byte-identical.
 
@@ -281,9 +281,9 @@ A golden test generates a fixture translation through both the CLI path (`import
 
 The CLI sync and the publisher both write to `s3://ao-bible-api`. If both rebuilt `available_translations.json`, each would drop the other's entries. So, for a destination that has `publisher` configured:
 
--   The publisher is the only writer of merged files. It builds them from **all** rows in `publications`, those with `origin='publisher'` and those with `origin='cli'`.
--   The CLI sync still uploads its items' own files and records `SyncUpload` locally. Instead of uploading merged files, it calls `PUT /v1/system/publications/{kind}/{id}` with each changed item's sha256, generator version and merged fragment, and `DELETE` for removed items. It authenticates with an admin PAT that has the `admin` scope. It then calls `POST /v1/system/destinations/{dest}/rebuild` and waits for that rebuild before deleting its own stale files. That keeps the order from decision 5.
--   The first time it runs, the CLI registers each item as a `resources` row with `origin='cli'` in a system group "HelloAO Core". This reserves the IDs, so no group can claim `eng_kjv`.
+- The publisher is the only writer of merged files. It builds them from **all** rows in `publications`, those with `origin='publisher'` and those with `origin='cli'`.
+- The CLI sync still uploads its items' own files and records `SyncUpload` locally. Instead of uploading merged files, it calls `PUT /v1/system/publications/{kind}/{id}` with each changed item's sha256, generator version and merged fragment, and `DELETE` for removed items. It authenticates with an admin PAT that has the `admin` scope. It then calls `POST /v1/system/destinations/{dest}/rebuild` and waits for that rebuild before deleting its own stale files. That keeps the order from decision 5.
+- The first time it runs, the CLI registers each item as a `resources` row with `origin='cli'` in a system group "HelloAO Core". This reserves the IDs, so no group can claim `eng_kjv`.
 
 ```jsonc
 // fubapi.config.json
@@ -305,12 +305,13 @@ Group members are trusted to update their own resources, but a new public ID sho
 
 ### 10. The MCP server
 
--   Transport: Streamable HTTP at `/mcp`, stateless, through the `agents` SDK's `createMcpHandler` wrapped by `OAuthProvider`. It also accepts `Authorization: Bearer fubp_…` PATs for headless agents.
--   Each tool calls the service layer with the caller's `Principal`, so the tools enforce exactly the REST permissions. The tool list is the same for every caller, and a call without permission returns a clear error.
--   Tool annotations: read tools are `readOnlyHint`. `publish_revision`, `unpublish_resource` and `delete_resource` are `destructiveHint` and take `confirm: true`.
--   Long jobs return a `job_id` right away. Agents call `get_job` until the job finishes. Progress notifications are a later improvement.
--   Every call is audit-logged with `via='mcp'` and the OAuth client name.
--   MCP resources give agents the documents they need to produce valid input: `fubapi://docs/metadata-schema` (the JSON Schema from `InputTranslationMetadata`), `fubapi://docs/usfm-guide`, `fubapi://docs/license-guide` and `fubapi://docs/book-ids`.
+- Transport: Streamable HTTP at `/mcp`, stateless, through `createMcpHandler` of the MCP SDK (version 2), wrapped by `OAuthProvider`. The `agents` package isn't needed, because nothing is kept between requests. It also accepts `Authorization: Bearer fubp_…` PATs for headless agents.
+- Each tool calls the service layer with the caller's `Principal`, so the tools enforce exactly the REST permissions. The tool list is the same for every caller, and a call without permission returns a clear error.
+- Tool annotations: read tools are `readOnlyHint`. `publish_revision`, `unpublish_resource`, `delete_resource` and `purge_source_version` are `destructiveHint` and take `confirm: true`. Without it, they change nothing and return what would happen, with the code `confirmation_required`.
+- Long jobs return a job right away. Agents call `get_job` until the job finishes. Progress notifications are a later improvement.
+- Every call is audit-logged with `via='mcp'` and the client's name, which is the token's name for personal access tokens.
+- MCP resources give agents the documents they need to produce valid input: `fubapi://docs/metadata-schema` (the JSON Schema that the import checks against), `fubapi://docs/source-formats`, `fubapi://docs/licenses` and `fubapi://docs/book-ids`. The `get_guide` tool returns the same, because many clients don't show resources to the agent.
+- Files are downloaded through links to the Worker that work for 15 minutes. The permissions of whoever made the link are checked again each time it's used.
 
 The tool list is in `specs/publishing-mcp/spec.md`.
 
@@ -359,12 +360,12 @@ Routes are declared with `@hono/zod-openapi` (decision 15). Each route's params,
 
 ### 13. Security
 
--   IAM user `fubapi-publisher` with `s3:PutObject`, `s3:DeleteObject` and `s3:GetObject` on `ao-bible-api/api/*` and `ao-bible-api/preview/*` only. Its keys are Worker secrets.
--   Rate limiting binding per principal: 60 writes/min and 600 reads/min. Uploads are capped per revision (500 MB) and per group in storage (configurable).
--   Uploaded content is never served from the API domain until it is published. The preview host is a different origin, uses `Content-Type: application/json`, and sends `X-Content-Type-Options: nosniff`.
--   `linkedom` doesn't resolve external entities or fetch DTDs. Zip extraction caps the entry count and uncompressed size.
--   PATs are shown once, stored only as SHA-256, and have a visible prefix so they can be revoked by sight. GitHub secret scanning can be registered for `fubp_`.
--   Every service mutation writes `audit_log` in the same transaction as the change.
+- IAM user `fubapi-publisher` with `s3:PutObject`, `s3:DeleteObject` and `s3:GetObject` on `ao-bible-api/api/*` and `ao-bible-api/preview/*` only. Its keys are Worker secrets.
+- Rate limiting binding per principal: 60 writes/min and 600 reads/min. Uploads are capped per revision (500 MB) and per group in storage (configurable).
+- Uploaded content is never served from the API domain until it is published. The preview host is a different origin, uses `Content-Type: application/json`, and sends `X-Content-Type-Options: nosniff`.
+- `linkedom` doesn't resolve external entities or fetch DTDs. Zip extraction caps the entry count and uncompressed size.
+- PATs are shown once, stored only as SHA-256, and have a visible prefix so they can be revoked by sight. GitHub secret scanning can be registered for `fubp_`.
+- Every service mutation writes `audit_log` in the same transaction as the change.
 
 ### 14. Source repository: manifests in Postgres, file contents in R2
 
@@ -372,16 +373,16 @@ Every source bundle submitted for a resource is kept permanently as a numbered v
 
 The repository has two halves:
 
--   **Postgres holds the manifests.** `source_versions` has one row per version, and `source_version_files` has one row per file: path, sha256, size and content type. These rows are the source of truth for which versions exist and what is in each one.
--   **R2 holds the file contents.** The bucket `fubapi-sources` stores each file's contents once, at `blobs/sha256/{first 2 hex}/{sha256}`. It holds no manifests and no per-resource keys. A blob is only bytes; the rows that refer to it give it meaning.
+- **Postgres holds the manifests.** `source_versions` has one row per version, and `source_version_files` has one row per file: path, sha256, size and content type. These rows are the source of truth for which versions exist and what is in each one.
+- **R2 holds the file contents.** The bucket `fubapi-sources` stores each file's contents once, at `blobs/sha256/{first 2 hex}/{sha256}`. It holds no manifests and no per-resource keys. A blob is only bytes; the rows that refer to it give it meaning.
 
 **Why Postgres.** R2 can't change two keys atomically. Postgres can:
 
--   Creating a version, recording its files, updating the revision's state and writing the audit entry all happen in one transaction. Either the whole version exists or none of it does.
--   A version has the number of its revision, which is given out when the revision is created and is unique per resource. Two submits can't claim the same number. Revisions that are never submitted leave gaps.
--   The foreign key from `source_version_files` to `source_blobs` (`on delete restrict`) makes it impossible to delete the record of a blob that any version still uses.
--   A purge is a single transaction.
--   Permission checks, listings and storage reports per group are plain SQL joins against `resources` and `groups`.
+- Creating a version, recording its files, updating the revision's state and writing the audit entry all happen in one transaction. Either the whole version exists or none of it does.
+- A version has the number of its revision, which is given out when the revision is created and is unique per resource. Two submits can't claim the same number. Revisions that are never submitted leave gaps.
+- The foreign key from `source_version_files` to `source_blobs` (`on delete restrict`) makes it impossible to delete the record of a blob that any version still uses.
+- A purge is a single transaction.
+- Permission checks, listings and storage reports per group are plain SQL joins against `resources` and `groups`.
 
 **Stored by hash.** If BSB v3 changes one book, it adds 67 `source_version_files` rows but only one new blob. The other 65 books and `metadata.json` point to blobs that v2 already stored. Storage grows with what changes, not with the number of versions. At R2's price (about $0.015 per GB-month), 1,000 translations with 10 versions each cost cents to a few dollars a month. The file rows are small: about 70 rows per version, and on the order of a million rows even with full history.
 
@@ -423,32 +424,32 @@ If a commit locks a blob `FOR SHARE` first, the job's `FOR UPDATE` waits, then s
 
 The publisher handles untrusted input and permissions, so the type checker has to cover every boundary: HTTP, MCP, the database, Workflow parameters, bindings and tokens. The rule is that **every value from outside the Worker is parsed by a zod schema, and every type inside it is inferred from a schema, not written by hand a second time.** The repo already uses zod 4 (`@helloao/tools/generation/common-types.ts`), and the publisher reuses those schemas (`TranslationSchema`, `LicenseSchema`, the metadata schemas) instead of redefining them.
 
-| Boundary                 | Library                                                                                                            | What it enforces                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HTTP routes              | **Hono** with **`@hono/zod-openapi`**                                                                              | Each route has zod schemas for params, query, body and every response status. Handlers receive validated, typed input, and returning a body that doesn't match the declared response is a compile error. The OpenAPI document comes from the same definitions                                                                                                                                                                                                                                                                              |
-| Database                 | **Drizzle ORM** + `drizzle-kit`, **`drizzle-zod`**                                                                 | The table types are inferred from the TypeScript schema, and migrations are generated from it. Queries are typed, including the row locks the commit and GC protocols need (`.for('share')`, `.for('update')`) and `onConflictDoUpdate({ where })`. `drizzle-zod` derives insert and select schemas for API responses. RLS is declared in the schema (`.enableRLS()`)                                                                                                                                                                      |
-| MCP tools                | **`@modelcontextprotocol/sdk`** `McpServer.registerTool`, served by the `agents` package's `createMcpHandler`      | Each tool has a zod `inputSchema` and `outputSchema`. Arguments arrive validated and typed, and the `structuredContent` a tool returns is checked against its output schema. Tools reuse the REST route schemas wherever they overlap                                                                                                                                                                                                                                                                                                      |
-| Clients (dashboard, CLI) | **`openapi-typescript`** + **`openapi-fetch`**                                                                     | A `@helloao/publisher-client` package generated from the OpenAPI document. Paths, params, bodies and responses are typed end to end. CI regenerates it and fails if it differs from the committed copy                                                                                                                                                                                                                                                                                                                                     |
-| Dashboard (React)        | **TanStack Router**, **TanStack Query** (through **`openapi-react-query`**), **TanStack Form**, **TanStack Table** | Routes, path params and search params are typed, and search params are parsed with zod, so a link to a route that doesn't exist, or with a wrong param, fails to compile. Query hooks are generated from the same OpenAPI types as the client, so `useQuery('get', '/v1/revisions/{r}')` knows its params and response. Forms validate with the same zod schemas as the API, such as the resource metadata form with `TranslationSchema`. Table columns are typed against the row type, for resources, versions, members and the audit log |
-| Cloudflare bindings      | **`wrangler types`**                                                                                               | `Env` (Hyperdrive, R2, KV, Workflows, rate limiter, secrets) is generated from `wrangler.jsonc`. CI checks that it's up to date                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Workflows                | `WorkflowEntrypoint<Env, Params>`                                                                                  | `Params` is inferred from a zod schema and parsed again when the workflow starts. Step results are typed, and a type helper limits them to serializable values                                                                                                                                                                                                                                                                                                                                                                             |
-| Tokens                   | **`jose`**                                                                                                         | JWT signature and claims are verified, then the payload is parsed with a zod schema before it becomes a `Principal`                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Tests                    | **Vitest** with **`@cloudflare/vitest-plugin`** (formerly `vitest-pool-workers`)                                   | Tests run inside `workerd` with the real typed `Env`. `expectTypeOf` tests pin the important types, such as the policy matrix and the client's response types                                                                                                                                                                                                                                                                                                                                                                              |
+| Boundary                 | Library                                                                                                              | What it enforces                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTP routes              | **Hono** with **`@hono/zod-openapi`**                                                                                | Each route has zod schemas for params, query, body and every response status. Handlers receive validated, typed input, and returning a body that doesn't match the declared response is a compile error. The OpenAPI document comes from the same definitions                                                                                                                                                                                                                                                                              |
+| Database                 | **Drizzle ORM** + `drizzle-kit`, **`drizzle-zod`**                                                                   | The table types are inferred from the TypeScript schema, and migrations are generated from it. Queries are typed, including the row locks the commit and GC protocols need (`.for('share')`, `.for('update')`) and `onConflictDoUpdate({ where })`. `drizzle-zod` derives insert and select schemas for API responses. RLS is declared in the schema (`.enableRLS()`)                                                                                                                                                                      |
+| MCP tools                | **`@modelcontextprotocol/server`** (version 2 of the SDK) `McpServer.registerTool`, served by its `createMcpHandler` | Each tool has a zod `inputSchema` and `outputSchema`. Arguments arrive validated and typed, and the `structuredContent` a tool returns is checked against its output schema. Tools reuse the REST route schemas wherever they overlap                                                                                                                                                                                                                                                                                                      |
+| Clients (dashboard, CLI) | **`openapi-typescript`** + **`openapi-fetch`**                                                                       | A `@helloao/publisher-client` package generated from the OpenAPI document. Paths, params, bodies and responses are typed end to end. CI regenerates it and fails if it differs from the committed copy                                                                                                                                                                                                                                                                                                                                     |
+| Dashboard (React)        | **TanStack Router**, **TanStack Query** (through **`openapi-react-query`**), **TanStack Form**, **TanStack Table**   | Routes, path params and search params are typed, and search params are parsed with zod, so a link to a route that doesn't exist, or with a wrong param, fails to compile. Query hooks are generated from the same OpenAPI types as the client, so `useQuery('get', '/v1/revisions/{r}')` knows its params and response. Forms validate with the same zod schemas as the API, such as the resource metadata form with `TranslationSchema`. Table columns are typed against the row type, for resources, versions, members and the audit log |
+| Cloudflare bindings      | **`wrangler types`**                                                                                                 | `Env` (Hyperdrive, R2, KV, Workflows, rate limiter, secrets) is generated from `wrangler.jsonc`. CI checks that it's up to date                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Workflows                | `WorkflowEntrypoint<Env, Params>`                                                                                    | `Params` is inferred from a zod schema and parsed again when the workflow starts. Step results are typed, and a type helper limits them to serializable values                                                                                                                                                                                                                                                                                                                                                                             |
+| Tokens                   | **`jose`**                                                                                                           | JWT signature and claims are verified, then the payload is parsed with a zod schema before it becomes a `Principal`                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Tests                    | **Vitest** with **`@cloudflare/vitest-plugin`** (formerly `vitest-pool-workers`)                                     | Tests run inside `workerd` with the real typed `Env`. `expectTypeOf` tests pin the important types, such as the policy matrix and the client's response types                                                                                                                                                                                                                                                                                                                                                                              |
 
 **Patterns enforced by types:**
 
--   **Branded IDs.** `RevisionId`, `UserId`, `GroupId`, `ResourceKey` (`{ kind, id }`) and `Sha256` are zod `.brand()` types, so a group ID can't be passed where a revision ID is expected, and a string hash from a client can't be used where a server-computed `Sha256` is required.
--   **A policy matrix the compiler checks.** `Action` is a string-literal union. The matrix in decision 4 is a `satisfies Record<Action, Record<Role, Rule>>` object, so adding an action fails to compile until every role has a rule for it.
--   **One error type.** `PublisherError` is a discriminated union of the error codes (`forbidden`, `insufficient_scope`, `id_taken`, `job_in_progress`, …). The REST and MCP adapters map it to a response with an exhaustive `switch` that ends in `satisfies never`, so a new code can't be forgotten in one adapter.
--   **States as unions.** Revision, job and resource states are enums in the Drizzle schema and literal unions in TypeScript. State transitions go through one typed `transition(from, to)` table, not free-form `UPDATE`s.
--   **Untyped libraries are wrapped once.** `linkedom`'s `DOMParser` and `aws4fetch` responses are adapted in a single module each. No `any` leaves those modules.
+- **Branded IDs.** `RevisionId`, `UserId`, `GroupId`, `ResourceKey` (`{ kind, id }`) and `Sha256` are zod `.brand()` types, so a group ID can't be passed where a revision ID is expected, and a string hash from a client can't be used where a server-computed `Sha256` is required.
+- **A policy matrix the compiler checks.** `Action` is a string-literal union. The matrix in decision 4 is a `satisfies Record<Action, Record<Role, Rule>>` object, so adding an action fails to compile until every role has a rule for it.
+- **One error type.** `PublisherError` is a discriminated union of the error codes (`forbidden`, `insufficient_scope`, `id_taken`, `job_in_progress`, …). The REST and MCP adapters map it to a response with an exhaustive `switch` that ends in `satisfies never`, so a new code can't be forgotten in one adapter.
+- **States as unions.** Revision, job and resource states are enums in the Drizzle schema and literal unions in TypeScript. State transitions go through one typed `transition(from, to)` table, not free-form `UPDATE`s.
+- **Untyped libraries are wrapped once.** `linkedom`'s `DOMParser` and `aws4fetch` responses are adapted in a single module each. No `any` leaves those modules.
 
 **Compiler and lint settings for `packages/publisher`.** These are stricter than the repo's `tsconfig.base.json`, which the package extends:
 
--   `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch` and `verbatimModuleSyntax`.
--   `types` set to the generated worker types instead of `node` and `jest`, so Node APIs that don't exist in Workers fail to compile.
--   **typescript-eslint** `strictTypeChecked`, notably `no-floating-promises` (an un-awaited promise in a Worker is silently cancelled), `no-misused-promises`, `switch-exhaustiveness-check`, `no-explicit-any` and `no-unsafe-*`.
--   `tsc --noEmit` and the lint run in CI.
+- `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch` and `verbatimModuleSyntax`.
+- `types` set to the generated worker types instead of `node` and `jest`, so Node APIs that don't exist in Workers fail to compile.
+- **typescript-eslint** `strictTypeChecked`, notably `no-floating-promises` (an un-awaited promise in a Worker is silently cancelled), `no-misused-promises`, `switch-exhaustiveness-check`, `no-explicit-any` and `no-unsafe-*`.
+- `tsc --noEmit` and the lint run in CI.
 
 The new `@helloao/tools/publishing` module (decision 6) follows the same compiler settings, because the Worker imports it.
 
@@ -458,14 +459,14 @@ _Considered:_ **TanStack Start** for the dashboard, or even for the whole publis
 
 ## Risks / Trade-offs
 
--   **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.
--   **Merged files grow linearly with resources.** About 1,000 fragments × ~1 KB each is roughly 1 MB of JSON per rebuild, which is fine. Publishes that come at once share rebuilds (decision 5).
--   **Parser drift between the CLI and the publisher.** Both build the same `@helloao/tools` version from the monorepo, the golden test (decision 6) runs in CI, and the generator version includes code hashes.
--   **Untrusted parsers on untrusted input.** The parsers were written for curated sources, so they will now face hostile input. Each step runs in a Workflow with a time limit. A fuzz test with a corpus of malformed USFM and USX is part of the tasks.
--   **OAuth for MCP is new ground.** Client support differs. PATs are the fallback that always works.
--   **Supabase outage** blocks publishing but never serving: the API stays static S3 files.
--   **Keeping every upload forever** includes uploads that later turn out to be unlicensed. The admin purge path (decision 14) is the remedy, and every purge is in the audit log.
--   **Manifests exist only in Postgres.** Losing the database without a backup would leave the blobs without meaning. Supabase point-in-time recovery plus the nightly JSONL export to R2 (decision 14) cover this.
+- **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.
+- **Merged files grow linearly with resources.** About 1,000 fragments × ~1 KB each is roughly 1 MB of JSON per rebuild, which is fine. Publishes that come at once share rebuilds (decision 5).
+- **Parser drift between the CLI and the publisher.** Both build the same `@helloao/tools` version from the monorepo, the golden test (decision 6) runs in CI, and the generator version includes code hashes.
+- **Untrusted parsers on untrusted input.** The parsers were written for curated sources, so they will now face hostile input. Each step runs in a Workflow with a time limit. A fuzz test with a corpus of malformed USFM and USX is part of the tasks.
+- **OAuth for MCP is new ground.** Client support differs. PATs are the fallback that always works.
+- **Supabase outage** blocks publishing but never serving: the API stays static S3 files.
+- **Keeping every upload forever** includes uploads that later turn out to be unlicensed. The admin purge path (decision 14) is the remedy, and every purge is in the audit log.
+- **Manifests exist only in Postgres.** Losing the database without a backup would leave the blobs without meaning. Supabase point-in-time recovery plus the nightly JSONL export to R2 (decision 14) cover this.
 
 ## Migration Plan
 

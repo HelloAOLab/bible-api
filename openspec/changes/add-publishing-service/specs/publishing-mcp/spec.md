@@ -11,6 +11,14 @@ The publisher SHALL serve an MCP server over Streamable HTTP at `/mcp`. It SHALL
 - **WHEN** an MCP client connects to `/mcp` without a token
 - **THEN** it can discover the authorization server, register itself, send the user through Supabase sign-in and a consent screen that lists the scopes and groups, and then call tools
 
+#### Scenario: Admin scope
+- **WHEN** a client asks for every scope, and an admin opens the consent screen
+- **THEN** the `admin` scope is offered but not ticked, and people who aren't admins don't see it
+
+#### Scenario: Disconnecting a client
+- **WHEN** a user disconnects a client with `DELETE /v1/connections/{connectionId}`
+- **THEN** its access and refresh tokens stop working within a minute
+
 #### Scenario: Headless agent
 - **WHEN** an agent connects with `Authorization: Bearer fubp_…`
 - **THEN** its tools act as the token's user, limited by the token's scopes and groups
@@ -19,39 +27,43 @@ The publisher SHALL serve an MCP server over Streamable HTTP at `/mcp`. It SHALL
 Every MCP tool SHALL call the same service function, and run the same policy check, as the matching REST endpoint. A tool call that isn't permitted SHALL return a tool error with the same error code that REST would return.
 
 #### Scenario: Editor tries to add a member
-- **WHEN** an agent acting for an editor calls `add_group_member`
+- **WHEN** an agent acting for an editor calls `invite_group_member`
 - **THEN** the tool returns an error with the code `forbidden`, and the membership doesn't change
 
 ### Requirement: Tools
-The MCP server SHALL offer at least these tools:
+Every operation of the REST API SHALL have a tool, or be on an explicit list of operations that only REST has, with the reason. Arguments and results SHALL use the names and schemas of the REST API. The MCP server SHALL offer at least these tools:
 
 | Tool | Purpose | Annotations |
 |---|---|---|
 | `whoami` | The user, admin flag, groups and roles, and token scopes | read-only |
 | `list_groups`, `get_group` | Groups the user can see, and their members | read-only |
-| `create_group`, `archive_group` | Admin only | |
-| `invite_group_member`, `set_group_member_role`, `remove_group_member` | Owner or admin | destructive (remove) |
-| `list_resources`, `get_resource` | Filter by group, kind, status and text. Includes live revision, status and API links | read-only |
-| `create_resource` | Kind, ID, group, initial metadata | |
-| `create_revision` | Start a revision. Optional `from_version` to start from an earlier source version's files, `base_revision` for a metadata-only change, and `message` | |
+| `create_group`, `archive_group` | Admin only | destructive (archive) |
+| `update_group` | Owner or admin | |
+| `invite_group_member`, `list_group_invites`, `revoke_group_invite`, `set_group_member_role`, `remove_group_member` | Owner or admin | destructive (revoke, remove) |
+| `list_resources`, `get_resource` | Filter by group, kind, status and text. Includes the live revision and the status | read-only |
+| `create_resource` | Kind, ID and group | |
+| `update_resource` | Who can see the sources, or a new ID before the first publish | |
+| `create_revision` | Start a revision. Optional `fromVersion` to start from an earlier source version's files, and `message` | |
+| `list_revisions` | The revisions of a resource | read-only |
 | `put_revision_file` | Inline text or base64 file content, up to 5 MB | |
-| `get_upload_url` | Presigned PUT URL for a large file | |
+| `get_upload_urls` | Presigned PUT URLs for large files | |
 | `import_revision_from_url` | Fetch a zip or a file from an https URL | |
 | `list_revision_files`, `delete_revision_file` | Manage an open revision's files | |
 | `list_source_versions` | Every source version of a resource: number, message, author, import state, published or not | read-only |
 | `get_source_manifest`, `get_source_file` | One version's file list (from the database), or one file's content (text, or base64 up to 5 MB) | read-only |
-| `get_source_download_url` | Presigned URL for a large file or a whole version as a zip | read-only |
+| `get_source_download_url` | A link that works for 15 minutes, for a large file or a whole version as a zip | read-only |
 | `purge_source_version` | Admin only. Requires `reason` and `confirm: true` | destructive |
-| `submit_revision` | Start validation, and return `job_id` | |
+| `submit_revision` | Start validation, and return the job | |
 | `get_job` | Job state, progress and errors | read-only |
 | `get_revision` | State, stats and the validation report | read-only |
 | `get_preview` | One generated API file of a ready revision, such as `books.json` or `GEN/1.json` | read-only |
-| `diff_revision` | Summary of what publishing would change: files added, changed or removed, and books and verses changed | read-only |
+| `diff_revision` | Summary of what publishing would change: the metadata, books, chapters and verses added, changed or removed | read-only |
 | `publish_revision` | Publish or roll back. Requires `confirm: true` | destructive |
 | `unpublish_resource`, `delete_resource` | Require `confirm: true` | destructive |
 | `list_approvals`, `approve_publish`, `reject_publish` | Admin only | |
-| `adopt_resource`, `move_resource` | Admin only | |
+| `adopt_resource`, `move_resource`, `restore_resource` | Admin only | |
 | `list_audit_log` | Within the user's groups, or everything for admins | read-only |
+| `get_guide` | The reference documents, for clients that don't show resources to the agent | read-only |
 
 #### Scenario: Agent publishes a new translation end to end
 - **WHEN** an agent acting for an editor calls `create_resource`, `create_revision`, `put_revision_file` for `metadata.json` and each USFM book, then `submit_revision`, polls `get_job` until it succeeds, checks `get_preview` for `GEN/1.json`, and calls `publish_revision` with `confirm: true`

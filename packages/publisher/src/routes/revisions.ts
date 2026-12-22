@@ -5,14 +5,18 @@ import {
     ImportUrlSchema,
     JobSchema,
     RevisionDetailsSchema,
+    RevisionDiffSchema,
     RevisionFileSchema,
     RevisionSchema,
     RevisionSummarySchema,
     toJson,
+    toRevision,
+    toRevisionSummary,
     UploadUrlsSchema,
 } from '../api-schemas.js';
 import { JobIdSchema, RevisionIdSchema } from '../ids.js';
 import { LIMITS } from '../limits.js';
+import { diffRevision } from '../services/diff.js';
 import { getJob } from '../services/jobs.js';
 import {
     createRevision,
@@ -23,7 +27,6 @@ import {
     listRevisions,
     putRevisionFile,
     submitRevision,
-    type Revision,
 } from '../services/revisions.js';
 import {
     body,
@@ -48,15 +51,6 @@ const fileParams = revisionParams.extend({
     }),
 });
 
-function toRevision({ parsedBooks, ...revision }: Revision) {
-    return toJson(revision);
-}
-
-function toSummary(revision: Revision) {
-    const { report, ...summary } = toRevision(revision);
-    return summary;
-}
-
 export function registerRevisionRoutes(app: App) {
     app.openapi(
         createRoute({
@@ -80,7 +74,7 @@ export function registerRevisionRoutes(app: App) {
                 c.var.service,
                 c.req.valid('param')
             );
-            return c.json({ revisions: revisions.map(toSummary) }, 200);
+            return c.json({ revisions: revisions.map(toRevisionSummary) }, 200);
         }
     );
 
@@ -144,6 +138,31 @@ export function registerRevisionRoutes(app: App) {
                 200
             );
         }
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'get',
+            path: '/v1/revisions/{revisionId}/diff',
+            operationId: 'diffRevision',
+            summary: 'Get what publishing the revision would change',
+            security,
+            request: { params: revisionParams },
+            responses: {
+                200: json(RevisionDiffSchema, 'The changes'),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+            },
+        }),
+        async (c) =>
+            c.json(
+                await diffRevision(
+                    c.var.service,
+                    c.req.valid('param').revisionId
+                ),
+                200
+            )
     );
 
     app.openapi(

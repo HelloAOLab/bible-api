@@ -448,7 +448,12 @@ async function audit(
     const { job, resource } = await loadJob(tx, jobId);
     await recordAudit(
         tx,
-        { userId: job.createdBy, via: 'system', tokenId: null },
+        {
+            userId: job.createdBy,
+            via: 'system',
+            tokenId: null,
+            clientName: null,
+        },
         {
             action,
             target: resourceTarget(resource.kind, resource.id),

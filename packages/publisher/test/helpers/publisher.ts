@@ -154,6 +154,8 @@ export const emails: SentEmail[] = [];
 export const fakes = {
     jwksWorks: true,
     emailWorks: true,
+    /** The passwords of people who can sign in on the page for MCP clients, by email address. */
+    passwords: new Map<string, { password: string; jwt: string }>(),
     /** What other websites respond with, by URL. */
     websites: new Map<string, () => Response | Promise<Response>>(),
 };
@@ -190,6 +192,22 @@ export function useFakeServices() {
                         authorization: request.headers.get('Authorization'),
                     });
                     return Response.json({ MessageId: 'sent' });
+                }
+                if (
+                    request.url === `${ISSUER}/token?grant_type=password` &&
+                    request.headers.get('apikey') === 'sb_publishable_test'
+                ) {
+                    const { email, password } = await request.json<{
+                        email: string;
+                        password: string;
+                    }>();
+                    const user = fakes.passwords.get(email);
+                    return user?.password === password
+                        ? Response.json({ access_token: user.jwt })
+                        : Response.json(
+                              { error_code: 'invalid_credentials' },
+                              { status: 400 }
+                          );
                 }
                 if (new URL(request.url).host === bucket.host) {
                     return await bucket.respond(request);

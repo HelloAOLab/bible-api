@@ -1,6 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import {
     AdminSchema,
+    ConnectionSchema,
     CreatedTokenSchema,
     CreateTokenSchema,
     MeSchema,
@@ -8,6 +9,7 @@ import {
     TokenSchema,
 } from '../api-schemas.js';
 import { TokenIdSchema, UserIdSchema } from '../ids.js';
+import { listConnections, revokeConnection } from '../services/connections.js';
 import { createToken, listTokens, revokeToken } from '../services/tokens.js';
 import { getMe, listAdmins, setAdmin } from '../services/users.js';
 import {
@@ -95,6 +97,46 @@ export function registerUserRoutes(app: App) {
         }),
         async (c) => {
             await revokeToken(c.var.service, c.req.valid('param').tokenId);
+            return c.body(null, 204);
+        }
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'get',
+            path: '/v1/connections',
+            operationId: 'listConnections',
+            summary: 'List the apps that you let use your account through MCP',
+            security,
+            responses: {
+                200: json(
+                    z.object({ connections: z.array(ConnectionSchema) }),
+                    'The connected apps'
+                ),
+                ...ERRORS,
+            },
+        }),
+        async (c) =>
+            c.json({ connections: await listConnections(c.var.service) }, 200)
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'delete',
+            path: '/v1/connections/{connectionId}',
+            operationId: 'revokeConnection',
+            summary: 'Disconnect an app (only while signed in)',
+            security,
+            request: {
+                params: z.object({ connectionId: z.string().min(1).max(100) }),
+            },
+            responses: { ...NO_CONTENT, ...ERRORS, ...NOT_FOUND },
+        }),
+        async (c) => {
+            await revokeConnection(
+                c.var.service,
+                c.req.valid('param').connectionId
+            );
             return c.body(null, 204);
         }
     );

@@ -121,6 +121,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/connections': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the apps that you let use your account through MCP */
+        get: operations['listConnections'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/connections/{connectionId}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect an app (only while signed in) */
+        delete: operations['revokeConnection'];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/groups': {
         parameters: {
             query?: never;
@@ -509,6 +543,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/revisions/{revisionId}/diff': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get what publishing the revision would change */
+        get: operations['diffRevision'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/revisions/{revisionId}/files/{path}': {
         parameters: {
             query?: never;
@@ -764,6 +815,7 @@ export interface components {
             actorUserId: string | null;
             /** Format: date-time */
             at: string;
+            clientName: string | null;
             details: {
                 [key: string]: unknown;
             };
@@ -790,6 +842,14 @@ export interface components {
                 [key: string]: unknown;
             };
             sha256: string;
+        };
+        Connection: {
+            clientName: string;
+            /** Format: date-time */
+            createdAt: string;
+            groupIds: string[] | null;
+            id: string;
+            scopes: components['schemas']['Scope'][];
         };
         CreatedInvite: {
             /**
@@ -1195,6 +1255,51 @@ export interface components {
             files: components['schemas']['RevisionFile'][];
             job: components['schemas']['Job'] & (Record<string, never> | null);
             revision: components['schemas']['Revision'];
+        };
+        RevisionDiff: {
+            /** @description Only the books that change */
+            books: {
+                /** @enum {string} */
+                change: 'added' | 'changed' | 'removed';
+                chapters: {
+                    added: number;
+                    changed: number;
+                    removed: number;
+                };
+                id: string;
+                verses: {
+                    added: number;
+                    changed: number;
+                    removed: number;
+                };
+            }[];
+            /** @description The first verses that change in books that are there before and after, such as "GEN 1:1" */
+            changedVerses: string[];
+            chapters: {
+                added: number;
+                changed: number;
+                removed: number;
+            };
+            /**
+             * @description What the revision would replace. "unknown" if the CLI published it, so its contents can't be compared
+             * @enum {string}
+             */
+            comparedWith: 'live_revision' | 'nothing' | 'unknown';
+            /** Format: uuid */
+            liveRevisionId: string | null;
+            /** @description The fields of metadata.json that change */
+            metadata: {
+                after?: unknown;
+                before?: unknown;
+                field: string;
+            }[];
+            /** Format: uuid */
+            revisionId: string;
+            verses: {
+                added: number;
+                changed: number;
+                removed: number;
+            };
         };
         RevisionFile: {
             path: string;
@@ -1809,6 +1914,129 @@ export interface operations {
             };
             /** @description Not allowed for this user or token */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connected apps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        connections: components['schemas']['Connection'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    revokeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4048,6 +4276,82 @@ export interface operations {
             };
             /** @description It does not exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    diffRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['RevisionDiff'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

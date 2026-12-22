@@ -1,3 +1,4 @@
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import type { Database, Transaction } from '../db/client.js';
 import { auditLog, type AuditVia, type ResourceKind } from '../db/schema.js';
 import type { GroupId, ResourceId, TokenId, UserId } from '../ids.js';
@@ -31,6 +32,12 @@ export interface ServiceContext extends ReadContext {
     readonly codeHashes: CodeHashes | null;
     readonly mailer: Mailer;
     readonly dashboardUrl: string;
+    /** Where the publisher itself is. */
+    readonly publisherUrl: string;
+    /** Has the download links. */
+    readonly links: KVNamespace;
+    /** What the user has allowed MCP clients to do. */
+    readonly oauth: OAuthHelpers;
 }
 
 /** Every change that the audit log records. */
@@ -45,6 +52,8 @@ export type AuditAction =
     | 'invite.accept'
     | 'token.create'
     | 'token.revoke'
+    | 'connection.create'
+    | 'connection.revoke'
     | 'resource.create'
     | 'resource.update'
     | 'resource.delete'
@@ -74,6 +83,7 @@ export type AuditTarget =
     | `user/${string}`
     | `invite/${string}`
     | `token/${string}`
+    | `connection/${string}`
     | `destination/${string}`
     | `${ResourceKind}/${string}`;
 
@@ -107,6 +117,7 @@ export async function recordAudit(
         userId: UserId;
         via: AuditVia;
         tokenId: TokenId | null;
+        clientName: string | null;
     },
     audit: AuditEntry
 ) {
@@ -114,6 +125,7 @@ export async function recordAudit(
         actorUserId: actor.userId,
         via: actor.via,
         tokenId: actor.tokenId,
+        clientName: actor.clientName,
         action: audit.action,
         groupId: audit.groupId,
         target: audit.target,

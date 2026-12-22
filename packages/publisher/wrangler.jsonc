@@ -5,7 +5,8 @@
     "name": "fubapi-publisher-staging",
     "main": "src/index.ts",
     "compatibility_date": "2026-08-01",
-    "compatibility_flags": ["nodejs_compat"],
+    // The second one is needed to look up MCP clients by the URL that is their ID.
+    "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
     "observability": {
         "enabled": true,
     },
@@ -35,6 +36,11 @@
     "vars": {
         // The Supabase project that users sign in to. Its JWKS is used to verify access tokens.
         "SUPABASE_URL": "https://zqgvdgogtsovannbbtfk.supabase.co",
+        // Public, unlike the secret key: "sb_publishable_…" in Supabase's API key settings. People can't sign in to connect
+        // an MCP client without it.
+        "SUPABASE_PUBLISHABLE_KEY": "",
+        // Where this Worker is. MCP clients get tokens for exactly this address.
+        "PUBLISHER_URL": "https://fubapi-publisher-staging.ao-lab.workers.dev",
         // Where invite links point to.
         "DASHBOARD_URL": "https://free-use-bible-api.seedbible.io",
         "INVITE_FROM": "Free Use Bible API <bible@helloao.org>",
@@ -75,6 +81,10 @@
             "bucket_name": "fubapi-sources-staging",
         },
     ],
+    "kv_namespaces": [
+        // What people allowed MCP clients to do, and download links. The first deploy creates it.
+        { "binding": "OAUTH_KV" },
+    ],
     "ratelimits": [
         {
             "name": "READ_LIMITER",
@@ -106,6 +116,12 @@
             "name": "SYNC_LIMITER",
             "namespace_id": "7304",
             "simple": { "limit": 3000, "period": 60 },
+        },
+        // Attempts to sign in with a password, for each address and for each account.
+        {
+            "name": "SIGN_IN_LIMITER",
+            "namespace_id": "7305",
+            "simple": { "limit": 10, "period": 60 },
         },
     ],
 }

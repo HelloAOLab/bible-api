@@ -3,7 +3,7 @@
 The self-service publishing service for the Free Use Bible API. It runs on Cloudflare Workers, with Supabase for sign-in and the database.
 The design is in [`openspec/changes/add-publishing-service`](../../openspec/changes/add-publishing-service/design.md).
 
-It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Commentaries and datasets can't be uploaded yet.
+It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Commentaries and datasets can't be uploaded yet.
 
 ## Layout
 
@@ -14,6 +14,8 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 | `src/auth`            | Checks Supabase access tokens and personal access tokens (`fubp_…`)                     |
 | `src/services`        | The operations. Every change goes through `mutate()`, which also writes the audit entry |
 | `src/routes`          | The REST API: a thin layer over the services, with zod schemas                          |
+| `src/mcp`             | The MCP server: a tool for each operation, also a thin layer over the services          |
+| `src/oauth`           | Lets people connect MCP clients: the sign-in and consent pages                          |
 | `src/storage`         | The R2 buckets: uploads, and the repository of all source versions                      |
 | `src/imports`         | Reads archives and URLs, checks and parses the files, and writes the report             |
 | `src/publishing`      | Makes the API files of a revision, uploads them, and builds the merged files            |
@@ -42,6 +44,22 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 
 `POST /v1/resources/translation/{id}/unpublish` takes it out of the API. `DELETE /v1/resources/translation/{id}` does that too, and hides it. An admin can bring it back with `…/restore`.
 
+## Connecting an agent
+
+The MCP server is at `/mcp`. In claude.ai, add its address as a custom connector. In Claude Code:
+
+```bash
+claude mcp add --transport http publisher https://fubapi-publisher-staging.ao-lab.workers.dev/mcp
+```
+
+The client opens a page where you sign in with your email address and password, and choose what it can do and in which groups. People who only use magic links or a provider such as Google need a password first, or a token. `GET /v1/connections` lists the apps that you connected, and `DELETE /v1/connections/{id}` disconnects one.
+
+Agents without a browser can send a personal access token instead, as `Authorization: Bearer fubp_…`.
+
+An agent can do what its user can, limited to the scopes and groups that were chosen. Tools that change what the public sees, or that can't be undone, only do so with `confirm: true`. The audit log shows what was done through MCP, and by which client.
+
+Every operation of the REST API needs a tool, or a reason in `REST_ONLY` (`src/mcp/tools/index.ts`) why it has none. A test checks that.
+
 ## Sharing a bucket with the CLI
 
 `available_translations.json` and the other lists have the translations of both, so only the publisher writes them. The CLI's `sync` tells it what else is there. In the sync config, add the publisher to the destination:
@@ -55,11 +73,11 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 
 `PUBLISHER_TOKEN` is an environment variable with a personal access token of an admin that has the `admin` scope.
 
--   Do this before the first publish. The publisher refuses to publish to a bucket that already has an API until the CLI has synced with it once.
--   Run that first sync before groups create translations. The CLI leaves every ID alone that a group has, even one that isn't published yet.
--   To give a translation of the CLI to a group, an admin uses `POST /v1/resources/{kind}/{id}/adopt`. The CLI skips it from then on.
--   If someone syncs without the publisher in the config, the lists lose the publisher's translations. An hourly job repairs that.
--   To stop using the publisher, first run `helloao publisher export-fragments <config>`, then remove it from the config. The CLI then keeps listing the publisher's translations.
+- Do this before the first publish. The publisher refuses to publish to a bucket that already has an API until the CLI has synced with it once.
+- Run that first sync before groups create translations. The CLI leaves every ID alone that a group has, even one that isn't published yet.
+- To give a translation of the CLI to a group, an admin uses `POST /v1/resources/{kind}/{id}/adopt`. The CLI skips it from then on.
+- If someone syncs without the publisher in the config, the lists lose the publisher's translations. An hourly job repairs that.
+- To stop using the publisher, first run `helloao publisher export-fragments <config>`, then remove it from the config. The CLI then keeps listing the publisher's translations.
 
 ## Development
 
@@ -96,6 +114,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 1. **Supabase project.** In its Auth settings:
     - turn on email sign-in (magic links) and one OAuth provider,
     - set up custom SMTP, because Supabase's own sender is only for testing: few emails per hour, and only to members of your Supabase team. With Amazon SES, create SMTP credentials in the SES console. They are not the same as the access key in step 8,
+    - keep passwords turned on for email sign-in, because the page that connects MCP clients asks for one,
     - keep "Confirm email" on, because invites rely on verified addresses,
     - turn anonymous sign-ins off,
     - switch JWT signing to an asymmetric key (ES256). The publisher refuses tokens that are signed with the legacy shared secret.
@@ -151,9 +170,9 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 
     Browsers can only use the upload URLs once the bucket has a CORS policy that allows `PUT` from the dashboard's address. That's for phase 5, which adds the dashboard.
 
-6. **Settings.** In `wrangler.jsonc`, fill in the Hyperdrive ID, `SUPABASE_URL`, `DASHBOARD_URL` and `R2_ACCOUNT_ID`, then run `pnpm types`.
+6. **Settings.** In `wrangler.jsonc`, fill in the Hyperdrive ID, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`, which is public), `PUBLISHER_URL` (the address of this Worker), `DASHBOARD_URL` and `R2_ACCOUNT_ID`, then run `pnpm types`. The KV namespace doesn't need an ID, because the first deploy creates it. Without the publishable key, MCP clients can only connect with personal access tokens.
 7. **Deploy.** Merge to `main`. `.github/workflows/deploy-publisher.yml` applies new migrations and deploys. It needs these GitHub secrets, and skips the deploy while `wrangler.jsonc` still has placeholders:
-    - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2.
+    - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2, and to edit Workers KV.
     - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2. It has to be the session pooler's, because GitHub Actions doesn't have IPv6.
 8. **Invite emails.** They're sent with Amazon SES. Optional: without it, the API still returns the link of each invite, to send it yourself.
 
@@ -217,6 +236,18 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
 
     ```bash
     pnpm check:staging
+    ```
+
+    This publishes a small translation through the MCP server, and deletes it again:
+
+    ```bash
+    pnpm check:mcp
+    ```
+
+    This lets Claude Code publish a few short books from raw USFM, 5 times. It uses your Claude plan or API credits:
+
+    ```bash
+    pnpm evaluate:agent
     ```
 
 ## Restoring the source repository

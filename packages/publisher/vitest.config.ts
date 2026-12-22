@@ -10,6 +10,8 @@ export default defineConfig({
             miniflare: {
                 bindings: {
                     SUPABASE_URL: 'https://project.supabase.test',
+                    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+                    PUBLISHER_URL: 'https://publisher.test',
                     DASHBOARD_URL: 'https://publisher.test',
                     SES_REGION: 'eu-west-1',
                     SES_ACCESS_KEY_ID: 'ses-key-id',

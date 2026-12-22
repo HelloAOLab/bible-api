@@ -589,6 +589,8 @@ export const auditLog = pgTable(
         actorUserId: uuid('actor_user_id').$type<UserId>(),
         via: auditVia('via').notNull(),
         tokenId: uuid('token_id').$type<TokenId>(),
+        /** The name of the token or MCP client. Both can be gone, or have another name, later. */
+        clientName: text('client_name'),
         action: text('action').notNull(),
         groupId: uuid('group_id').$type<GroupId>(),
         target: text('target').notNull(),

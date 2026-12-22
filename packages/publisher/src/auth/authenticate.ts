@@ -6,6 +6,7 @@ import {
     profiles,
     tokenScope,
     type GroupRole,
+    type Scope,
 } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import type { GroupId, UserId } from '../ids.js';
@@ -65,7 +66,36 @@ async function authenticateSession(
         scopes: new Set(tokenScope.enumValues),
         tokenGroupIds: null,
         tokenId: null,
+        clientName: null,
         via: 'web',
+    };
+}
+
+/** What a user has allowed an app to do. */
+export interface Grant {
+    readonly userId: UserId;
+    readonly scopes: readonly Scope[];
+    /** The groups that it's limited to, or null if it isn't. */
+    readonly groupIds: readonly GroupId[] | null;
+    readonly clientName: string;
+}
+
+/** The user of a grant, with their current permissions. */
+export async function authenticateGrant(
+    db: Database,
+    { userId, scopes, groupIds, clientName }: Grant
+): Promise<Principal> {
+    const user = await loadUser(db, userId);
+    if (!user) {
+        throw new PublisherError({ code: 'token_invalid' });
+    }
+    return {
+        ...user,
+        scopes: new Set(scopes),
+        tokenGroupIds: groupIds && new Set(groupIds),
+        tokenId: null,
+        clientName,
+        via: 'mcp',
     };
 }
 
@@ -95,6 +125,7 @@ async function authenticateToken(
         scopes: new Set(token.scopes),
         tokenGroupIds: token.groupIds && new Set(token.groupIds),
         tokenId: token.id,
+        clientName: token.name,
         via: 'api',
     };
 }

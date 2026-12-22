@@ -306,12 +306,21 @@ importers:
 
     packages/publisher:
         dependencies:
+            '@asteasolutions/zod-to-openapi':
+                specifier: ^9.3.0
+                version: 9.3.0(zod@4.6.7)
+            '@cloudflare/workers-oauth-provider':
+                specifier: ^1.5.0
+                version: 1.5.0
             '@helloao/tools':
                 specifier: workspace:*
                 version: link:../helloao-tools
             '@hono/zod-openapi':
                 specifier: ^1.6.5
                 version: 1.6.5(hono@5.0.5)(zod@4.6.7)
+            '@modelcontextprotocol/server':
+                specifier: ^2.6.0
+                version: 2.6.0
             '@zip.js/zip.js':
                 specifier: ^2.28.0
                 version: 2.28.0
@@ -349,6 +358,9 @@ importers:
             '@cloudflare/vitest-plugin':
                 specifier: ^1.13.2
                 version: 1.13.2(@types/node@22.15.31)(vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.15.31)(jsdom@20.0.3)(vite@8.2.1(@types/node@22.15.31)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.20.3)(yaml@2.9.1)))
+            '@modelcontextprotocol/client':
+                specifier: ^2.6.0
+                version: 2.6.0
             '@types/node':
                 specifier: ^22.15.31
                 version: 22.15.31
@@ -1269,6 +1281,12 @@ packages:
         engines: { node: '>=16' }
         cpu: [x64]
         os: [win32]
+
+    '@cloudflare/workers-oauth-provider@1.5.0':
+        resolution:
+            {
+                integrity: sha512-XkvUdpCCW0sOPw7r/G4K9b4A0/Sngutp6fAhBa6syfSkch6wczzIXDyHDEq6Mzm+6SQja2Qt/kThPvZ0bDkWRw==,
+            }
 
     '@cloudflare/workers-types@5.20261217.1':
         resolution:
@@ -3627,6 +3645,20 @@ packages:
             markdown-it:
                 optional: true
 
+    '@modelcontextprotocol/client@2.6.0':
+        resolution:
+            {
+                integrity: sha512-I7lOxh0EitQQ8NkzuA7uQ5iF2adnJerxi0TVoLm5ARl7SnlrzpxeO6oH5QjedITWgndGT/j1gJJeUDLbqPOY3A==,
+            }
+        engines: { node: '>=20' }
+
+    '@modelcontextprotocol/core@2.6.0':
+        resolution:
+            {
+                integrity: sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==,
+            }
+        engines: { node: '>=20' }
+
     '@modelcontextprotocol/sdk@1.32.1':
         resolution:
             {
@@ -3639,6 +3671,13 @@ packages:
         peerDependenciesMeta:
             '@cfworker/json-schema':
                 optional: true
+
+    '@modelcontextprotocol/server@2.6.0':
+        resolution:
+            {
+                integrity: sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==,
+            }
+        engines: { node: '>=20' }
 
     '@neon-rs/load@0.0.4':
         resolution:
@@ -3671,6 +3710,13 @@ packages:
         resolution:
             {
                 integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==,
+            }
+        engines: { node: '>=8.0.0' }
+
+    '@opentelemetry/api@1.9.1':
+        resolution:
+            {
+                integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==,
             }
         engines: { node: '>=8.0.0' }
 
@@ -14025,6 +14071,8 @@ snapshots:
     '@cloudflare/workerd-windows-64@1.20261217.1':
         optional: true
 
+    '@cloudflare/workers-oauth-provider@1.5.0': {}
+
     '@cloudflare/workers-types@5.20261217.1': {}
 
     '@cspotcode/source-map-support@0.8.1':
@@ -15246,6 +15294,21 @@ snapshots:
         optionalDependencies:
             markdown-it: 14.3.0
 
+    '@modelcontextprotocol/client@2.6.0':
+        dependencies:
+            '@modelcontextprotocol/core': 2.6.0
+            '@opentelemetry/api': 1.9.1
+            cross-spawn: 7.0.6
+            eventsource: 3.0.7
+            eventsource-parser: 3.1.0
+            jose: 6.3.1
+            pkce-challenge: 5.0.1
+            zod: 4.6.7
+
+    '@modelcontextprotocol/core@2.6.0':
+        dependencies:
+            zod: 4.6.7
+
     '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.1.12)':
         dependencies:
             '@hono/node-server': 1.19.11(hono@4.12.18)
@@ -15271,6 +15334,12 @@ snapshots:
             - supports-color
         optional: true
 
+    '@modelcontextprotocol/server@2.6.0':
+        dependencies:
+            '@modelcontextprotocol/core': 2.6.0
+            '@opentelemetry/api': 1.9.1
+            zod: 4.6.7
+
     '@neon-rs/load@0.0.4': {}
 
     '@nodelib/fs.scandir@2.1.5':
@@ -15286,6 +15355,8 @@ snapshots:
             fastq: 1.19.1
 
     '@opentelemetry/api@1.10.0': {}
+
+    '@opentelemetry/api@1.9.1': {}
 
     '@opentelemetry/core@1.30.1(@opentelemetry/api@1.10.0)':
         dependencies:
@@ -18324,13 +18395,11 @@ snapshots:
 
     event-target-shim@5.0.1: {}
 
-    eventsource-parser@3.1.0:
-        optional: true
+    eventsource-parser@3.1.0: {}
 
     eventsource@3.0.7:
         dependencies:
             eventsource-parser: 3.1.0
-        optional: true
 
     execa@5.1.1:
         dependencies:
@@ -20111,8 +20180,7 @@ snapshots:
 
     pirates@4.0.7: {}
 
-    pkce-challenge@5.0.1:
-        optional: true
+    pkce-challenge@5.0.1: {}
 
     pkg-dir@4.2.0:
         dependencies:

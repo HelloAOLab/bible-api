@@ -1,14 +1,11 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import type { MiddlewareHandler } from 'hono';
-import { HTTPException } from 'hono/http-exception';
-import type { z } from 'zod';
-import type { ErrorSchema } from './api-schemas.js';
 import { authenticate, touchToken } from './auth/authenticate.js';
 import { connect } from './db/client.js';
+import { errorBody, toPublisherError } from './error-body.js';
 import { HTTP_STATUS, PublisherError } from './errors.js';
-import { getWorkflows, startJob } from './maintenance/jobs.js';
-import { CODE_HASHES } from './processor-version.js';
-import { getDestination } from './publishing/destination.js';
+import { limitRate } from './limit-rate.js';
+import { registerDownloadRoute } from './routes/downloads.js';
 import type { AppEnv } from './routes/common.js';
 import { registerGroupRoutes } from './routes/groups.js';
 import { registerHealthRoute } from './routes/health.js';
@@ -19,39 +16,8 @@ import { registerRevisionRoutes } from './routes/revisions.js';
 import { registerSourceRoutes } from './routes/sources.js';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerUserRoutes } from './routes/users.js';
-import type { ServiceContext } from './services/context.js';
-import { createMailer } from './services/mailer.js';
+import { createService } from './services/create.js';
 import { SourceRepository } from './storage/source-repository.js';
-import { UploadSigner } from './storage/upload-signer.js';
-
-function errorBody(error: PublisherError): z.input<typeof ErrorSchema> {
-    const { info } = error;
-    return {
-        error: {
-            code: info.code,
-            message: error.message,
-            ...('issues' in info && { issues: info.issues }),
-            ...('requiredScope' in info && {
-                requiredScope: info.requiredScope,
-            }),
-            ...('limit' in info && { limit: info.limit }),
-            ...('jobId' in info && { jobId: info.jobId }),
-            ...('paths' in info && { paths: info.paths }),
-        },
-    };
-}
-
-function toPublisherError(error: Error): PublisherError {
-    if (error instanceof PublisherError) {
-        return error;
-    }
-    // Thrown by Hono for a body that isn't JSON.
-    if (error instanceof HTTPException && error.status < 500) {
-        return new PublisherError({ code: 'bad_request' });
-    }
-    console.error('Unexpected error', error);
-    return new PublisherError({ code: 'internal' });
-}
 
 const FILE_UPLOAD = /^\/v1\/revisions\/[^/]+\/files\//;
 /** The CLI sends one of these for each of its translations. */
@@ -69,14 +35,6 @@ function limiterFor(env: Env, method: string, path: string): RateLimit {
     return method === 'PUT' && FILE_UPLOAD.test(path)
         ? env.UPLOAD_LIMITER
         : env.WRITE_LIMITER;
-}
-
-/** Limits how many requests each user can make, whichever credentials they use. */
-async function limitRate(limiter: RateLimit, key: string) {
-    const { success } = await limiter.limit({ key });
-    if (!success) {
-        throw new PublisherError({ code: 'rate_limited' });
-    }
 }
 
 /** Connects to the database and authenticates every request to the API. */
@@ -107,28 +65,7 @@ const withService: MiddlewareHandler<AppEnv> = async (c, next) => {
         })
     );
     await limitRate(limiter, principal.userId);
-    const service: ServiceContext = {
-        db,
-        principal,
-        sources,
-        staging: env.STAGING_BUCKET,
-        uploadSigner: UploadSigner.create({
-            accountId: env.R2_ACCOUNT_ID,
-            bucket: env.R2_STAGING_BUCKET_NAME,
-            accessKeyId: env.R2_ACCESS_KEY_ID,
-            secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-        }),
-        startJob: (job) => startJob(getWorkflows(env), job),
-        getDestination: (signal) => getDestination(env, signal),
-        codeHashes: CODE_HASHES,
-        mailer: createMailer({
-            from: env.INVITE_FROM,
-            region: env.SES_REGION,
-            accessKeyId: env.SES_ACCESS_KEY_ID,
-            secretAccessKey: env.SES_SECRET_ACCESS_KEY,
-        }),
-        dashboardUrl: env.DASHBOARD_URL,
-    };
+    const service = createService(env, { db, principal, sources });
     c.set('service', service);
     c.set('reader', service);
     await next();
@@ -173,6 +110,8 @@ export function createApp() {
             'A Supabase access token, or a personal access token (fubp_…)',
     });
     app.doc31(OPENAPI_PATH, OPENAPI_INFO);
+
+    registerDownloadRoute(app);
 
     // Everything after this needs a credential.
     app.use('/v1/*', withService);

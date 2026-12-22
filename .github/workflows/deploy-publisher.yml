@@ -4,7 +4,7 @@ name: Deploy Publisher (staging)
 # See packages/publisher/README.md for the setup. Until that is done, nothing is deployed.
 #
 # Requires these repository secrets:
-#   - CLOUDFLARE_API_TOKEN:  API token that can edit Workers, and use Hyperdrive and R2
+#   - CLOUDFLARE_API_TOKEN:  API token that can edit Workers and Workers KV, and use Hyperdrive and R2
 #   - CLOUDFLARE_ACCOUNT_ID: the Cloudflare account to deploy to
 #   - PUBLISHER_STAGING_DATABASE_URL: the connection string of the Supabase project's postgres user
 

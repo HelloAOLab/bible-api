@@ -15,6 +15,7 @@ import {
 import {
     body,
     CONFLICT,
+    downloadHeaders,
     ERRORS,
     file,
     GONE,
@@ -33,15 +34,6 @@ const versionParams = resourceParams.extend({
         .positive()
         .max(2 ** 31 - 1),
 });
-
-/** For downloads. The browser must never show them as a page, because anyone in a group can upload anything. */
-function downloadHeaders(name: string, type: string): Record<string, string> {
-    return {
-        'Content-Type': type,
-        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
-        'X-Content-Type-Options': 'nosniff',
-    };
-}
 
 export function registerSourceRoutes(app: App) {
     app.openapi(
