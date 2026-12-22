@@ -179,6 +179,14 @@ final class FreeUseBibleAPITests: XCTestCase {
         let entry = try await api.getDatasetLexiconEntry(dataset: "stepbible-lexicon", strongs: "H1254")
         XCTAssertEqual(entry.entry.id, "H1254")
         XCTAssertEqual(entry.entry.senses.first?.language, .hebrew)
+
+        let strongs = try await api.getDatasetStrongs(dataset: "bsb-interlinear", strongs: "H1254")
+        XCTAssertEqual(strongs.strongs, "H1254")
+        XCTAssertEqual(strongs.count, 1)
+        XCTAssertEqual(strongs.occurrences.first?.book, .GEN)
+        XCTAssertEqual(strongs.occurrences.first?.verse, 1)
+        XCTAssertEqual(strongs.occurrences.first?.pos, 2)
+        XCTAssertEqual(strongs.occurrences.first?.gloss, "created")
     }
 
     // MARK: - Requests

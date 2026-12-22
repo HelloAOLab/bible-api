@@ -22,6 +22,7 @@ import type {
     ApiDatasetPerson,
     ApiDatasetPlace,
     ApiDatasetPlaces,
+    ApiDatasetStrongs,
     ApiDatasetVerses,
     ApiCommentaryComplete,
     ApiSimpleCommentaryBookChapter,
@@ -580,6 +581,30 @@ export class FreeUseBibleApi {
         const encodedStrongs = encodeURIComponent(strongs);
         return this._getJson<ApiDatasetLexiconEntry>(
             `api/d/${encodedDataset}/lexicon/${encodedStrongs}.json`,
+            endpoint,
+            options
+        );
+    }
+
+    /**
+     * Gets every word in a given interlinear dataset that has a specific Strong's number, in canonical order.
+     * This lists every verse that uses the word, with the word's position in the verse and its English phrase.
+     * Only available for datasets that contain interlinear words, such as "bsb-interlinear".
+     * @param dataset The ID of the dataset to get the words from. For example, "bsb-interlinear".
+     * @param strongs The zero-padded Strong's number to get the words for. For example, "G3056".
+     * @param endpoint The endpoint to use for the request. If not provided, then the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getDatasetStrongs(
+        dataset: string,
+        strongs: string,
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<ApiDatasetStrongs> {
+        const encodedDataset = encodeURIComponent(dataset);
+        const encodedStrongs = encodeURIComponent(strongs);
+        return this._getJson<ApiDatasetStrongs>(
+            `api/d/${encodedDataset}/strongs/${encodedStrongs}.json`,
             endpoint,
             options
         );

@@ -819,6 +819,9 @@ export async function loadDatasetsFromDirectory(
             if (
                 bookId === 'books.json' ||
                 bookId === 'verses.json' ||
+                // The words that have each Strong's number are derived from the
+                // interlinear chapters when the API files are generated.
+                bookId === 'strongs' ||
                 entityListFiles.has(bookId) ||
                 entityDirs.has(bookId)
             ) {
@@ -1146,7 +1149,9 @@ export class FilesUploader implements Uploader {
     }
 
     get idealBatchSize(): number | null {
-        return null;
+        // Writing every file at once fails with EMFILE (too many open files),
+        // especially on Windows, where a process can only open about 8000 files at a time.
+        return 1000;
     }
 
     async upload(file: SerializedFile, overwrite: boolean): Promise<boolean> {

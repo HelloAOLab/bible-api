@@ -1,0 +1,33 @@
+{
+  "dataset": {
+    "id": "bsb-interlinear",
+    "name": "Berean Standard Bible Interlinear",
+    "englishName": "Berean Standard Bible Interlinear",
+    "website": "https://bereanbible.com/",
+    "licenseUrl": "https://berean.bible/terms.htm",
+    "licenseNotes": "The Berean Standard Bible and its interlinear tables are in the public domain. Changes were made to the data to fit the Free Use Bible API format.",
+    "language": "eng",
+    "textDirection": "ltr",
+    "availableFormats": [
+      "json"
+    ],
+    "listOfBooksApiLink": "/api/d/bsb-interlinear/books.json",
+    "numberOfBooks": 66,
+    "totalNumberOfChapters": 67,
+    "totalNumberOfVerses": 67,
+    "totalNumberOfReferences": 0,
+    "totalNumberOfWords": 70
+  },
+  "strongs": "H0430",
+  "count": 1,
+  "occurrences": [
+    {
+      "book": "GEN",
+      "chapter": 1,
+      "verse": 1,
+      "pos": 3,
+      "gloss": "God"
+    }
+  ],
+  "thisStrongsApiLink": "/api/d/bsb-interlinear/strongs/H0430.json"
+}

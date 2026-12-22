@@ -264,6 +264,13 @@ export interface ApiOutput {
     datasetLexiconContents?: ApiDatasetLexiconEntry[];
 
     /**
+     * The words that have each Strong's number, for each dataset that contains interlinear words.
+     * This maps to the following endpoint:
+     * - /api/d/:datasetId/strongs/:strongs.json
+     */
+    datasetStrongs?: ApiDatasetStrongs[];
+
+    /**
      * The list of verse categories for each dataset.
      * This maps to the /api/d/:datasetId/categories.json endpoint.
      */
@@ -1858,6 +1865,112 @@ export const ApiDatasetLexiconEntrySchema = z
 export type ApiDatasetLexiconEntry = z.infer<
     typeof ApiDatasetLexiconEntrySchema
 >;
+
+/**
+ * Defines a Zod schema for a word in an interlinear dataset that has a specific Strong's number.
+ */
+export const ApiDatasetStrongsOccurrenceSchema = z
+    .object({
+        /**
+         * The ID of the book.
+         */
+        book: BookIdSchema,
+
+        /**
+         * The chapter number.
+         */
+        chapter: z.number().meta({
+            description: 'The chapter number.',
+        }),
+
+        /**
+         * The verse number.
+         */
+        verse: z.number().meta({
+            description: 'The verse number.',
+        }),
+
+        /**
+         * The 1-based rank of the word in the original text's order.
+         * Matches the `pos` of the word in the verse's interlinear words.
+         */
+        pos: z.number().meta({
+            description:
+                "The 1-based rank of the word in the original text's order. Matches the `pos` of the word in the verse's interlinear words.",
+        }),
+
+        /**
+         * The dataset's English phrase for the word.
+         */
+        gloss: z.string().nullable().meta({
+            description:
+                "The dataset's English phrase for the word, such as the Berean Standard Bible's. Null when the word is left untranslated.",
+        }),
+    })
+    .meta({
+        id: 'ApiDatasetStrongsOccurrence',
+        description:
+            "Defines a word in an interlinear dataset that has a specific Strong's number.",
+    });
+
+export type ApiDatasetStrongsOccurrence = z.infer<
+    typeof ApiDatasetStrongsOccurrenceSchema
+>;
+
+/**
+ * Defines a Zod schema for every word in an interlinear dataset that has a specific Strong's number.
+ * Maps to the /api/d/:datasetId/strongs/:strongs.json endpoint.
+ */
+export const ApiDatasetStrongsSchema = z
+    .object({
+        /**
+         * The dataset information.
+         */
+        dataset: z
+            .lazy(() => ApiDatasetSchema)
+            .meta({
+                description: 'The dataset information.',
+            }),
+
+        /**
+         * The zero-padded Strong's number.
+         */
+        strongs: z.string().meta({
+            description:
+                "The zero-padded Strong's number, such as `H0430` or `G3056`. Matches the `strongs` values of the dataset's interlinear words.",
+        }),
+
+        /**
+         * The number of words in the dataset that have the Strong's number.
+         */
+        count: z.number().meta({
+            description:
+                "The number of words in the dataset that have the Strong's number. A verse that uses the word twice counts twice.",
+        }),
+
+        /**
+         * Every word in the dataset that has the Strong's number, in canonical order.
+         */
+        occurrences: z.array(ApiDatasetStrongsOccurrenceSchema).meta({
+            description:
+                "Every word in the dataset that has the Strong's number, in canonical order (by book, chapter, verse, and the word's position in the verse).",
+        }),
+
+        /**
+         * The API link for this file.
+         */
+        thisStrongsApiLink: z.string().meta({
+            description:
+                'The API link for this file. Relative to the API origin.',
+        }),
+    })
+    .meta({
+        id: 'ApiDatasetStrongs',
+        description:
+            "Every word in an interlinear dataset that has a specific Strong's number. Maps to the /api/d/:datasetId/strongs/:strongs.json endpoint.",
+    });
+
+export type ApiDatasetStrongs = z.infer<typeof ApiDatasetStrongsSchema>;
 
 /**
  * Defines a Zod schema for a summary of a verse category in a dataset.
@@ -4573,6 +4686,11 @@ export function generateApiForDataset(
 
         let datasetChapters: ApiDatasetBookChapter[] = [];
         let categorizedVerses: ApiDatasetCategorizedVerse[] = [];
+        // The interlinear words that have each Strong's number.
+        const strongsOccurrences = new Map<
+            string,
+            ApiDatasetStrongsOccurrence[]
+        >();
 
         for (let { chapters, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number ?? null;
@@ -4645,6 +4763,28 @@ export function generateApiForDataset(
                         apiDataset.totalNumberOfWords =
                             (apiDataset.totalNumberOfWords ?? 0) +
                             verse.words.length;
+                        for (let word of verse.words) {
+                            if (!word.strongs) {
+                                continue;
+                            }
+                            let occurrences = strongsOccurrences.get(
+                                word.strongs
+                            );
+                            if (!occurrences) {
+                                occurrences = [];
+                                strongsOccurrences.set(
+                                    word.strongs,
+                                    occurrences
+                                );
+                            }
+                            occurrences.push({
+                                book: book.id,
+                                chapter: chapter.number,
+                                verse: verse.verse,
+                                pos: word.pos,
+                                gloss: word.gloss,
+                            });
+                        }
                     } else if ('categories' in verse) {
                         categorizedVerses.push({
                             book: book.id,
@@ -4671,6 +4811,38 @@ export function generateApiForDataset(
             apiDataset.totalNumberOfVerses += apiBook.totalNumberOfVerses;
             apiDataset.totalNumberOfReferences +=
                 apiBook.totalNumberOfReferences;
+        }
+
+        if (strongsOccurrences.size > 0) {
+            if (!api.datasetStrongs) {
+                api.datasetStrongs = [];
+            }
+            const sortedStrongs = [...strongsOccurrences.keys()].sort();
+            for (let strongs of sortedStrongs) {
+                const occurrences = strongsOccurrences.get(strongs)!;
+                // Books are usually already in canonical order, but the order of the
+                // occurrences shouldn't depend on it.
+                occurrences.sort(
+                    (a, b) =>
+                        (bookOrderMap.get(a.book) ?? 9999) -
+                            (bookOrderMap.get(b.book) ?? 9999) ||
+                        a.chapter - b.chapter ||
+                        a.verse - b.verse ||
+                        a.pos - b.pos
+                );
+                api.datasetStrongs.push({
+                    dataset: apiDataset,
+                    strongs,
+                    count: occurrences.length,
+                    occurrences,
+                    thisStrongsApiLink: datasetStrongsApiLink(
+                        datasetInfo.id,
+                        strongs,
+                        'json',
+                        apiPathPrefix
+                    ),
+                });
+            }
         }
 
         if (categorizedVerses.length > 0) {
@@ -5589,6 +5761,10 @@ export function generateFilesForApi(api: ApiOutput): OutputFile[] {
         files.push(jsonFile(entry.thisLexiconEntryApiLink, entry));
     }
 
+    for (let strongs of api.datasetStrongs ?? []) {
+        files.push(jsonFile(strongs.thisStrongsApiLink, strongs));
+    }
+
     for (let datasetCategories of api.datasetCategories ?? []) {
         files.push(
             jsonFile(
@@ -5748,6 +5924,24 @@ export function datasetEntityApiLink(
 ): string {
     return `${prefix}/api/d/${datasetId}/${collection}/${replaceSpacesWithUnderscores(
         entityId
+    )}.${extension}`;
+}
+
+/**
+ * Gets the API link for the words that have a Strong's number in an interlinear dataset.
+ * @param datasetId The ID of the dataset.
+ * @param strongs The zero-padded Strong's number. For example, "G3056".
+ * @param extension The extension of the file.
+ * @param prefix The prefix for the API links.
+ */
+export function datasetStrongsApiLink(
+    datasetId: string,
+    strongs: string,
+    extension: string = 'json',
+    prefix: string = ''
+): string {
+    return `${prefix}/api/d/${datasetId}/strongs/${replaceSpacesWithUnderscores(
+        strongs
     )}.${extension}`;
 }
 

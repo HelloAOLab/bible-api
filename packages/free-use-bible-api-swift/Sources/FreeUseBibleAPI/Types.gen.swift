@@ -4204,6 +4204,69 @@ public struct DatasetLexiconEntry: Codable, Hashable, Sendable {
     }
 }
 
+/// Every word in an interlinear dataset that has a specific Strong's number. Maps to the /api/d/:datasetId/strongs/:strongs.json endpoint.
+public struct ApiDatasetStrongs: Codable, Hashable, Sendable {
+    /// The dataset information.
+    public var dataset: ApiDataset
+
+    /// The zero-padded Strong's number, such as `H0430` or `G3056`. Matches the `strongs` values of the dataset's interlinear words.
+    public var strongs: String
+
+    /// The number of words in the dataset that have the Strong's number. A verse that uses the word twice counts twice.
+    public var count: Int
+
+    /// Every word in the dataset that has the Strong's number, in canonical order (by book, chapter, verse, and the word's position in the verse).
+    public var occurrences: [ApiDatasetStrongsOccurrence]
+
+    /// The API link for this file. Relative to the API origin.
+    public var thisStrongsApiLink: String
+
+    public init(
+        dataset: ApiDataset,
+        strongs: String,
+        count: Int,
+        occurrences: [ApiDatasetStrongsOccurrence],
+        thisStrongsApiLink: String
+    ) {
+        self.dataset = dataset
+        self.strongs = strongs
+        self.count = count
+        self.occurrences = occurrences
+        self.thisStrongsApiLink = thisStrongsApiLink
+    }
+}
+
+/// Defines a word in an interlinear dataset that has a specific Strong's number.
+public struct ApiDatasetStrongsOccurrence: Codable, Hashable, Sendable {
+    public var book: BookId
+
+    /// The chapter number.
+    public var chapter: Int
+
+    /// The verse number.
+    public var verse: Int
+
+    /// The 1-based rank of the word in the original text's order. Matches the `pos` of the word in the verse's interlinear words.
+    public var pos: Int
+
+    /// The dataset's English phrase for the word, such as the Berean Standard Bible's. Null when the word is left untranslated.
+    public var gloss: String?
+
+    public init(
+        book: BookId,
+        chapter: Int,
+        verse: Int,
+        pos: Int,
+        gloss: String? = nil
+    ) {
+        self.book = book
+        self.chapter = chapter
+        self.verse = verse
+        self.pos = pos
+        self.gloss = gloss
+    }
+}
+
 /// The list of every verse in a dataset whose verses have categories. Maps to the /api/d/:datasetId/verses.json endpoint.
 public struct ApiDatasetVerses: Codable, Hashable, Sendable {
     /// The dataset information for the verses.

@@ -56,6 +56,7 @@
 - ``getDatasetPeopleGroup(dataset:group:endpoint:)``
 - ``getDatasetLexicon(dataset:endpoint:)``
 - ``getDatasetLexiconEntry(dataset:strongs:endpoint:)``
+- ``getDatasetStrongs(dataset:strongs:endpoint:)``
 - ``getDatasetVerses(dataset:endpoint:)``
 - ``getDatasetCategories(dataset:endpoint:)``
 - ``getDatasetCategory(dataset:category:endpoint:)``

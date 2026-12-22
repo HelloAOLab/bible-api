@@ -91,6 +91,7 @@ Every path returns UTF-8 JSON over HTTPS:
 - [`https://bible.helloao.org/api/d/{dataset}/books.json`](../reference/datasets/README.md#list-books-in-a-dataset) and [`/api/d/{dataset}/{book}/{chapter}.json`](../reference/datasets/README.md#get-a-chapter-from-a-dataset)
 - [`https://bible.helloao.org/api/d/{dataset}/people.json`](../reference/datasets/README.md#list-people-in-a-dataset), [`/places.json`](../reference/datasets/README.md#list-places-in-a-dataset), [`/events.json`](../reference/datasets/README.md#list-events-in-a-dataset), and [`/groups.json`](../reference/datasets/README.md#list-people-groups-in-a-dataset) (plus per-entity `/{id}.json` profiles)
 - [`https://bible.helloao.org/api/d/{dataset}/lexicon.json`](../reference/datasets/README.md#list-lexicon-entries-in-a-dataset) and [`/lexicon/{strongs}.json`](../reference/datasets/README.md#get-a-lexicon-entry-from-a-dataset)
+- [`https://bible.helloao.org/api/d/{dataset}/strongs/{strongs}.json`](../reference/datasets/README.md#get-every-use-of-a-word-in-a-dataset): every verse that uses a Strong's number
 - [`https://bible.helloao.org/api/d/{dataset}/verses.json`](../reference/datasets/README.md#list-verses-in-a-dataset) and [`/categories.json`](../reference/datasets/README.md#list-categories-in-a-dataset)
 
 ## Check translation licenses programmatically

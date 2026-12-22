@@ -52,6 +52,7 @@ const operationMethods = {
     GetDatasetPeopleGroup: 'getDatasetPeopleGroup',
     GetDatasetLexicon: 'getDatasetLexicon',
     GetDatasetLexiconEntry: 'getDatasetLexiconEntry',
+    GetDatasetStrongs: 'getDatasetStrongs',
     GetDatasetVerses: 'getDatasetVerses',
     GetDatasetCategories: 'getDatasetCategories',
     GetDatasetCategory: 'getDatasetCategory',
@@ -575,6 +576,32 @@ describe('FreeUseBibleApi', () => {
         expect(fetchMock).toHaveBeenNthCalledWith(
             2,
             'https://bible.helloao.org/api/d/stepbible-lexicon/lexicon/H0430.json'
+        );
+    });
+
+    it("gets the words that have a Strong's number", async () => {
+        const payload = {
+            strongs: 'G3056',
+            count: 1,
+            occurrences: [
+                {
+                    book: 'JHN',
+                    chapter: 1,
+                    verse: 1,
+                    pos: 4,
+                    gloss: 'Word',
+                },
+            ],
+            thisStrongsApiLink: '/api/d/bsb-interlinear/strongs/G3056.json',
+        };
+        fetchMock.mockResolvedValueOnce(jsonResponse(payload));
+
+        const api = new FreeUseBibleApi();
+        const strongs = await api.getDatasetStrongs('bsb-interlinear', 'G3056');
+
+        expect(strongs).toEqual(payload);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://bible.helloao.org/api/d/bsb-interlinear/strongs/G3056.json'
         );
     });
 

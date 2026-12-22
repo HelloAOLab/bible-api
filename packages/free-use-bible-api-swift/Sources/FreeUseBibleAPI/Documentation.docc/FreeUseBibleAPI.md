@@ -203,6 +203,8 @@ New kinds of content and new values don't make responses fail to decode. Enums l
 - ``ApiDatasetLexiconEntry``
 - ``DatasetLexiconEntry``
 - ``DatasetLexiconSense``
+- ``ApiDatasetStrongs``
+- ``ApiDatasetStrongsOccurrence``
 
 ### Verse of the Day
 

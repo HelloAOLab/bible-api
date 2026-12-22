@@ -3511,6 +3511,68 @@ public data class DatasetLexiconEntry(
 )
 
 /**
+ * Every word in an interlinear dataset that has a specific Strong's number. Maps to the /api/d/:datasetId/strongs/:strongs.json endpoint.
+ */
+@Serializable
+public data class ApiDatasetStrongs(
+    /**
+     * The dataset information.
+     */
+    public val dataset: ApiDataset,
+
+    /**
+     * The zero-padded Strong's number, such as `H0430` or `G3056`. Matches the `strongs` values of the dataset's interlinear words.
+     */
+    public val strongs: String,
+
+    /**
+     * The number of words in the dataset that have the Strong's number. A verse that uses the word twice counts twice.
+     */
+    public val count: Int,
+
+    /**
+     * Every word in the dataset that has the Strong's number, in canonical order (by book, chapter, verse, and the word's position in the verse).
+     */
+    public val occurrences: List<ApiDatasetStrongsOccurrence>,
+
+    /**
+     * The API link for this file. Relative to the API origin.
+     */
+    public val thisStrongsApiLink: String,
+)
+
+/**
+ * Defines a word in an interlinear dataset that has a specific Strong's number.
+ */
+@Serializable
+public data class ApiDatasetStrongsOccurrence(
+    /**
+     * IDs for books. Follows the USFM standard (https://ubsicap.github.io/usfm/identification/books.html)
+     */
+    public val book: BookId,
+
+    /**
+     * The chapter number.
+     */
+    public val chapter: Int,
+
+    /**
+     * The verse number.
+     */
+    public val verse: Int,
+
+    /**
+     * The 1-based rank of the word in the original text's order. Matches the `pos` of the word in the verse's interlinear words.
+     */
+    public val pos: Int,
+
+    /**
+     * The dataset's English phrase for the word, such as the Berean Standard Bible's. Null when the word is left untranslated.
+     */
+    public val gloss: String? = null,
+)
+
+/**
  * The list of every verse in a dataset whose verses have categories. Maps to the /api/d/:datasetId/verses.json endpoint.
  */
 @Serializable

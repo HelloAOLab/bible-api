@@ -10,7 +10,8 @@ import {
 } from './interlinear.js';
 import { generateApiForDataset, generateFilesForApi } from './api.js';
 import { bookOrderMap } from './book-order.js';
-import { DatasetOutput } from './dataset.js';
+import { DatasetDatasetBook, DatasetOutput } from './dataset.js';
+import { DatasetInterlinearWord } from './common-types.js';
 
 const HEADER = Array.from({ length: 23 }, (_, i) => `c${i}`).join('\t');
 
@@ -726,6 +727,207 @@ describe('generateDatasetsFromInterlinear()', () => {
             expect(api.datasetLexicon![0].lexicon[0].apiLink).toBe(
                 'https://example.com/api/d/stepbible-lexicon/lexicon/G3056.json'
             );
+            expect(api.datasetStrongs![0].thisStrongsApiLink).toBe(
+                'https://example.com/api/d/bsb-interlinear/strongs/H0001.json'
+            );
         });
+
+        it("should list the words that have each Strong's number", () => {
+            const api = generateApiForDataset(createDatasetOutput());
+
+            // Only the interlinear dataset has words; the lexicon dataset has none.
+            expect(
+                api.datasetStrongs!.every(
+                    (s) => s.dataset.id === 'bsb-interlinear'
+                )
+            ).toBe(true);
+            expect(api.datasetStrongs!.map((s) => s.strongs)).toEqual([
+                'H0001',
+                'H0002',
+                'H0430',
+                'H0853',
+                'H1254',
+                'H7225',
+            ]);
+
+            const elohim = api.datasetStrongs!.find(
+                (s) => s.strongs === 'H0430'
+            )!;
+            expect(elohim).toMatchObject({
+                strongs: 'H0430',
+                count: 1,
+                occurrences: [
+                    {
+                        book: 'GEN',
+                        chapter: 1,
+                        verse: 1,
+                        pos: 3,
+                        gloss: 'God',
+                    },
+                ],
+                thisStrongsApiLink: '/api/d/bsb-interlinear/strongs/H0430.json',
+            });
+        });
+
+        it('should list the occurrences of a word in canonical order', () => {
+            const api = generateApiForDataset(createDatasetOutput());
+            const father = api.datasetStrongs!.find(
+                (s) => s.strongs === 'H0001'
+            )!;
+
+            expect(father.count).toBe(65);
+            expect(father.occurrences).toHaveLength(65);
+            expect(father.occurrences.map((o) => o.book)).toEqual(
+                BOOKS.slice(1)
+            );
+            expect(father.occurrences[0]).toEqual({
+                book: 'EXO',
+                chapter: 1,
+                verse: 1,
+                pos: 1,
+                gloss: 'x',
+            });
+        });
+
+        it('should keep untranslated words with a null gloss', () => {
+            const api = generateApiForDataset(createDatasetOutput());
+            const marker = api.datasetStrongs!.find(
+                (s) => s.strongs === 'H0853'
+            )!;
+
+            expect(marker.occurrences).toEqual([
+                { book: 'GEN', chapter: 1, verse: 1, pos: 4, gloss: null },
+            ]);
+        });
+
+        it("should generate a file for each Strong's number", () => {
+            const api = generateApiForDataset(createDatasetOutput());
+            const files = generateFilesForApi(api);
+            const paths = files.map((f) => f.path);
+
+            expect(paths).toContain(
+                '/api/d/bsb-interlinear/strongs/H0430.json'
+            );
+            expect(paths).toContain(
+                '/api/d/bsb-interlinear/strongs/H0001.json'
+            );
+            expect(paths.filter((p) => p.includes('/strongs/'))).toHaveLength(
+                6
+            );
+            expect(
+                paths.some((p) =>
+                    p.startsWith('/api/d/stepbible-lexicon/strongs/')
+                )
+            ).toBe(false);
+        });
+    });
+});
+
+describe("generateApiForDataset() Strong's numbers", () => {
+    function word(
+        pos: number,
+        strongs: string | null,
+        gloss: string | null
+    ): DatasetInterlinearWord {
+        return {
+            pos,
+            bsbPos: pos,
+            language: 'greek',
+            text: 'λόγος',
+            transliteration: null,
+            parsing: null,
+            parsingFull: null,
+            strongs,
+            gloss,
+        };
+    }
+
+    function book(
+        id: string,
+        verses: { chapter: number; verse: number; words: any[] }[]
+    ): DatasetDatasetBook {
+        const chapters = new Map<number, any[]>();
+        for (let v of verses) {
+            if (!chapters.has(v.chapter)) {
+                chapters.set(v.chapter, []);
+            }
+            chapters.get(v.chapter)!.push({ verse: v.verse, words: v.words });
+        }
+        return {
+            id: id as any,
+            order: bookOrderMap.get(id)!,
+            chapters: [...chapters.entries()].map(([number, content]) => ({
+                chapter: { number, content },
+            })),
+        };
+    }
+
+    function generate(books: DatasetDatasetBook[]) {
+        return generateApiForDataset({
+            translations: [],
+            commentaries: [],
+            datasets: [{ ...BSB_INTERLINEAR_DATASET, books }],
+        });
+    }
+
+    it('should count a word twice when a verse uses it twice', () => {
+        const api = generate([
+            book('JHN', [
+                {
+                    chapter: 1,
+                    verse: 1,
+                    words: [
+                        word(1, 'G1722', 'In'),
+                        word(4, 'G3056', 'Word'),
+                        word(14, 'G3056', 'Word'),
+                    ],
+                },
+            ]),
+        ]);
+        const logos = api.datasetStrongs!.find((s) => s.strongs === 'G3056')!;
+
+        expect(logos.count).toBe(2);
+        expect(logos.occurrences.map((o) => o.pos)).toEqual([4, 14]);
+    });
+
+    it('should sort the occurrences in canonical order even when the books are not', () => {
+        const api = generate([
+            book('REV', [
+                { chapter: 19, verse: 13, words: [word(1, 'G3056', 'Word')] },
+            ]),
+            book('JHN', [
+                { chapter: 1, verse: 14, words: [word(2, 'G3056', 'Word')] },
+                { chapter: 1, verse: 1, words: [word(4, 'G3056', 'Word')] },
+            ]),
+        ]);
+        const logos = api.datasetStrongs!.find((s) => s.strongs === 'G3056')!;
+
+        expect(
+            logos.occurrences.map((o) => `${o.book} ${o.chapter}:${o.verse}`)
+        ).toEqual(['JHN 1:1', 'JHN 1:14', 'REV 19:13']);
+    });
+
+    it("should skip words without a Strong's number", () => {
+        const api = generate([
+            book('JHN', [
+                {
+                    chapter: 1,
+                    verse: 1,
+                    words: [word(1, null, 'In'), word(4, 'G3056', 'Word')],
+                },
+            ]),
+        ]);
+
+        expect(api.datasetStrongs!.map((s) => s.strongs)).toEqual(['G3056']);
+    });
+
+    it("should not generate Strong's numbers for datasets without words", () => {
+        const api = generateApiForDataset({
+            translations: [],
+            commentaries: [],
+            datasets: [{ ...STEPBIBLE_LEXICON_DATASET, books: [] }],
+        });
+
+        expect(api.datasetStrongs).toBeUndefined();
     });
 });
