@@ -175,7 +175,6 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2, and to edit Workers KV.
     - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2. It has to be the session pooler's, because GitHub Actions doesn't have IPv6.
 8. **Invite emails.** They're sent with Amazon SES. Optional: without it, the API still returns the link of each invite, to send it yourself.
-
     - In `wrangler.jsonc`, set `SES_REGION` to the region where your domain is verified, and `INVITE_FROM` to an address of that domain. SES must be out of its sandbox there, or it only sends to verified addresses.
     - Create an IAM user for this only, with the `ses:SendEmail` permission and nothing else. Set its access key as secrets:
 
@@ -188,7 +187,6 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     ```
 
 9. **The S3 bucket.** The API's files go to `S3_BUCKET` in `S3_REGION` (see `wrangler.jsonc`). Without this step, everything else works, and publishing returns `publishing_unavailable`.
-
     - Create the bucket. For staging, never use the production one.
     - Create an IAM user for this only, called `fubapi-publisher`, with this policy and nothing else:
 

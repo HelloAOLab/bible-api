@@ -136,23 +136,18 @@ export function consentPage({
         'Connect an app',
         html`<h1>Let ${app.clientName} use your account?</h1>
             <p>
-                ${
-                    app.clientDomain
-                        ? html`It is published by
-                              <strong>${app.clientDomain}</strong>.`
-                        : 'The app chose this name itself, and nobody has checked it.'
-                }
+                ${app.clientDomain
+                    ? html`It is published by
+                          <strong>${app.clientDomain}</strong>.`
+                    : 'The app chose this name itself, and nobody has checked it.'}
                 It gets access at <strong>${app.redirectHost}</strong>.
             </p>
-            ${
-                app.redirectIsLoopback
-                    ? html`<p class="note">
-                          This gives access to an app on your computer. Only
-                          continue if you have just started connecting it
-                          yourself.
-                      </p>`
-                    : ''
-            }
+            ${app.redirectIsLoopback
+                ? html`<p class="note">
+                      This gives access to an app on your computer. Only
+                      continue if you have just started connecting it yourself.
+                  </p>`
+                : ''}
             <form method="post">
                 <input type="hidden" name="handle" value="${handle}" />
                 <fieldset>
