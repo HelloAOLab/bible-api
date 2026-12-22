@@ -21,7 +21,7 @@ import { isActive } from '../services/jobs.js';
 import type { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
 import { Build, type BuildSource } from './build.js';
-import type { Destination } from './destination.js';
+import { folderOf, type Destination } from './destination.js';
 import {
     deleteStaleFiles,
     ensureDestination,
@@ -504,12 +504,16 @@ export async function rebuild(
     });
 }
 
-/** Deletes the files that are left over, and ends the job. */
+/** Clears the cache, deletes the files that are left over, and ends the job. */
 export async function finishJob(
     { db, getDestination }: PublishContext,
     jobId: JobId
 ): Promise<void> {
-    await deleteStaleFiles(db, getDestination());
+    const { resource } = await loadJob(db, jobId);
+    const destination = getDestination();
+    // Before files are deleted, so that an old list of books in the cache doesn't lead to one of them.
+    await destination.cdn?.clear([`${folderOf(resource.kind, resource.id)}*`]);
+    await deleteStaleFiles(db, destination);
     await db
         .update(jobs)
         .set({

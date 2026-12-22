@@ -186,6 +186,17 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     }
     ```
 
+    - If CloudFront is in front of the bucket (it is for production), put the distribution's ID in `CLOUDFRONT_DISTRIBUTION_ID`, and add this to the policy. The publisher then clears the cache after publishing. Each publish clears 2 or 3 paths, and AWS includes 1,000 a month.
+
+    ```json
+    {
+        "Effect": "Allow",
+        "Action": "cloudfront:CreateInvalidation",
+        "Resource": "arn:aws:cloudfront::<account ID>:distribution/<distribution ID>"
+    }
+    ```
+
+    - The lists and `books.json` get a `Cache-Control` header of 5 minutes. If the distribution has a response headers policy that sets `Cache-Control`, turn off "Origin override" for it. Otherwise browsers get its value instead.
     - Set its access key as secrets:
 
     ```bash

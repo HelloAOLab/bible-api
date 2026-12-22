@@ -113,7 +113,7 @@ Every phase also has to meet the **standing criteria**:
 **Depends on:** phase 2.
 
 -   [x] 3.1 Build step: per-book generation into `builds/{rev}/{generatorVersion}/` with `complete.json` streamed. Preview build with `pathPrefix`, and the `/preview/{rev}/api/**` route
--   [x] 3.2 Publishing tables (`publications`, `pending_deletes`, `destinations`) and the `PublishRevision` workflow: build, diffed upload, the `record` transaction, rebuild-merged under the destination lease, delete-stale. No CDN invalidation, because no CDN is known
+-   [x] 3.2 Publishing tables (`publications`, `pending_deletes`, `destinations`) and the `PublishRevision` workflow: build, diffed upload, the `record` transaction, rebuild-merged under the destination lease, delete-stale. Clears the CDN's cache, if there is one
 -   [x] 3.3 Unpublish, delete (30-day restore of parsed files and builds), rollback
 -   [x] 3.4 Approvals for groups with `requires_approval`
 -   [x] 3.5 `RebuildMergedFiles` cron (hourly). Publishes that come at once share rebuilds, instead of a 30 s debounce

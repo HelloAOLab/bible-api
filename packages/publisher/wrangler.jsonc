@@ -43,6 +43,8 @@
         // The bucket that the API is served from. In the CLI's sync config, it's the destination `s3://{bucket}`.
         "S3_BUCKET": "ao-bible-api-staging",
         "S3_REGION": "us-east-1",
+        // The CloudFront distribution in front of that bucket. Its cache is cleared after publishing. Empty if there is none.
+        "CLOUDFRONT_DISTRIBUTION_ID": "",
         // For upload URLs. The account that has the buckets.
         "R2_ACCOUNT_ID": "2b0802515136fd1d2dc2f18f4a1cffed",
         "R2_STAGING_BUCKET_NAME": "fubapi-publisher-staging",

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobId } from '../src/ids.js';
 import { cleanUpDeleted } from '../src/maintenance/deleted.js';
 import { SCHEDULES } from '../src/maintenance/scheduled.js';
@@ -198,6 +198,58 @@ describe('publishing', () => {
             'complete.json',
             'complete.simple.json',
         ]);
+    });
+
+    it('clears the cache of the CDN', async () => {
+        const t = await createFreeTranslation();
+        await publishFiles(t, booksOf(t.id));
+        const all = `${folderOf(t.id)}*`;
+        const lists = '/api/available_*';
+        expect(bucket.cacheControl.get(LIST)).toBe('public, max-age=300');
+        expect(bucket.cacheControl.get(`${folderOf(t.id)}books.json`)).toBe(
+            'public, max-age=300'
+        );
+        expect(
+            bucket.cacheControl.get(`${folderOf(t.id)}GEN/1.json`)
+        ).toBeNull();
+
+        // Once the lists are there, and again once the files are gone.
+        bucket.log.length = 0;
+        const job = await expectOk(
+            api<JobBody>(t.editor, 'POST', `${t.path}/unpublish`)
+        );
+        await finishJob(t.editor, job.id);
+        const order = bucket.log
+            .filter((l, i, log) => l.method !== log[i - 1]?.method)
+            .map((l) => `${l.method} ${l.method === 'DELETE' ? '' : l.path}`);
+        expect(order).toEqual([
+            `PUT ${LIST}`,
+            `CLEAR ${lists}`,
+            'DELETE ',
+            `CLEAR ${all}`,
+        ]);
+        expect(
+            bucket.log.filter((l) => l.method === 'CLEAR').map((l) => l.path)
+        ).toEqual([lists, all, all]);
+    });
+
+    it('publishes even if the cache can not be cleared', async () => {
+        const t = await createFreeTranslation();
+        const errors = vi.spyOn(console, 'error').mockReturnValue();
+        bucket.cdnFailure = () =>
+            new Response('<Code>AccessDenied</Code>', { status: 403 });
+        try {
+            await publishFiles(t, booksOf(t.id));
+        } finally {
+            bucket.cdnFailure = null;
+        }
+        expect(listedIds()).toContain(t.id);
+        expect(errors).toHaveBeenCalledWith(
+            'Could not clear the cache',
+            [`${folderOf(t.id)}*`],
+            expect.stringContaining('AccessDenied')
+        );
+        errors.mockRestore();
     });
 
     it('publishes a whole Bible', { timeout: 90_000 }, async () => {

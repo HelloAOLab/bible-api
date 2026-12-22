@@ -351,6 +351,20 @@ describe('S3FetchUploader', () => {
             expectValidSignature(put);
         });
 
+        it('should get the Cache-Control header for each path', async () => {
+            const uploader = createUploader({
+                cacheControl: (path) =>
+                    path === '/a.json' ? 'max-age=300' : undefined,
+            });
+            await uploader.upload({ path: '/a.json', content: '{}' }, true);
+            await uploader.upload({ path: '/b.json', content: '{}' }, true);
+            expect(
+                bucket.requests
+                    .filter((r) => r.method === 'PUT')
+                    .map((r) => r.headers.get('cache-control'))
+            ).toEqual(['max-age=300', null]);
+        });
+
         it('should retry 5xx and 429 responses and network errors with exponential backoff', async () => {
             const uploader = createUploader();
             bucket.queued.push(

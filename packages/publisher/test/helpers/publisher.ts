@@ -35,7 +35,11 @@ export class FakeBucket {
     readonly url = `s3://${env.S3_BUCKET}`;
     readonly files = new Map<string, { text: string; hash: string }>();
     /** Every change, in order. */
-    readonly log: { method: 'PUT' | 'DELETE'; path: string }[] = [];
+    readonly log: { method: 'PUT' | 'DELETE' | 'CLEAR'; path: string }[] = [];
+    /** The Cache-Control header of each file. */
+    readonly cacheControl = new Map<string, string | null>();
+    /** What CloudFront responds with, if it doesn't work. */
+    cdnFailure: (() => Response) | null = null;
     /** Can make a request fail. */
     intercept: (method: string, path: string) => Response | null = () => null;
 
@@ -48,6 +52,26 @@ export class FakeBucket {
     /** The paths of the files that are in the folder. */
     paths(folder: string): string[] {
         return [...this.files.keys()].filter((p) => p.startsWith(folder));
+    }
+
+    /** CloudFront, which clears its cache. */
+    async clearCache(request: Request): Promise<Response> {
+        const text = await request.text();
+        if (
+            request.method !== 'POST' ||
+            !request.headers
+                .get('Authorization')
+                ?.includes('/us-east-1/cloudfront/aws4_request')
+        ) {
+            return new Response(null, { status: 403 });
+        }
+        if (this.cdnFailure) {
+            return this.cdnFailure();
+        }
+        for (const [, path = ''] of text.matchAll(/<Path>([^<]*)<\/Path>/g)) {
+            this.log.push({ method: 'CLEAR', path });
+        }
+        return new Response('<Invalidation></Invalidation>', { status: 201 });
     }
 
     async respond(request: Request): Promise<Response> {
@@ -79,6 +103,7 @@ export class FakeBucket {
                 return new Response('BadDigest', { status: 400 });
             }
             this.files.set(path, { text, hash });
+            this.cacheControl.set(path, request.headers.get('Cache-Control'));
             this.log.push({ method, path });
             return new Response();
         }
@@ -168,6 +193,12 @@ export function useFakeServices() {
                 }
                 if (new URL(request.url).host === bucket.host) {
                     return await bucket.respond(request);
+                }
+                if (
+                    request.url ===
+                    'https://cloudfront.amazonaws.com/2020-05-31/distribution/TESTDISTRIBUTION/invalidation'
+                ) {
+                    return await bucket.clearCache(request);
                 }
                 const website = fakes.websites.get(request.url);
                 if (website) {

@@ -16,6 +16,7 @@ export default defineConfig({
                     SES_SECRET_ACCESS_KEY: 'ses-secret',
                     S3_ACCESS_KEY_ID: 's3-key-id',
                     S3_SECRET_ACCESS_KEY: 's3-secret',
+                    CLOUDFRONT_DISTRIBUTION_ID: 'TESTDISTRIBUTION',
                     R2_ACCOUNT_ID: 'test-account',
                     R2_ACCESS_KEY_ID: 'r2-key-id',
                     R2_SECRET_ACCESS_KEY: 'r2-secret',

@@ -68,9 +68,11 @@ export interface S3FetchUploaderOptions {
     readonly endpoint?: string | undefined;
 
     /**
-     * The `Cache-Control` header for uploaded files. Defaults to none, like the CLI's S3 uploader.
+     * The `Cache-Control` header for uploaded files, or a function that gets it for a path.
+     * Defaults to none, like the CLI's S3 uploader.
      */
-    readonly cacheControl?: string | undefined;
+    readonly cacheControl?:
+        string | ((path: string) => string | undefined) | undefined;
 
     /**
      * How many times a request is retried after a network error, a 5xx response or a 429 response. Defaults to 5.
@@ -114,7 +116,7 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
     private readonly _client: AwsClient;
     private readonly _baseUrl: string;
     private readonly _keyPrefix: string;
-    private readonly _cacheControl: string | undefined;
+    private readonly _cacheControl: S3FetchUploaderOptions['cacheControl'];
     private readonly _retries: number;
     private readonly _initialRetryDelayMs: number;
     private readonly _batchSize: number;
@@ -185,8 +187,12 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
             'content-type': 'application/json',
             'x-amz-checksum-sha256': hash,
         };
-        if (this._cacheControl) {
-            headers['cache-control'] = this._cacheControl;
+        const cacheControl =
+            typeof this._cacheControl === 'function'
+                ? this._cacheControl(file.path)
+                : this._cacheControl;
+        if (cacheControl) {
+            headers['cache-control'] = cacheControl;
         }
         const put = await this._send(url, {
             method: 'PUT',

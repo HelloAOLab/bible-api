@@ -6,7 +6,7 @@ import { serializeJsonFile } from '@helloao/tools/publishing/serialize.js';
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import { destinations, pendingDeletes, publications } from '../db/schema.js';
-import type { Destination } from './destination.js';
+import { folderOf, MERGED_FILES, type Destination } from './destination.js';
 
 // The merged files, such as available_translations.json, list what every publication adds to them. Every change of a
 // publication counts up `destinations.requested`. A rebuild remembers that number before it reads the publications,
@@ -120,11 +120,16 @@ export async function rebuildMergedFiles(
                     await db.update(destinations).set(release).where(mine);
                     return [];
                 }
+                const destination = getDestination(signal);
                 const { uploaded, emptyFiles } = await uploadMergedFiles(
                     db,
-                    getDestination(signal),
+                    destination,
                     lease.emptyFiles
                 );
+                // If an earlier try crashed after its uploads, there is nothing left to upload.
+                if (uploaded.length > 0 || lease.built < lease.requested) {
+                    await destination.cdn?.clear([MERGED_FILES]);
+                }
                 await db
                     .update(destinations)
                     .set({
@@ -192,9 +197,10 @@ const DELETE_BATCH_SIZE = 1000;
 /** Deletes the files that the merged files don't lead to any more. Returns how many. */
 export async function deleteStaleFiles(
     db: Database,
-    { url, uploader }: Destination
+    { url, uploader, cdn }: Destination
 ): Promise<number> {
     let deleted = 0;
+    const folders = new Set<string>();
     for (;;) {
         const count = await db.transaction(async (tx) => {
             const [state] = await tx
@@ -204,7 +210,11 @@ export async function deleteStaleFiles(
             // The rows stay locked until the files are gone. A job that wants to upload one of them again waits for that
             // (see `claimFiles()`). Otherwise the file could be deleted right after it was uploaded.
             const rows = await tx
-                .select({ path: pendingDeletes.path })
+                .select({
+                    path: pendingDeletes.path,
+                    kind: pendingDeletes.kind,
+                    id: pendingDeletes.resourceId,
+                })
                 .from(pendingDeletes)
                 .where(
                     and(
@@ -228,10 +238,15 @@ export async function deleteStaleFiles(
                         inArray(pendingDeletes.path, paths)
                     )
                 );
+            for (const { kind, id } of rows) {
+                folders.add(folderOf(kind, id));
+            }
             return rows.length;
         });
         deleted += count;
         if (count < DELETE_BATCH_SIZE) {
+            // Otherwise the CDN would keep them for as long as other files.
+            await cdn?.clear([...folders].map((f) => `${f}*`));
             return deleted;
         }
     }

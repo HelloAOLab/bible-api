@@ -5,7 +5,6 @@ import {
     groups,
     publications,
     resources,
-    type ResourceKind,
     type ResourceOrigin,
 } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
@@ -17,6 +16,7 @@ import {
     rebuildMergedFiles,
     requestRebuild,
 } from '../publishing/merged-files.js';
+import { folderOf } from '../publishing/destination.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { requireDestination } from './publishing.js';
 import type { ResourceKey } from './resources.js';
@@ -33,15 +33,9 @@ function checkDestination(ctx: ServiceContext, url: string) {
     }
 }
 
-const FOLDERS = {
-    translation: '/api/',
-    commentary: '/api/c/',
-    dataset: '/api/d/',
-} as const satisfies Record<ResourceKind, string>;
-
 /** The files are deleted if a group takes over the resource, so they can't be the ones of something else. */
 function checkPaths({ kind, id }: ResourceKey, input: CliPublication) {
-    const folder = `${FOLDERS[kind]}${id}/`;
+    const folder = folderOf(kind, id);
     const invalid = [
         ...input.files.filter(
             (path) => !path.startsWith(folder) || path.includes('/../')

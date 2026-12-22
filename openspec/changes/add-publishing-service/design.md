@@ -255,7 +255,7 @@ Previews use the same code with `pathPrefix: '/preview/{rev}'`, so links inside 
 
 The hashes form a tree: a translation's `sha256` covers the ones of its books, which cover their chapters. Only the files about the whole translation (`available_translations.json`, `books.json` and the complete files) have hashes in them. A chapter's file doesn't have the `sha256` of its book or translation, so a change of one book leaves the files of the others as they are. The exceptions are values that a chapter's file does have: the names, license and totals of the translation (such as `totalNumberOfVerses`), and the links to the chapters next to it.
 
-There is no CDN invalidation. If there turns out to be a CDN (open question 5), it's one more step at the end.
+**CDN.** CloudFront is in front of `bible.helloao.org/api`, and caches files for 24 hours. The rebuild clears `/api/available_*` from its cache. The last step clears the resource's folder before it deletes files, and again afterwards, so that nothing deleted stays in the cache. If that fails, it's logged, and the publish still succeeds. The lists and `books.json` are uploaded with a `Cache-Control` of 5 minutes, because clearing the CDN doesn't reach browsers.
 
 The order is the same as `sync-upload.ts`: new item files first, then merged files, then deletions. A reader never follows a link to a missing file.
 
@@ -494,7 +494,7 @@ Later work, each as its own change: pushing CLI sources into the source reposito
 2. Should `requires_approval` default to on for new groups (as assumed here)?
 3. Preview hostname: a separate domain such as `publisher-preview.helloao.org`, or a path on the publisher host?
 4. Do service-managed translations need to be in `bible.db`, `api.zip` and search from day one, or can they follow as a later change after launch?
-5. Is there a CDN in front of `bible.helloao.org/api` that needs invalidating, and what are its cache TTLs for `available_*.json`?
+5. ~~Is there a CDN in front of `bible.helloao.org/api`?~~ Yes, CloudFront (decision 5).
 6. Who can download a resource's source versions? This design defaults to group members and admins, with an opt-in `public` setting per resource.
 7. Should the source repository also archive the CLI's sourced translations (a later change), so that every translation in the API has its sources and history in one place?
 8. Which formats are needed in v1? This design assumes USFM/USX bundles plus `metadata.json`, commentary CSV, and dataset JSON in the existing `api` source shape.
