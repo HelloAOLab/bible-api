@@ -1,9 +1,12 @@
 import { sql } from 'drizzle-orm';
 import {
+    bigint,
     bigserial,
     boolean,
     check,
+    foreignKey,
     index,
+    integer,
     jsonb,
     pgEnum,
     pgPolicy,
@@ -14,17 +17,20 @@ import {
     timestamp,
     uniqueIndex,
     uuid,
+    type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { authUsers } from 'drizzle-orm/supabase';
 import type {
     GroupId,
     InviteId,
+    JobId,
     ResourceId,
     RevisionId,
     Sha256,
     TokenId,
     UserId,
 } from '../ids.js';
+import type { ParsedBook, Report } from '../imports/report.js';
 
 /**
  * The control plane's tables. Run `pnpm db:generate` after changing them.
@@ -59,6 +65,38 @@ export const resourceStatus = pgEnum('resource_status', [
     'published',
     'unpublished',
     'deleted',
+]);
+export const sourcesVisibility = pgEnum('sources_visibility', [
+    'group',
+    'public',
+]);
+export const sourceFormat = pgEnum('source_format', [
+    'usfm',
+    'usx',
+    'codex',
+    'mixed',
+]);
+export const revisionState = pgEnum('revision_state', [
+    'open',
+    'queued',
+    'processing',
+    'ready',
+    'failed',
+    'published',
+    'superseded',
+    'purged',
+]);
+export const importState = pgEnum('import_state', [
+    'pending',
+    'ready',
+    'failed',
+]);
+export const jobType = pgEnum('job_type', ['import']);
+export const jobState = pgEnum('job_state', [
+    'queued',
+    'running',
+    'succeeded',
+    'failed',
 ]);
 export const auditVia = pgEnum('audit_via', ['web', 'api', 'mcp', 'system']);
 export const tokenScope = pgEnum('token_scope', [
@@ -174,8 +212,13 @@ export const resources = pgTable(
             .references(() => groups.id),
         origin: resourceOrigin('origin').notNull().default('publisher'),
         status: resourceStatus('status').notNull().default('draft'),
-        // References revisions(id) from phase 2 on.
-        liveRevisionId: uuid('live_revision_id').$type<RevisionId>(),
+        /** Who can download the sources: the group, or everyone. */
+        sourcesVisibility: sourcesVisibility('sources_visibility')
+            .notNull()
+            .default('group'),
+        liveRevisionId: uuid('live_revision_id')
+            .$type<RevisionId>()
+            .references((): AnyPgColumn => revisions.id),
         approvedBy: uuid('approved_by')
             .$type<UserId>()
             .references(() => profiles.userId),
@@ -192,6 +235,191 @@ export const resources = pgTable(
     (t) => [
         primaryKey({ columns: [t.kind, t.id] }),
         index('resources_group_id_idx').on(t.groupId),
+        appOnly(),
+    ]
+);
+
+/** The columns that say which resource a row belongs to. They follow along when a draft is renamed. */
+const resourceColumns = () => ({
+    kind: resourceKind('kind').notNull(),
+    resourceId: text('resource_id').$type<ResourceId>().notNull(),
+});
+
+export const revisions = pgTable(
+    'revisions',
+    {
+        id: uuid('id').$type<RevisionId>().primaryKey().defaultRandom(),
+        ...resourceColumns(),
+        /** 1, 2, 3 and so on for each resource. The source version that it's submitted as has the same number. */
+        number: integer('number').notNull(),
+        /** The source version whose files it started with. */
+        fromVersion: integer('from_version'),
+        message: text('message').notNull().default(''),
+        state: revisionState('state').notNull().default('open'),
+        /** The sha256 that the resource has when this revision is published. Known once it's ready. */
+        contentSha256: text('content_sha256').$type<Sha256>(),
+        /** Whether publishing it would change nothing. */
+        unchanged: boolean('unchanged').notNull().default(false),
+        report: jsonb('report').$type<Report>(),
+        /** Where the parsed books are in the staging bucket. */
+        parsedBooks: jsonb('parsed_books').$type<ParsedBook[]>(),
+        createdBy: uuid('created_by')
+            .$type<UserId>()
+            .notNull()
+            .references(() => profiles.userId),
+        createdAt: createdAt(),
+        submittedAt: timestamp('submitted_at', { withTimezone: true }),
+        finishedAt: timestamp('finished_at', { withTimezone: true }),
+    },
+    (t) => [
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        uniqueIndex('revisions_number_idx').on(t.kind, t.resourceId, t.number),
+        appOnly(),
+    ]
+);
+
+/**
+ * The files of revisions that haven't been stored as a source version yet.
+ * Each one is either an upload in the staging bucket, or a blob of the version that the revision started from.
+ */
+export const revisionFiles = pgTable(
+    'revision_files',
+    {
+        revisionId: uuid('revision_id')
+            .$type<RevisionId>()
+            .notNull()
+            .references(() => revisions.id, { onDelete: 'cascade' }),
+        path: text('path').notNull(),
+        uploadKey: text('upload_key'),
+        sha256: text('sha256')
+            .$type<Sha256>()
+            .references(() => sourceBlobs.sha256),
+        size: bigint('size', { mode: 'number' }).notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.revisionId, t.path] }),
+        index('revision_files_sha256_idx').on(t.sha256),
+        check(
+            'revision_files_one_source',
+            sql`num_nonnulls(${t.uploadKey}, ${t.sha256}) = 1`
+        ),
+        appOnly(),
+    ]
+);
+
+/** Every bundle of sources that was ever submitted. See design decision 14. */
+export const sourceVersions = pgTable(
+    'source_versions',
+    {
+        ...resourceColumns(),
+        number: integer('number').notNull(),
+        // No foreign keys to revisions and people, so that the repository can be restored from its export alone.
+        revisionId: uuid('revision_id').$type<RevisionId>().notNull().unique(),
+        createdBy: uuid('created_by').$type<UserId>().notNull(),
+        fromVersion: integer('from_version'),
+        message: text('message').notNull(),
+        importState: importState('import_state').notNull().default('pending'),
+        sourceFormat: sourceFormat('source_format'),
+        /** The version of the code that parsed it. */
+        processorVersion: text('processor_version'),
+        contentSha256: text('content_sha256').$type<Sha256>(),
+        fileCount: integer('file_count').notNull(),
+        totalBytes: bigint('total_bytes', { mode: 'number' }).notNull(),
+        createdAt: createdAt(),
+        purgedAt: timestamp('purged_at', { withTimezone: true }),
+        purgedBy: uuid('purged_by').$type<UserId>(),
+        purgeReason: text('purge_reason'),
+    },
+    (t) => [
+        primaryKey({ columns: [t.kind, t.resourceId, t.number] }),
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        appOnly(),
+    ]
+);
+
+export const sourceVersionFiles = pgTable(
+    'source_version_files',
+    {
+        ...resourceColumns(),
+        number: integer('number').notNull(),
+        path: text('path').notNull(),
+        sha256: text('sha256')
+            .$type<Sha256>()
+            .notNull()
+            .references(() => sourceBlobs.sha256),
+        size: bigint('size', { mode: 'number' }).notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.kind, t.resourceId, t.number, t.path] }),
+        foreignKey({
+            columns: [t.kind, t.resourceId, t.number],
+            foreignColumns: [
+                sourceVersions.kind,
+                sourceVersions.resourceId,
+                sourceVersions.number,
+            ],
+        }).onUpdate('cascade'),
+        index('source_version_files_sha256_idx').on(t.sha256),
+        appOnly(),
+    ]
+);
+
+/** The file contents in the sources bucket. Only sources/repository.ts writes to this table and to that bucket. */
+export const sourceBlobs = pgTable(
+    'source_blobs',
+    {
+        sha256: text('sha256').$type<Sha256>().primaryKey(),
+        size: bigint('size', { mode: 'number' }).notNull(),
+        firstSeenAt: timestamp('first_seen_at', { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+        lastClaimedAt: timestamp('last_claimed_at', { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+        /** When the contents were in the bucket for certain. Null while they are being uploaded. */
+        storedAt: timestamp('stored_at', { withTimezone: true }),
+        /** Set while the garbage collector deletes the contents. */
+        deletingAt: timestamp('deleting_at', { withTimezone: true }),
+    },
+    () => [appOnly()]
+);
+
+export const jobs = pgTable(
+    'jobs',
+    {
+        /** Also the ID of the workflow instance. */
+        id: uuid('id').$type<JobId>().primaryKey().defaultRandom(),
+        type: jobType('type').notNull(),
+        ...resourceColumns(),
+        revisionId: uuid('revision_id')
+            .$type<RevisionId>()
+            .notNull()
+            .references(() => revisions.id),
+        state: jobState('state').notNull().default('queued'),
+        stepsDone: integer('steps_done').notNull().default(0),
+        stepsTotal: integer('steps_total'),
+        error: text('error'),
+        createdBy: uuid('created_by')
+            .$type<UserId>()
+            .notNull()
+            .references(() => profiles.userId),
+        createdAt: createdAt(),
+        finishedAt: timestamp('finished_at', { withTimezone: true }),
+    },
+    (t) => [
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        uniqueIndex('jobs_active_idx')
+            .on(t.kind, t.resourceId)
+            .where(sql`${t.state} in ('queued', 'running')`),
         appOnly(),
     ]
 );
@@ -247,3 +475,7 @@ export type ResourceOrigin = (typeof resourceOrigin.enumValues)[number];
 export type ResourceStatus = (typeof resourceStatus.enumValues)[number];
 export type AuditVia = (typeof auditVia.enumValues)[number];
 export type Scope = (typeof tokenScope.enumValues)[number];
+export type SourcesVisibility = (typeof sourcesVisibility.enumValues)[number];
+export type SourceFormat = (typeof sourceFormat.enumValues)[number];
+export type RevisionState = (typeof revisionState.enumValues)[number];
+export type JobState = (typeof jobState.enumValues)[number];

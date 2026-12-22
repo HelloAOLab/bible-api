@@ -20,6 +20,8 @@ export type Action =
     | 'resource.move'
     | 'resource.adopt'
     | 'resource.approve'
+    | 'source.read'
+    | 'source.purge'
     | 'group.read'
     | 'group.create'
     | 'group.update'
@@ -66,6 +68,8 @@ export const MATRIX = {
     'resource.move': ADMINS,
     'resource.adopt': ADMINS,
     'resource.approve': ADMINS,
+    'source.read': MEMBERS,
+    'source.purge': ADMINS,
     'group.read': MEMBERS,
     'group.create': ADMINS,
     'group.update': OWNERS,
@@ -120,6 +124,8 @@ export const REQUIREMENTS = {
     'resource.move': { scope: 'admin', area: 'group', changesResource: true },
     'resource.adopt': { scope: 'admin', area: 'group' },
     'resource.approve': { scope: 'admin', area: 'group' },
+    'source.read': { scope: 'read', area: 'group' },
+    'source.purge': { scope: 'admin', area: 'group' },
     'group.read': { scope: 'read', area: 'group' },
     'group.create': { scope: 'admin', area: 'platform' },
     'group.update': { scope: 'members', area: 'group' },

@@ -1,10 +1,15 @@
-import type { OpenAPIHono } from '@hono/zod-openapi';
-import { ErrorSchema } from '../api-schemas.js';
-import type { ServiceContext } from '../services/context.js';
+import { z, type OpenAPIHono } from '@hono/zod-openapi';
+import { ErrorSchema, ResourceKindSchema } from '../api-schemas.js';
+import { ResourceIdSchema } from '../ids.js';
+import type { ReadContext, ServiceContext } from '../services/context.js';
 
 export interface AppEnv {
     Bindings: Env;
-    Variables: { service: ServiceContext };
+    Variables: {
+        /** Only set if someone is signed in. That's always the case, except for the routes that use `reader`. */
+        service: ServiceContext;
+        reader: ReadContext;
+    };
 }
 export type App = OpenAPIHono<AppEnv>;
 
@@ -33,7 +38,29 @@ export const NOT_FOUND = { 404: error('It does not exist') } as const;
 export const CONFLICT = {
     409: error('It conflicts with the current state'),
 } as const;
-export const GONE = { 410: error('It has expired') } as const;
+export const TOO_LARGE = {
+    413: error('It exceeds a limit, which the response names'),
+} as const;
+export const GONE = {
+    410: error("It has expired, or isn't available any more"),
+} as const;
 export const NO_CONTENT = { 204: { description: 'Done' } } as const;
 
 export const security = [{ bearer: [] }];
+
+/** For routes that can also be used without signing in. */
+export const optionalSecurity = [{ bearer: [] }, {}];
+
+export const resourceParams = z.object({
+    kind: ResourceKindSchema,
+    id: ResourceIdSchema,
+});
+
+export function file(description: string, type: string) {
+    return {
+        description,
+        content: {
+            [type]: { schema: z.string().openapi({ format: 'binary' }) },
+        },
+    };
+}

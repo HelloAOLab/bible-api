@@ -1,4 +1,4 @@
-import { and, asc, gt, inArray, or, eq } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, or } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { auditLog, type Scope } from '../src/db/schema.js';
 import type { TokenId } from '../src/ids.js';
@@ -11,11 +11,19 @@ import {
     createTestToken,
     createUser,
     db,
+    fakes,
     newTranslationId,
     signUp,
     useFakeServices,
     type TestUser,
 } from './helpers/publisher.js';
+import {
+    createTranslation,
+    importFiles,
+    newRevision,
+    putFiles,
+    usfm,
+} from './helpers/sources.js';
 
 useFakeServices();
 
@@ -29,6 +37,8 @@ interface Change {
     target: string | ((response: unknown) => string);
     /** For changes that can't be made with a token. */
     sessionOnly?: true;
+    /** What a workflow records because of the change. */
+    alsoBySystem?: AuditAction;
 }
 
 /** How to make each change. Every operation of the API that isn't a GET has to be here. */
@@ -217,7 +227,89 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             target: `translation/${id}`,
         };
     },
+    async createRevision() {
+        const { groupId, editor, id, path } = await createTranslation();
+        return {
+            user: editor,
+            path: `${path}/revisions`,
+            body: {},
+            action: 'revision.create',
+            groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async putRevisionFile() {
+        const { change } = await createUpload();
+        return {
+            ...change,
+            path: `${change.path}/files/x`,
+            body: usfm('GEN'),
+        };
+    },
+    async deleteRevisionFile() {
+        const { change, putFile } = await createUpload();
+        await putFile();
+        return { ...change, path: `${change.path}/files/GEN.usfm` };
+    },
+    async createUploadUrls() {
+        const { change } = await createUpload();
+        return {
+            ...change,
+            path: `${change.path}/upload-urls`,
+            body: { files: [{ path: 'x', size: 1 }] },
+        };
+    },
+    async importUrl() {
+        const { change } = await createUpload();
+        const url = 'https://example.org/GEN.usfm';
+        fakes.websites.set(url, () => new Response(usfm('GEN')));
+        return {
+            ...change,
+            path: `${change.path}/import-url`,
+            body: { url },
+        };
+    },
+    async submitRevision() {
+        const { change, putFile } = await createUpload();
+        await putFile();
+        return {
+            ...change,
+            path: `${change.path}/submit`,
+            action: 'revision.submit',
+            // The import is recorded too, as something that the system did.
+            alsoBySystem: 'source.store',
+        };
+    },
+    async purgeSource() {
+        const translation = await createTranslation();
+        await importFiles(translation, { 'GEN.usfm': usfm('GEN') });
+        return {
+            user: await createUser({ admin: true }),
+            path: `${translation.path}/sources/1/purge`,
+            body: { reason: 'x' },
+            action: 'source.purge',
+            groupId: translation.groupId,
+            target: `translation/${translation.id}`,
+        };
+    },
 };
+
+/** An open revision, and what its changes have in common. */
+async function createUpload() {
+    const { groupId, editor, id, path } = await createTranslation();
+    const revision = await newRevision(editor, path);
+    return {
+        change: {
+            user: editor,
+            path: `/v1/revisions/${revision.id}`,
+            action: 'revision.update',
+            groupId,
+            target: `translation/${id}`,
+        } satisfies Change,
+        putFile: () =>
+            putFiles(editor, revision.id, { 'GEN.usfm': usfm('GEN') }),
+    };
+}
 
 const document = await api<{
     paths: Record<string, Record<string, { operationId: string }>>;
@@ -284,8 +376,11 @@ describe('every change writes exactly one audit entry', () => {
                     )
                 )
                 .orderBy(asc(auditLog.id));
-            expect(entries).toHaveLength(1);
-            expect(entries[0]).toMatchObject({
+            const [entry, ...others] = entries.filter(
+                (e) => e.via !== 'system' || e.action !== change.alsoBySystem
+            );
+            expect(others).toEqual([]);
+            expect(entry).toMatchObject({
                 actorUserId: user.userId,
                 via,
                 tokenId,
@@ -306,8 +401,9 @@ describe('every change writes exactly one audit entry', () => {
                         .from(auditLog)
                         .where(
                             and(
-                                gt(auditLog.id, entries[0]?.id ?? 0),
-                                eq(auditLog.target, target)
+                                gt(auditLog.id, entry?.id ?? 0),
+                                eq(auditLog.target, target),
+                                ne(auditLog.via, 'system')
                             )
                         )
                 ).toEqual([]);

@@ -1,0 +1,61 @@
+import type { DatasetTranslationBook } from '@helloao/tools/generation/dataset.js';
+import type { Sha256 } from '../ids.js';
+import type { TranslationMetadata } from './metadata.js';
+import type { FileResult } from './report.js';
+
+// Parsed files are kept in the staging bucket. Their keys have everything that the result depends on, so that a file
+// that is in many versions is only parsed once. A source's parsed files are deleted along with it.
+
+/** What all parsed forms of a source file have in common. */
+export function parsedPrefix(sha256: Sha256): string {
+    return `parsed/${sha256}/`;
+}
+
+export function parsedKey(
+    sha256: Sha256,
+    fileType: string,
+    { id, language }: Pick<TranslationMetadata, 'id' | 'language'>,
+    processorVersion: string
+): string {
+    return `${parsedPrefix(sha256)}${processorVersion}/${id}/${language}/${fileType}`;
+}
+
+const resultKey = (key: string) => `${key}.result.json`;
+
+/** Gets the result of parsing the file earlier, if it was. */
+export async function loadResult(
+    bucket: R2Bucket,
+    key: string
+): Promise<FileResult | null> {
+    const object = await bucket.get(resultKey(key));
+    // Only this Worker writes to the bucket, except for uploads, which have other keys.
+    return object && (await object.json<FileResult>());
+}
+
+export async function saveParsed(
+    bucket: R2Bucket,
+    key: string,
+    books: DatasetTranslationBook[],
+    result: FileResult
+) {
+    const compressed = new Response(JSON.stringify(books)).body?.pipeThrough(
+        new CompressionStream('gzip')
+    );
+    await bucket.put(key, await new Response(compressed).arrayBuffer());
+    // Last, because its existence means that the books are there.
+    await bucket.put(resultKey(key), JSON.stringify(result));
+}
+
+/** Reads the books of a parsed file. */
+export async function loadBooks(
+    bucket: R2Bucket,
+    key: string
+): Promise<DatasetTranslationBook[]> {
+    const object = await bucket.get(key);
+    if (!object) {
+        throw new Error(`There is no parsed file ${key}`);
+    }
+    return await new Response(
+        object.body.pipeThrough(new DecompressionStream('gzip'))
+    ).json<DatasetTranslationBook[]>();
+}

@@ -7,6 +7,13 @@ import {
     createTestToken,
     useFakeServices,
 } from './helpers/publisher.js';
+import {
+    createTranslation,
+    importFiles,
+    newRevision,
+    putFiles,
+    usfm,
+} from './helpers/sources.js';
 
 useFakeServices();
 
@@ -16,8 +23,14 @@ const TABLES = [
     'group_invites',
     'group_members',
     'groups',
+    'jobs',
     'profiles',
     'resources',
+    'revision_files',
+    'revisions',
+    'source_blobs',
+    'source_version_files',
+    'source_versions',
 ];
 
 it('covers every table', async () => {
@@ -32,49 +45,69 @@ it('covers every table', async () => {
 
 // The roles that Supabase's Data API uses. They have grants on every table, so only row-level security protects them.
 describe.each(['anon', 'authenticated'])('as the %s role', (role) => {
-    it('returns no rows, and accepts no changes', async () => {
-        const { groupId, owner, editor } = await createTestGroup();
-        await createTestResource(groupId, owner, { status: 'published' });
-        await createTestToken(owner, ['read']);
-        await api(owner, 'POST', `/v1/groups/${groupId}/invites`, {
-            email: 'someone@example.org',
-            role: 'editor',
-        });
-        const claims = JSON.stringify({ sub: owner.userId, role });
-
-        for (const table of TABLES) {
-            const [all] = await client<{ count: number }[]>`
-                select count(*)::int as count from ${client(table)}`;
-            expect(all?.count, table).toBeGreaterThan(0);
-
-            await client.begin(async (tx) => {
-                await tx`select set_config('request.jwt.claims', ${claims}, true)`;
-                await tx`set local role ${tx(role)}`;
-                expect(await tx`select * from ${tx(table)}`, table).toEqual([]);
-                const deleted = await tx`delete from ${tx(table)}`;
-                expect(deleted.count, table).toBe(0);
+    it(
+        'returns no rows, and accepts no changes',
+        { timeout: 30_000 },
+        async () => {
+            const { groupId, owner, editor } = await createTestGroup();
+            await createTestResource(groupId, owner, { status: 'published' });
+            await createTestToken(owner, ['read']);
+            await api(owner, 'POST', `/v1/groups/${groupId}/invites`, {
+                email: 'someone@example.org',
+                role: 'editor',
             });
-        }
+            const translation = await createTranslation();
+            await importFiles(translation, { 'GEN.usfm': usfm('GEN') });
+            const open = await newRevision(
+                translation.editor,
+                translation.path
+            );
+            await putFiles(translation.editor, open.id, {
+                'GEN.usfm': usfm('GEN'),
+            });
+            const claims = JSON.stringify({ sub: owner.userId, role });
 
-        await expect(
-            client.begin(async (tx) => {
-                await tx`set local role ${tx(role)}`;
-                await tx`insert into group_members (group_id, user_id, role, added_by)
+            for (const table of TABLES) {
+                const [all] = await client<{ count: number }[]>`
+                select count(*)::int as count from ${client(table)}`;
+                expect(all?.count, table).toBeGreaterThan(0);
+
+                await client.begin(async (tx) => {
+                    await tx`select set_config('request.jwt.claims', ${claims}, true)`;
+                    await tx`set local role ${tx(role)}`;
+                    expect(await tx`select * from ${tx(table)}`, table).toEqual(
+                        []
+                    );
+                    const deleted = await tx`delete from ${tx(table)}`;
+                    expect(deleted.count, table).toBe(0);
+                });
+            }
+
+            await expect(
+                client.begin(async (tx) => {
+                    await tx`set local role ${tx(role)}`;
+                    await tx`insert into group_members (group_id, user_id, role, added_by)
                     values (${groupId}, ${editor.userId}, 'owner', ${editor.userId})`;
-            })
-        ).rejects.toThrow('row-level security');
-        await expect(
-            client.begin(async (tx) => {
-                await tx`set local role ${tx(role)}`;
-                await tx`select * from publisher_private.user_emails(array[${owner.userId}::uuid])`;
-            })
-        ).rejects.toThrow('permission denied');
-    });
+                })
+            ).rejects.toThrow('row-level security');
+            await expect(
+                client.begin(async (tx) => {
+                    await tx`set local role ${tx(role)}`;
+                    await tx`select * from publisher_private.user_emails(array[${owner.userId}::uuid])`;
+                })
+            ).rejects.toThrow('permission denied');
+        }
+    );
 });
 
 it.each([
     ['update audit_log', "update audit_log set action = 'x'"],
     ['delete from audit_log', 'delete from audit_log'],
+    [
+        'change the files of a source version',
+        "update source_version_files set path = 'x'",
+    ],
+    ['delete a source version', 'delete from source_versions'],
     ['read auth.users', 'select * from auth.users'],
 ])("the Worker can't %s", async (_, query) => {
     await expect(

@@ -8,21 +8,29 @@ import {
     groupMembers,
     groupRole,
     groups,
+    jobs,
     profiles,
     resourceKind,
     resources,
     resourceStatus,
+    revisions,
+    sourcesVisibility,
+    sourceVersions,
     tokenScope,
 } from './db/schema.js';
 import { HTTP_STATUS, type ErrorCode } from './errors.js';
 import {
     GroupIdSchema,
     InviteIdSchema,
+    JobIdSchema,
     ResourceIdSchema,
     RevisionIdSchema,
+    Sha256Schema,
     TokenIdSchema,
     UserIdSchema,
 } from './ids.js';
+import { ReportSchema } from './imports/report.js';
+import { LIMITS, type LimitName } from './limits.js';
 
 // The bodies of the requests and responses. The columns come from the database schema,
 // and only the ones that are picked here are ever returned.
@@ -44,6 +52,16 @@ export const ErrorSchema = z
                     description: 'What is wrong, for validation_failed',
                 }),
             requiredScope: z.enum(tokenScope.enumValues).optional(),
+            limit: z
+                .enum(Object.keys(LIMITS) as [LimitName])
+                .optional()
+                .openapi({ description: 'For limit_exceeded' }),
+            jobId: JobIdSchema.optional().openapi({
+                description: 'The running job, for job_in_progress',
+            }),
+            paths: z.array(z.string()).optional().openapi({
+                description: 'The missing files, for upload_missing',
+            }),
         }),
     })
     .openapi('Error');
@@ -207,12 +225,135 @@ export const CreateResourceSchema = z
     .openapi('CreateResource');
 
 export const UpdateResourceSchema = z
-    .strictObject({ id: newResourceId })
+    .strictObject({
+        id: newResourceId.optional(),
+        sourcesVisibility: z
+            .enum(sourcesVisibility.enumValues)
+            .optional()
+            .openapi({
+                description:
+                    'Who can download the sources: the group, or everyone',
+            }),
+    })
+    .refine((v) => Object.keys(v).length > 0, 'Say what to change')
     .openapi('UpdateResource');
 
 export const MoveResourceSchema = z
     .strictObject({ groupId: GroupIdSchema })
     .openapi('MoveResource');
+
+export const JobSchema = createSelectSchema(jobs, {
+    id: JobIdSchema,
+    resourceId: ResourceIdSchema,
+    revisionId: RevisionIdSchema,
+    createdBy: UserIdSchema,
+    createdAt: timestamp,
+    finishedAt: timestamp.nullable(),
+}).openapi('Job');
+
+export const RevisionSchema = createSelectSchema(revisions, {
+    id: RevisionIdSchema,
+    resourceId: ResourceIdSchema,
+    contentSha256: Sha256Schema.nullable(),
+    report: ReportSchema.nullable(),
+    createdBy: UserIdSchema,
+    createdAt: timestamp,
+    submittedAt: timestamp.nullable(),
+    finishedAt: timestamp.nullable(),
+})
+    .omit({ parsedBooks: true })
+    .openapi('Revision');
+
+/** Revisions in lists don't have their reports, which can be long. */
+export const RevisionSummarySchema = RevisionSchema.omit({
+    report: true,
+}).openapi('RevisionSummary');
+
+const size = z.number().int().min(0);
+
+export const RevisionFileSchema = z
+    .object({ path: z.string(), size })
+    .openapi('RevisionFile');
+
+export const RevisionDetailsSchema = z
+    .object({
+        revision: RevisionSchema,
+        files: z.array(RevisionFileSchema),
+        job: JobSchema.nullable().openapi({
+            description: 'The latest job of the revision',
+        }),
+    })
+    .openapi('RevisionDetails');
+
+export const CreateRevisionSchema = z
+    .strictObject({
+        fromVersion: z.number().int().positive().optional().openapi({
+            description:
+                'Start with the files of this source version, so that only the changed ones have to be uploaded',
+        }),
+        message: z.string().trim().max(2000).optional().openapi({
+            description: 'What changed',
+        }),
+    })
+    .openapi('CreateRevision');
+
+export const CreateUploadUrlsSchema = z
+    .strictObject({
+        files: z
+            .array(z.strictObject({ path: z.string(), size: size.min(1) }))
+            .min(1)
+            .max(500),
+    })
+    .openapi('CreateUploadUrls');
+
+export const UploadUrlsSchema = z
+    .object({
+        uploads: z.array(
+            z.object({
+                path: z.string(),
+                url: z.url().openapi({
+                    description:
+                        'Send the file here with PUT. It has to have the announced size',
+                }),
+            })
+        ),
+        expiresAt: timestamp,
+    })
+    .openapi('UploadUrls');
+
+export const ImportUrlSchema = z
+    .strictObject({
+        url: z.url().max(2000).openapi({
+            description: 'A zip, or a single file. It has to be https',
+        }),
+        path: z.string().optional().openapi({
+            description:
+                'The path for a single file. By default, the last part of the URL',
+        }),
+    })
+    .openapi('ImportUrl');
+
+export const SourceVersionSchema = createSelectSchema(sourceVersions, {
+    resourceId: ResourceIdSchema,
+    revisionId: RevisionIdSchema,
+    createdBy: UserIdSchema,
+    contentSha256: Sha256Schema.nullable(),
+    createdAt: timestamp,
+    purgedAt: timestamp.nullable(),
+    purgedBy: UserIdSchema.nullable(),
+}).openapi('SourceVersion');
+
+export const SourceFileSchema = z
+    .object({ path: z.string(), sha256: Sha256Schema, size })
+    .openapi('SourceFile');
+
+export const SourceDetailsSchema = z
+    .object({ version: SourceVersionSchema, files: z.array(SourceFileSchema) })
+    .openapi('SourceDetails');
+
+export const PurgeSourceSchema = z
+    .strictObject({ reason: z.string().trim().min(1).max(2000) })
+    .openapi('PurgeSource');
 
 export const AuditEntrySchema = createSelectSchema(auditLog, {
     at: timestamp,

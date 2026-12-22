@@ -104,19 +104,21 @@ group_invites   (id uuid pk, group_id, email text (lowercase), role group_role, 
 resources       (kind resource_kind /* translation | commentary | dataset */, id text,
                  group_id uuid → groups, origin text /* 'publisher' | 'cli' */,
                  status text /* draft | published | unpublished | deleted */,
+                 sources_visibility text /* group | public */,
                  live_revision_id uuid null, approved_by uuid null, approved_at,
                  created_by, created_at, updated_at,
                  pk (kind, id))
-revisions       (id uuid pk, kind, resource_id, number int,          -- 1, 2, 3 … per resource
-                 base_revision_id uuid null,                          -- for metadata-only revisions
+revisions       (id uuid pk, kind, resource_id, number int,          -- 1, 2, 3 … per resource, given out when it's created
                  from_version int null,                               -- files copied from this source version
                  message text,                                        -- what changed, like a commit message
-                 source_format text /* usfm | usx | codex | commentary-csv | tyndale-xml | dataset-json */,
-                 metadata jsonb,                                      -- InputTranslationMetadata etc.
-                 files jsonb,                                         -- [{path, size, sha256}]
-                 state text /* open | queued | processing | ready | failed | published | superseded */,
-                 content_sha256 text, stats jsonb, report jsonb,      -- errors + warnings
-                 created_by, created_at, unique (kind, resource_id, number))
+                 state text /* open | queued | processing | ready | failed | published | superseded | purged */,
+                 content_sha256 text, unchanged bool,
+                 report jsonb,                                        -- books, counts, errors and warnings
+                 parsed_books jsonb,                                  -- [{bookId, key}] in the staging bucket
+                 created_by, created_at, submitted_at, finished_at, unique (kind, resource_id, number))
+revision_files  (revision_id, path, size,                            -- only while a revision is open
+                 upload_key text null, sha256 text null,              -- an upload, or a blob of an earlier version
+                 pk (revision_id, path))
 
 -- publishing (mirrors SyncUpload / SyncPendingDelete / SyncDestination)
 publications    (destination text, kind, resource_id, revision_id uuid null, origin text,
@@ -126,27 +128,27 @@ pending_deletes (destination, path, kind, resource_id, pk (destination, path))
 destinations    (url text pk, merged_sha256 text, lease_holder text, lease_expires_at timestamptz, updated_at)
 
 -- operations
-jobs            (id uuid pk, type text, kind, resource_id, revision_id, workflow_instance_id text,
-                 state text /* queued | running | succeeded | failed | cancelled */,
-                 progress jsonb, error text, created_by, created_at, finished_at)
+jobs            (id uuid pk /* also the ID of the workflow */, type text, kind, resource_id, revision_id,
+                 state text /* queued | running | succeeded | failed */,
+                 steps_done int, steps_total int, error text, created_by, created_at, finished_at)
                  -- partial unique index: one active job per (kind, resource_id)
 -- source repository (decision 14): manifests live here, file contents live in R2
 source_versions (kind, resource_id, number int,                       -- same number as the revision
-                 revision_id uuid unique, from_version int null, origin text,
+                 revision_id uuid unique, from_version int null,
                  source_format text, message text,
                  import_state text, processor_version text, content_sha256 text,
-                 file_count int, total_bytes bigint, new_bytes bigint, -- new_bytes: blobs first stored by this version
-                 created_by uuid, via text, created_at,
+                 file_count int, total_bytes bigint, created_by uuid, created_at,
                  purged_at, purged_by, purge_reason,
                  pk (kind, resource_id, number),
                  fk (kind, resource_id) → resources)
 source_version_files
                 (kind, resource_id, number, path text,
-                 sha256 text → source_blobs on delete restrict, size bigint, content_type text,
+                 sha256 text → source_blobs on delete restrict, size bigint,
                  pk (kind, resource_id, number, path),
                  fk (kind, resource_id, number) → source_versions)
                  -- index on (sha256), to find every version that uses a blob
-source_blobs    (sha256 text pk, size bigint, first_seen_at, last_claimed_at, deleting_at null)
+source_blobs    (sha256 text pk, size bigint, first_seen_at, last_claimed_at,
+                 stored_at null, deleting_at null)                    -- stored_at: once it's in R2
 
 api_tokens      (id uuid pk, user_id, name, prefix text, token_hash text unique,
                  scopes text[], group_ids uuid[] null, expires_at, last_used_at, revoked_at, created_at)
@@ -156,7 +158,7 @@ audit_log       (id bigserial pk, at timestamptz, actor_user_id uuid, via text /
 
 Resource IDs are the public API IDs (`eng_kjv`, `tyndale`, `open-cross-ref`), so `(kind, id)` is the primary key. Translation IDs must match `^[a-z]{3}_[a-z0-9]{2,12}$`, and the language prefix must be a known ISO 639-3 code. Commentary and dataset IDs must match `^[a-z0-9][a-z0-9-]{1,63}$`. Once a resource has been published, its ID can't be changed.
 
-Row-level security is enabled on every table with **no** policies for the `anon` and `authenticated` roles, so Supabase's auto-generated Data API (PostgREST) exposes nothing. The Worker connects through Hyperdrive as a dedicated `publisher_app` role with table grants. That role has the only policy, which allows everything, because row-level security applies to it too. Its grants leave out changing or deleting audit entries. It reads people's email addresses through one `SECURITY DEFINER` function in a private schema, and can't read `auth.users` itself. Hyperdrive's query cache has to be off, or a removed member could keep their access for up to a minute. *Considered:* putting authorization in RLS, by setting `request.jwt.claims` per transaction. It would split the policy between SQL and TypeScript. PATs and MCP tokens aren't Supabase JWTs anyway, so the Worker would still have to translate them. One policy module in TypeScript is easier to test and to audit.
+Row-level security is enabled on every table with **no** policies for the `anon` and `authenticated` roles, so Supabase's auto-generated Data API (PostgREST) exposes nothing. The Worker connects through Hyperdrive as a dedicated `publisher_app` role with table grants. That role has the only policy, which allows everything, because row-level security applies to it too. Its grants leave out changing or deleting audit entries, and changing the files of a source version. It reads people's email addresses through one `SECURITY DEFINER` function in a private schema, and can't read `auth.users` itself. Hyperdrive's query cache has to be off, or a removed member could keep their access for up to a minute. *Considered:* putting authorization in RLS, by setting `request.jwt.claims` per transaction. It would split the policy between SQL and TypeScript. PATs and MCP tokens aren't Supabase JWTs anyway, so the Worker would still have to translate them. One policy module in TypeScript is easier to test and to audit.
 
 ### 3. Authentication: three credential types, one Principal
 
@@ -205,17 +207,23 @@ A group can't be left without an owner: the last owner can't leave or be demoted
 **Upload.** A new revision can start empty, or start with every file of an earlier source version (`from_version`). Then only the changed files need uploading. For example, to fix a typo in Genesis you replace just `GEN.usfm`. There are three ways to get files into a revision. A file's `path` is its path inside the bundle, such as `metadata.json` or `GEN.usfm`.
 - `PUT` to a presigned R2 URL, valid for 15 minutes. This is the best way for big files, and the dashboard uses it.
 - Inline content in the request, up to 5 MB per file. This suits MCP agents that write USFM themselves.
-- `import_from_url` with an `https` URL to a `.zip` or a single file, fetched by the Worker. Limits: 200 MB, 20 s, no IP-literal hosts, at most 2,000 entries, and 1 GB uncompressed.
+- `import_from_url` with an `https` URL to a `.zip` or a single file, fetched by the Worker during the request. Limits: 200 MB, 20 s, no IP-literal hosts, at most 2,000 entries, and 1 GB uncompressed. Redirects are followed one at a time, and each one is checked. If anything is wrong, the response names the limit and the revision stays as it was.
+
+A file can have at most 10 MB, because parsing takes about 40 times its size in memory. A revision can have 500 MB in 2,000 files, of which 400 can be parsed. The limits are in `packages/publisher/src/limits.ts`. Submitting fails with `upload_missing` if a file with an upload URL was never uploaded, and the revision stays open.
 
 **ImportRevision workflow.** A Cloudflare Workflow retries each step on its own and saves step results, so a failed step doesn't redo the steps before it.
-0. `commit-sources`: store the submitted files as a new version in the source repository (decision 14). From here on, all steps read the files from the repository, not from staging.
-1. `validate-manifest`: check that `metadata.json` matches `InputTranslationMetadata` (or the commentary or dataset metadata), that the ID matches the resource, that a license is present (`licenseUrl` plus a `License` object), and that the formats are allowed and the file count is within limits.
-2. `parse-book:{n}` (one step per input file): run `generateDataset([file], new linkedom.DOMParser())` and write the book to `parsed/…/books/{bookId}.json.gz`. Parsing one book at a time keeps memory far below 128 MB.
-3. `summarize`: check books against the canon (duplicates, unknown IDs, empty chapters, versification gaps), collect parser warnings, count books, chapters and verses, and compute `content_sha256` over the canonical JSON of every parsed book. The revision becomes `ready`, or `failed` with its `report`.
+0. `commit-sources`: store the submitted files as a new version in the source repository (decision 14). From here on, all steps read the files from the repository, not from staging. If this fails for good, the revision is open again, so it can be submitted once more.
+1. `validate-manifest`: check that `metadata.json` matches `InputTranslationMetadata` (or the commentary or dataset metadata), that the ID matches the resource, that there is a `licenseUrl` (the structured `license` is optional, as for the CLI), and which files can be parsed. If the metadata is wrong, the files are still checked, so that the report has everything.
+2. `parse-file:{n}` (one step per input file, two at a time): run `generateDataset([file], new linkedom.DOMParser())` and write the books to `parsed/{file sha256}/…` in the staging bucket. Parsing one file at a time keeps memory far below 128 MB. Each step has its own database connection and closes it. Otherwise they would all stay open until the import ends.
+3. `summarize`: check books against the canon (duplicates, unknown IDs, empty chapters, versification gaps), collect parser warnings, count books, chapters and verses, and compute `content_sha256`, which is the hash that the item has in the API. The revision becomes `ready`, or `failed` with its `report`.
+
+Books outside the canon, such as front matter and glossaries, are left out with a warning. A cron job starts imports whose workflow didn't start, and ends the ones whose workflow crashed.
+
+**Files that nobody checked.** The parsers were written for curated sources. Small files can make them run for minutes: repeated markers in one paragraph take quadratic time, and `<verse number="999999999">` reports every verse in between as missing. USX is therefore checked first (`check-xml.ts`: well-formed, at most 50 levels, verse numbers up to 999, and a budget for paragraphs with many parts), and parsing stops after too many warnings or at more than 1,000 chapters in a book. The limits are several times what the largest book in the repository needs. The fuzz test covers this.
 
 If a revision's `content_sha256` equals the live revision's, it is flagged `unchanged` and can't be published. This is the CLI's "touched but identical" rule.
 
-**Metadata-only revisions.** Changing a name or a license notice creates a revision with `base_revision_id` and the new metadata. It reuses the base revision's parsed books, so no re-upload or re-parse is needed.
+**Metadata-only revisions.** Changing a name or a license notice creates a revision with `from_version` and a new `metadata.json`. Parsed files are cached by the hash of the source file, the processor version, the ID and the language, so nothing is uploaded or parsed again. No separate kind of revision is needed for this.
 
 **Build and preview.** The `build` step generates output with `generateApiForDataset()` and `generateFilesForApi()` from a `DatasetOutput` holding just this item, with the production `GenerateApiOptions`. It writes the files and `manifest.json.gz` to `builds/{rev}/{generatorVersion}/`. Previews are a second build with `pathPrefix: '/preview/{rev}'`, so links inside the files work. The Worker serves them read-only at `https://publisher.<domain>/preview/{rev}/api/**`, behind the same auth. MCP's `get_preview` returns single files from that build. A big file such as `complete.json` is built as a `ReadableStream` (which `OutputFileContent` already allows): book by book from R2, never held whole in memory.
 
@@ -292,7 +300,10 @@ POST   /v1/invites/{token}/accept
 GET    /v1/resources?group=&kind=&status=&q=
 POST   /v1/resources                    GET/PATCH/DELETE /v1/resources/{kind}/{id}
 POST   /v1/resources/{kind}/{id}/move   (admin)   POST …/adopt (admin)
-POST   /v1/resources/{kind}/{id}/revisions
+GET/POST /v1/resources/{kind}/{id}/revisions
+GET    /v1/resources/{kind}/{id}/sources         GET  …/sources/{n}
+GET    /v1/resources/{kind}/{id}/sources/{n}/zip GET  …/sources/{n}/files/{path}
+POST   /v1/resources/{kind}/{id}/sources/{n}/purge (admin)
 GET    /v1/revisions/{r}                PUT  /v1/revisions/{r}/files/{path}  (inline)
 POST   /v1/revisions/{r}/upload-urls    POST /v1/revisions/{r}/import-url
 DELETE /v1/revisions/{r}/files/{path}   POST /v1/revisions/{r}/submit
@@ -311,7 +322,8 @@ Routes are declared with `@hono/zod-openapi` (decision 15). Each route's params,
 
 | Limit | How the design stays within it |
 |---|---|
-| 128 MB memory | Parse one book per step, generate per item from gzipped books in R2, stream `complete.json` |
+| 128 MB memory | Parse one file per step (at most 10 MB, two at a time), generate per item from gzipped books in R2, stream `complete.json` |
+| Open connections per invocation | Every Workflow step closes its database connection |
 | CPU time per invocation | Every heavy unit is its own Workflow step. Steps are small: one book, or 50 uploads |
 | Subrequests per invocation | Upload batches of 50, one batch per step |
 | No `fs` / Node streams | `@helloao/tools` is already runtime-agnostic. The new `publishing/` module follows suit, with `nodejs_compat` only as a fallback |
@@ -339,7 +351,7 @@ The repository has two halves:
 
 **Why Postgres.** R2 can't change two keys atomically. Postgres can:
 - Creating a version, recording its files, updating the revision's state and writing the audit entry all happen in one transaction. Either the whole version exists or none of it does.
-- Version numbers are allocated under the `(kind, resource_id, number)` primary key, so two submits can't claim the same number.
+- A version has the number of its revision, which is given out when the revision is created and is unique per resource. Two submits can't claim the same number. Revisions that are never submitted leave gaps.
 - The foreign key from `source_version_files` to `source_blobs` (`on delete restrict`) makes it impossible to delete the record of a blob that any version still uses.
 - A purge is a single transaction.
 - Permission checks, listings and storage reports per group are plain SQL joins against `resources` and `groups`.
@@ -347,18 +359,18 @@ The repository has two halves:
 **Stored by hash.** If BSB v3 changes one book, it adds 67 `source_version_files` rows but only one new blob. The other 65 books and `metadata.json` point to blobs that v2 already stored. Storage grows with what changes, not with the number of versions. At R2's price (about $0.015 per GB-month), 1,000 translations with 10 versions each cost cents to a few dollars a month. The file rows are small: about 70 rows per version, and on the order of a million rows even with full history.
 
 **The commit protocol.** The `commit-sources` step is the first step of ImportRevision. Blob writes can't be inside a database transaction, so the step writes blobs first and refers to them second. A crash can leave a blob that nothing uses, but never a row that refers to a missing blob.
-1. **Hash and store blobs.** The step streams each staged file through `crypto.DigestStream`. A hash sent by a client is never trusted. Then, in a short transaction, it runs `INSERT INTO source_blobs … ON CONFLICT (sha256) DO UPDATE SET last_claimed_at = now() WHERE source_blobs.deleting_at IS NULL`. If the row is new, the step PUTs the blob to R2. If the row exists but is being deleted (`deleting_at` set), the step fails, and the Workflow retries it after the cleanup has finished.
+1. **Hash and store blobs.** The step hashes each staged file. A hash sent by a client is never trusted. Then, in a short transaction, it runs `INSERT INTO source_blobs … ON CONFLICT (sha256) DO UPDATE SET last_claimed_at = now() WHERE source_blobs.deleting_at IS NULL`. If `stored_at` isn't set, the step PUTs the blob to R2 and then sets it. A row without it belongs to a commit that crashed or is still running, so the blob is simply stored again. If the row exists but is being deleted (`deleting_at` set), the step fails, and the Workflow retries it after the cleanup has finished.
 2. **Record the version.** One transaction does all of this:
    - Lock the version's blobs with `SELECT … FROM source_blobs WHERE sha256 = ANY($1) AND deleting_at IS NULL FOR SHARE`. If any blob is missing, roll back and redo step 1.
    - Insert the `source_versions` row and its `source_version_files` rows.
-   - Set the revision's state to `queued`.
+   - Set the revision's state to `processing`, and delete its `revision_files`.
    - Write the audit entry.
 3. **Clean up.** Delete the staging copies. This can be retried, and doing it twice is harmless.
 
 The import job later updates `import_state`, `processor_version` and `content_sha256` on the version row, in the same transaction that sets the revision to `ready` or `failed`.
 
 **Garbage collection.** A daily job removes blobs that no version uses. It works in three phases, so a commit and a cleanup can never both act on the same blob at once:
-1. In a transaction, take `SELECT … FOR UPDATE` on the candidate rows, re-check that no `source_version_files` row refers to them and that `last_claimed_at` is older than 24 hours, then set `deleting_at`.
+1. In a transaction, take `SELECT … FOR UPDATE` on the candidate rows, re-check that no `source_version_files` or `revision_files` row refers to them and that `last_claimed_at` is older than 24 hours, then set `deleting_at`.
 2. Delete those objects from R2.
 3. Delete their `source_blobs` rows.
 
@@ -368,9 +380,9 @@ If a commit locks a blob `FOR SHARE` first, the job's `FOR UPDATE` waits, then s
 
 **Nothing is deleted in normal operation.** The Worker reaches the bucket only through a `SourceRepository` module. Its only delete is the garbage collector's, and that deletes only blobs with no references. Unpublishing or deleting a resource, or moving it to another group, leaves its versions alone, because its rows stay. The only removal is the admin action `purge_source_version`, for legal takedowns or uploads made by mistake. It requires a reason. In one transaction, it deletes the version's `source_version_files` rows, sets `purged_at`, `purged_by` and `purge_reason` on the version (the row stays, so the number is never reused), and writes the audit entry. The garbage collector then removes the blobs that no other version uses.
 
-**Backups.** The manifests now exist only in Postgres, so the Supabase project should have point-in-time recovery enabled. A nightly job also exports every version and its file list as gzipped JSONL to `fubapi-sources/exports/{date}/`. That export is a disaster-recovery snapshot, not a source of truth. With it plus the blobs, the repository can be rebuilt without the database.
+**Backups.** The manifests now exist only in Postgres, so the Supabase project should have point-in-time recovery enabled. A nightly job also exports every version and its file list as gzipped JSONL to `fubapi-sources/exports/{date}/`. That export is a disaster-recovery snapshot, not a source of truth. With it plus the blobs, the repository can be rebuilt without the database, with `pnpm db:restore-sources`. Groups, members and publishing records aren't in the export, so all resources are restored as drafts into one new group. Times are exact to the millisecond.
 
-**Reading sources.** `GET /v1/resources/{kind}/{id}/sources` lists the versions. `…/sources/{n}` returns a version's file list, `…/sources/{n}/files/{path}` returns one file, and `…/sources/{n}.zip` streams the whole version as a zip, built from the file rows with `@zip.js/zip.js`. Large files are served through presigned GET URLs. By default only the group's members and admins can read a resource's sources. A resource setting, `sources_visibility: 'group' | 'public'`, lets a group open them to everyone, which suits openly licensed texts such as the BSB.
+**Reading sources.** `GET /v1/resources/{kind}/{id}/sources` lists the versions. `…/sources/{n}` returns a version's file list, `…/sources/{n}/files/{path}` returns one file, and `…/sources/{n}/zip` streams the whole version as a zip, built from the file rows with `@zip.js/zip.js`. Files have at most 10 MB, so the Worker streams them itself, and needs no credentials for this bucket. By default only the group's members and admins can read a resource's sources. A resource setting, `sources_visibility: 'group' | 'public'`, lets a group open them to everyone, also without signing in, which suits openly licensed texts such as the BSB.
 
 **Starting from an earlier version.** `create_revision` with `from_version` copies that version's file rows into the open revision, as references to existing blobs. Only the files that are then replaced or added get uploaded.
 

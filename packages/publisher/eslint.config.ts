@@ -2,7 +2,14 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-    { ignores: ['dist', '.wrangler', 'worker-configuration.d.ts'] },
+    {
+        ignores: [
+            'dist',
+            '.wrangler',
+            'worker-configuration.d.ts',
+            'src/imports/linkedom.js',
+        ],
+    },
     tseslint.configs.strictTypeChecked,
     {
         languageOptions: {
@@ -13,6 +20,11 @@ export default defineConfig(
         },
         rules: {
             '@typescript-eslint/switch-exhaustiveness-check': 'error',
+            // Destructuring is how fields are left out.
+            '@typescript-eslint/no-unused-vars': [
+                'error',
+                { ignoreRestSiblings: true },
+            ],
             '@typescript-eslint/restrict-template-expressions': [
                 'error',
                 { allowNumber: true },

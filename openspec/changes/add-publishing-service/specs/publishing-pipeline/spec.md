@@ -12,18 +12,22 @@ A resource SHALL be identified by its kind (`translation`, `commentary` or `data
 - **THEN** the request is rejected with `409` and the code `id_taken`
 
 ### Requirement: Immutable revisions
-Every content or metadata change SHALL create a new revision with the next number for its resource. A revision's files and metadata SHALL NOT change once it has been submitted. A metadata-only revision SHALL reuse its base revision's parsed content without parsing again.
+Every content or metadata change SHALL create a new revision with the next number for its resource. A revision's files and metadata SHALL NOT change once it has been submitted. A revision that only changes the metadata of an earlier version SHALL reuse the parsed content of that version without parsing again.
 
 #### Scenario: Change a license notice
-- **WHEN** a member creates a metadata-only revision that changes `licenseNotice`
+- **WHEN** a member creates a revision from the live version and replaces only `metadata.json`, with another `licenseNotice`
 - **THEN** the revision becomes `ready` without any source file being parsed again, and publishing it changes only the files that contain the notice
 
 ### Requirement: Uploads
-A revision SHALL accept files through presigned R2 `PUT` URLs, as inline content of up to 5 MB per file, or by a fetch from an `https` URL. Fetched archives SHALL be limited to 200 MB, 2,000 entries and 1 GB uncompressed. URLs whose host is an IP literal SHALL be rejected.
+A revision SHALL accept files through presigned R2 `PUT` URLs, as inline content of up to 5 MB per file, or by a fetch from an `https` URL. Fetched archives SHALL be limited to 200 MB, 2,000 entries and 1 GB uncompressed. A file SHALL have at most 10 MB, and a revision at most 500 MB. URLs whose host is an IP literal SHALL be rejected.
 
 #### Scenario: Zip bomb
 - **WHEN** an imported zip would expand to more than 1 GB
-- **THEN** the import stops, nothing is extracted to the revision, and the revision report names the limit
+- **THEN** the import stops, nothing is added to the revision, and the response names the limit
+
+#### Scenario: Missing upload
+- **WHEN** a member submits a revision, but never uploaded a file that they requested an upload URL for
+- **THEN** the request is rejected with `409` and the code `upload_missing`, which lists the paths, and the revision stays open
 
 ### Requirement: Source repository
 Submitting a revision SHALL store its files permanently as a source version of the resource, with the same number as the revision. The version and its manifest (every file's path, size and server-computed SHA-256) SHALL be rows in Postgres, created in one transaction together with the revision's state change and the audit entry. File contents SHALL be stored in the R2 bucket `fubapi-sources`, once per SHA-256, and shared between versions. No version row SHALL refer to a blob that isn't in R2. Every submitted version SHALL be kept, whether its import succeeded or failed, and whether or not the resource is published, unpublished, deleted or moved to another group.
@@ -42,7 +46,7 @@ Submitting a revision SHALL store its files permanently as a source version of t
 
 #### Scenario: Two submits at once
 - **WHEN** two revisions of the same resource are submitted at the same moment
-- **THEN** they get different version numbers, and each version's file list is complete
+- **THEN** one is accepted and the other gets `409 job_in_progress`. After it's submitted again, they have different version numbers, and each version's file list is complete
 
 #### Scenario: Failed import kept
 - **WHEN** a submitted revision fails validation
@@ -60,14 +64,14 @@ A member SHALL be able to create a revision from any earlier source version of t
 - **THEN** the new version holds version 2's files with the new `PSA.usfm`, and nothing else was uploaded again
 
 ### Requirement: Source access
-Group members and admins SHALL be able to list a resource's source versions and download a version's file list, a single file or a whole version as a zip. When a resource's `sources_visibility` is `public`, anyone SHALL be able to do the same.
+Group members and admins SHALL be able to list a resource's source versions and download a version's file list, a single file or a whole version as a zip. When a resource's `sources_visibility` is `public`, anyone SHALL be able to do the same, without signing in.
 
 #### Scenario: Non-member, group-only sources
-- **WHEN** a signed-in user outside the group requests `/v1/resources/translation/BSB/sources/2.zip` and the resource's sources are group-only
+- **WHEN** a signed-in user outside the group requests `/v1/resources/translation/BSB/sources/2/zip` and the resource's sources are group-only
 - **THEN** the publisher responds `403`
 
 ### Requirement: Source purge
-Source versions SHALL be removable only by an admin's purge, which requires a reason and is written to the audit log. A purge SHALL, in one transaction, remove the version's file rows, mark the version as purged and write the audit entry. The version row SHALL remain, so its number is never reused. Blobs SHALL be deleted from R2 only by garbage collection, and only when no version refers to them.
+Source versions SHALL be removable only by an admin's purge, which requires a reason and is written to the audit log. A purge SHALL, in one transaction, remove the version's file rows, mark the version as purged and write the audit entry. The version row SHALL remain, so its number is never reused. Blobs SHALL be deleted from R2 only by garbage collection, and only when no version or open revision refers to them. Open revisions that were started from the purged version SHALL be closed.
 
 #### Scenario: Purge shared blob
 - **WHEN** an admin purges version 2, and version 3 shares 60 of its files
@@ -78,7 +82,7 @@ Source versions SHALL be removable only by an admin's purge, which requires a re
 - **THEN** either the blob is kept because the new version now refers to it, or the commit stores the blob again before creating its version. The new version is never left referring to a deleted blob
 
 ### Requirement: Validation
-Submitting a revision SHALL start an import job. The job SHALL validate the metadata against the existing metadata schemas, require a license, parse every source file with the `@helloao/tools` parsers, and check the books against the canon. The revision SHALL become `ready` with a report of warnings, or `failed` with a report of errors that name each file and location.
+Submitting a revision SHALL start an import job. The job SHALL validate the metadata against the existing metadata schemas, require a `licenseUrl`, parse every source file with the `@helloao/tools` parsers, and check the books against the canon. The revision SHALL become `ready` with a report of warnings, or `failed` with a report of errors that name each file and location.
 
 #### Scenario: Unknown book
 - **WHEN** a USFM file has `\id XYZ`
@@ -87,6 +91,10 @@ Submitting a revision SHALL start an import job. The job SHALL validate the meta
 #### Scenario: Missing license
 - **WHEN** `metadata.json` has no `licenseUrl`
 - **THEN** the revision fails with the code `license_required`
+
+#### Scenario: Damaged or hostile file
+- **WHEN** a file is cut off, malformed, or made to take the parsers very long
+- **THEN** the job still ends within the time limit of its steps, with the revision `ready` or `failed` and a report
 
 #### Scenario: Identical content
 - **WHEN** a revision's parsed content and metadata hash the same as the live revision's

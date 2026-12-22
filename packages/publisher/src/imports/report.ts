@@ -1,0 +1,152 @@
+import { z } from '@hono/zod-openapi';
+
+/** What can be wrong with a revision. Errors stop it from being published, warnings don't. */
+export const ERROR_CODES = [
+    'duplicate_book',
+    'duplicate_chapter',
+    'empty_book',
+    'id_mismatch',
+    'internal',
+    'license_required',
+    'metadata_invalid',
+    'metadata_missing',
+    'missing_book_id',
+    'missing_book_name',
+    'no_source_files',
+    'not_utf8',
+    'parse_error',
+    'too_many_files',
+    'unknown_book',
+] as const;
+export const WARNING_CODES = [
+    'duplicate_verse',
+    'empty_chapter',
+    'extra_chapters',
+    'ignored_file',
+    'missing_chapters',
+    'missing_verses',
+    'parse_warning',
+    'peripheral_book',
+] as const;
+
+const locationShape = {
+    message: z.string(),
+    path: z.string().optional(),
+    line: z.number().int().optional(),
+    column: z.number().int().optional(),
+    book: z.string().optional(),
+    chapter: z.number().int().optional(),
+};
+
+export const ReportErrorSchema = z
+    .object({ code: z.enum(ERROR_CODES), ...locationShape })
+    .openapi('ReportError');
+export const ReportWarningSchema = z
+    .object({ code: z.enum(WARNING_CODES), ...locationShape })
+    .openapi('ReportWarning');
+export type ReportError = z.infer<typeof ReportErrorSchema>;
+export type ReportWarning = z.infer<typeof ReportWarningSchema>;
+
+export const ReportBookSchema = z
+    .object({
+        id: z.string(),
+        name: z.string(),
+        path: z.string(),
+        chapters: z.number().int(),
+        verses: z.number().int(),
+        sha256: z.string(),
+    })
+    .openapi('ReportBook');
+export type ReportBook = z.infer<typeof ReportBookSchema>;
+
+export const ReportSchema = z
+    .object({
+        books: z.array(ReportBookSchema),
+        chapterCount: z.number().int(),
+        verseCount: z.number().int(),
+        errors: z.array(ReportErrorSchema).openapi({
+            description: 'The first errors. `errorCount` has the total',
+        }),
+        errorCount: z.number().int(),
+        warnings: z.array(ReportWarningSchema).openapi({
+            description: 'The first warnings. `warningCount` has the total',
+        }),
+        warningCount: z.number().int(),
+    })
+    .openapi('Report');
+export type Report = z.infer<typeof ReportSchema>;
+
+/** What parsing one file gave. The path isn't in it, because the same file can be in several places. */
+export type FileResult = {
+    books: Omit<ReportBook, 'path'>[];
+    issues: IssueLists;
+};
+
+export interface ParsedBook {
+    bookId: string;
+    /** The key of the parsed file that the book is in, in the staging bucket. */
+    key: string;
+}
+
+/** How many errors and warnings are kept, for each file and in the whole report. */
+export const MAX_ISSUES_PER_FILE = 50;
+export const MAX_ISSUES = 500;
+const MAX_MESSAGE_LENGTH = 500;
+
+/** Collects errors and warnings, but keeps only the first ones, so that a broken file can't fill the database. */
+export class Issues {
+    readonly errors: ReportError[] = [];
+    readonly warnings: ReportWarning[] = [];
+    errorCount = 0;
+    warningCount = 0;
+
+    constructor(private readonly max: number) {}
+
+    error(error: ReportError) {
+        this.errorCount += 1;
+        if (this.errors.length < this.max) {
+            this.errors.push(shorten(error));
+        }
+    }
+
+    warn(warning: ReportWarning) {
+        this.warningCount += 1;
+        if (this.warnings.length < this.max) {
+            this.warnings.push(shorten(warning));
+        }
+    }
+
+    /** Adds what was collected elsewhere, such as for the file with this path. */
+    add(other: IssueLists, path?: string) {
+        const at = path === undefined ? {} : { path };
+        other.errors.forEach((e) => {
+            this.error({ ...e, ...at });
+        });
+        other.warnings.forEach((w) => {
+            this.warn({ ...w, ...at });
+        });
+        // The ones that weren't kept still count.
+        this.errorCount += other.errorCount - other.errors.length;
+        this.warningCount += other.warningCount - other.warnings.length;
+    }
+
+    toJSON(): IssueLists {
+        const { errors, errorCount, warnings, warningCount } = this;
+        return { errors, errorCount, warnings, warningCount };
+    }
+}
+
+// An alias instead of an interface, because Workflows only accept those as step results.
+export type IssueLists = Pick<
+    Report,
+    'errors' | 'errorCount' | 'warnings' | 'warningCount'
+>;
+
+function shorten<T extends { message: string }>(issue: T): T {
+    return issue.message.length <= MAX_MESSAGE_LENGTH
+        ? issue
+        : {
+              ...issue,
+              message: `${issue.message.slice(0, MAX_MESSAGE_LENGTH)}…`,
+          };
+}

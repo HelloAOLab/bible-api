@@ -4,9 +4,16 @@
     "compilerOptions": {
         "noEmit": true,
         "target": "ES2024",
-        "lib": ["ES2024"],
+        "lib": ["ES2024", "ESNext.Disposable"],
         "types": [],
-        "paths": { "@helloao/tools/*": ["../helloao-tools/*"] },
+        // The compiled types, because the sources of the tools are not written for these strict settings.
+        // The bundler finds nothing there, and uses the sources.
+        "paths": {
+            "@helloao/tools/*": [
+                "../helloao-tools/dist/types/*",
+                "../helloao-tools/*"
+            ]
+        },
         "noUncheckedIndexedAccess": true,
         "exactOptionalPropertyTypes": true,
         "noImplicitOverride": true,

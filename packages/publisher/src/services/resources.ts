@@ -4,13 +4,16 @@ import {
     resources,
     type ResourceKind,
     type ResourceStatus,
+    type SourcesVisibility,
 } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import type { GroupId, ResourceId } from '../ids.js';
 import { authorize, authorizeFor, readableGroups } from '../policy.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
+import { assertNoActiveJob } from './jobs.js';
 import { parseResourceId } from './resource-ids.js';
+import { supersedeRevisions } from './revisions.js';
 
 export type Resource = typeof resources.$inferSelect;
 
@@ -128,7 +131,7 @@ export async function createResource(
 }
 
 /** Locks a resource that is about to be changed. */
-async function lockResource(
+export async function lockResource(
     tx: Transaction,
     key: ResourceKey
 ): Promise<Resource> {
@@ -143,31 +146,48 @@ async function lockResource(
     return resource;
 }
 
-function assertNotDeleted(resource: Resource) {
+export function assertNotDeleted(resource: Resource) {
     if (resource.status === 'deleted') {
         throw new PublisherError({ code: 'not_found', what: 'resource' });
     }
 }
 
-/** Changes the ID of a resource. Only possible until it's published, because people link to it afterwards. */
-export async function renameResource(
+/** Changes the settings of a resource. The ID can only be changed until it's published, because people link to it afterwards. */
+export async function updateResource(
     ctx: ServiceContext,
     key: ResourceKey,
-    newId: string
+    input: {
+        id?: string | undefined;
+        sourcesVisibility?: SourcesVisibility | undefined;
+    }
 ): Promise<Resource> {
     try {
         return await mutate(ctx, async (tx) => {
             const resource = await lockResource(tx, key);
             authorizeFor(ctx.principal, 'resource.update', resource);
             assertNotDeleted(resource);
-            const id = parseResourceId(key.kind, newId);
-            if (resource.status !== 'draft' || resource.approvedAt) {
-                throw new PublisherError({ code: 'id_locked' });
+            const id =
+                input.id === undefined
+                    ? key.id
+                    : parseResourceId(key.kind, input.id);
+            const visibility =
+                input.sourcesVisibility ?? resource.sourcesVisibility;
+            if (id !== key.id) {
+                if (resource.status !== 'draft' || resource.approvedAt) {
+                    throw new PublisherError({ code: 'id_locked' });
+                }
+                await assertNoActiveJob(tx, key);
+                // What was imported so far has the old ID in it.
+                await supersedeRevisions(tx, key);
             }
             await lockActiveGroup(tx, resource.groupId, 'share');
             const [updated] = await tx
                 .update(resources)
-                .set({ id, updatedAt: new Date() })
+                .set({
+                    id,
+                    sourcesVisibility: visibility,
+                    updatedAt: new Date(),
+                })
                 .where(byKey(key))
                 .returning();
             if (!updated) {
@@ -179,13 +199,26 @@ export async function renameResource(
                     action: 'resource.update',
                     target: resourceTarget(key.kind, id),
                     groupId: resource.groupId,
-                    details: { from: { id: key.id }, to: { id } },
+                    details: {
+                        from: {
+                            ...(input.id !== undefined && { id: key.id }),
+                            ...(input.sourcesVisibility && {
+                                sourcesVisibility: resource.sourcesVisibility,
+                            }),
+                        },
+                        to: {
+                            ...(input.id !== undefined && { id }),
+                            ...(input.sourcesVisibility && {
+                                sourcesVisibility: visibility,
+                            }),
+                        },
+                    },
                 },
             };
         });
     } catch (error) {
-        if (isUniqueViolation(error)) {
-            throw new PublisherError({ code: 'id_taken', id: newId });
+        if (input.id !== undefined && isUniqueViolation(error)) {
+            throw new PublisherError({ code: 'id_taken', id: input.id });
         }
         throw error;
     }

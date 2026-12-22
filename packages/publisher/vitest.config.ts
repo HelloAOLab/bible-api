@@ -12,10 +12,14 @@ export default defineConfig({
                     SUPABASE_URL: 'https://project.supabase.test',
                     DASHBOARD_URL: 'https://publisher.test',
                     RESEND_API_KEY: 'resend-key',
+                    R2_ACCOUNT_ID: 'test-account',
+                    R2_ACCESS_KEY_ID: 'r2-key-id',
+                    R2_SECRET_ACCESS_KEY: 'r2-secret',
                 },
                 hyperdrives: {
                     HYPERDRIVE: inject('appDatabaseUrl'),
                     TEST_ADMIN_DB: inject('adminDatabaseUrl'),
+                    TEST_RESTORED_DB: inject('restoredDatabaseUrl'),
                 },
             },
         })),
@@ -30,6 +34,8 @@ export default defineConfig({
     },
     test: {
         globalSetup: './test/global-setup.ts',
+        // The first test of a file waits for the Worker to start, and imports run in real workflows.
+        testTimeout: 30_000,
         include: ['test/**/*.spec.ts'],
         typecheck: {
             enabled: true,

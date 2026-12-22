@@ -1,4 +1,6 @@
 import type { Scope } from './db/schema.js';
+import { LIMITS, type LimitName } from './limits.js';
+import type { JobId } from './ids.js';
 
 /**
  * Every error that the publisher reports to its clients. The adapters turn them into responses (see `HTTP_STATUS`).
@@ -27,6 +29,18 @@ export type PublisherErrorInfo =
     | { code: 'group_archived' }
     | { code: 'invalid_id'; reason: string }
     | { code: 'validation_failed'; issues: ValidationIssue[] }
+    | { code: 'unsupported_kind'; kind: string }
+    | { code: 'revision_not_open' }
+    | { code: 'job_in_progress'; jobId: JobId }
+    | { code: 'no_files' }
+    | { code: 'upload_missing'; paths: string[] }
+    | { code: 'invalid_path'; path: string; reason: string }
+    | { code: 'limit_exceeded'; limit: LimitName }
+    | { code: 'url_not_allowed'; reason: string }
+    | { code: 'download_failed'; reason: string }
+    | { code: 'archive_invalid'; reason: string }
+    | { code: 'uploads_unavailable' }
+    | { code: 'source_purged' }
     | { code: 'rate_limited' }
     | { code: 'internal' }
     | { code: 'auth_unavailable' };
@@ -94,6 +108,30 @@ export function errorMessage(info: PublisherErrorInfo): string {
             return `The ID is not valid: ${info.reason}`;
         case 'validation_failed':
             return `The request is not valid: ${info.issues.map((i) => `${i.path}: ${i.message}`).join('; ')}`;
+        case 'unsupported_kind':
+            return `Uploading a ${info.kind} is not supported yet.`;
+        case 'revision_not_open':
+            return "The revision has been submitted, so it can't be changed. Create a new one.";
+        case 'job_in_progress':
+            return `The resource is being processed by the job ${info.jobId}. Wait until it is done.`;
+        case 'no_files':
+            return 'The revision has no files.';
+        case 'upload_missing':
+            return `These files were not uploaded, or not with the announced size: ${info.paths.join(', ')}`;
+        case 'invalid_path':
+            return `The file path ${JSON.stringify(info.path)} is not valid: ${info.reason}`;
+        case 'limit_exceeded':
+            return `The limit "${info.limit}" was exceeded. It is ${LIMITS[info.limit]}${info.limit.endsWith('_size') ? ' bytes' : ''}.`;
+        case 'url_not_allowed':
+            return `The URL can't be imported: ${info.reason}`;
+        case 'download_failed':
+            return `The URL could not be downloaded: ${info.reason}`;
+        case 'archive_invalid':
+            return `The zip file can't be used: ${info.reason}`;
+        case 'uploads_unavailable':
+            return 'Upload URLs are not set up here. Upload the files through the API.';
+        case 'source_purged':
+            return 'An admin has removed the files of this version.';
         case 'rate_limited':
             return 'Too many requests. Try again in a minute.';
         case 'internal':
@@ -127,10 +165,22 @@ export const HTTP_STATUS = {
     already_member: 409,
     invite_used: 409,
     group_archived: 409,
+    revision_not_open: 409,
+    job_in_progress: 409,
+    upload_missing: 409,
     invite_expired: 410,
+    source_purged: 410,
+    limit_exceeded: 413,
+    unsupported_kind: 422,
+    no_files: 422,
+    invalid_path: 422,
+    url_not_allowed: 422,
+    download_failed: 422,
+    archive_invalid: 422,
     invalid_id: 422,
     validation_failed: 422,
     rate_limited: 429,
     internal: 500,
+    uploads_unavailable: 503,
     auth_unavailable: 503,
 } as const satisfies Record<ErrorCode, number>;

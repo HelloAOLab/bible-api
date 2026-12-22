@@ -9,13 +9,31 @@
     "observability": { "enabled": true },
     // Every request makes a few queries, so run the Worker near the database.
     "placement": { "mode": "smart" },
+    // Unpacking an archive and parsing a large book take longer than the default of 30 seconds.
+    "limits": { "cpu_ms": 300000 },
+    "triggers": {
+        // Lost jobs, the nightly export, and the garbage collection. See src/maintenance/scheduled.ts.
+        "crons": ["*/5 * * * *", "47 2 * * *", "17 3 * * *"],
+    },
+    "workflows": [
+        {
+            "binding": "IMPORT_WORKFLOW",
+            "name": "fubapi-publisher-staging-import",
+            "class_name": "ImportRevision",
+        },
+    ],
     "vars": {
         // The Supabase project that users sign in to. Its JWKS is used to verify access tokens.
         "SUPABASE_URL": "https://REPLACE-WITH-PROJECT-REF.supabase.co",
         // Where invite links point to.
         "DASHBOARD_URL": "https://fubapi-publisher-staging.workers.dev",
         "INVITE_FROM": "Free Use Bible API <publisher@helloao.org>",
+        // For upload URLs. The account that has the buckets.
+        "R2_ACCOUNT_ID": "",
+        "R2_STAGING_BUCKET_NAME": "fubapi-publisher-staging",
         // Secret: RESEND_API_KEY. Invite emails aren't sent without it.
+        // Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, which can only access the staging bucket.
+        // Without them, files can still be uploaded through the API.
     },
     "hyperdrive": [
         {
@@ -47,6 +65,12 @@
             "name": "WRITE_LIMITER",
             "namespace_id": "7302",
             "simple": { "limit": 60, "period": 60 },
+        },
+        // Files that are sent through the API. A Bible has 66 of them.
+        {
+            "name": "UPLOAD_LIMITER",
+            "namespace_id": "7303",
+            "simple": { "limit": 300, "period": 60 },
         },
     ],
 }

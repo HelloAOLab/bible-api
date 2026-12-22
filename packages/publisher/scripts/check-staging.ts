@@ -26,8 +26,14 @@ const TABLES = [
     'group_invites',
     'group_members',
     'groups',
+    'jobs',
     'profiles',
     'resources',
+    'revision_files',
+    'revisions',
+    'source_blobs',
+    'source_version_files',
+    'source_versions',
 ];
 
 function report(passed: boolean, message: string) {

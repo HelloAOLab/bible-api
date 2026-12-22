@@ -199,6 +199,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/jobs/{jobId}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the state of a job */
+        get: operations['getJob'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/me': {
         parameters: {
             query?: never;
@@ -249,7 +266,7 @@ export interface paths {
         delete: operations['deleteResource'];
         options?: never;
         head?: never;
-        /** Change a resource's ID, until it's published */
+        /** Change a resource's settings. The ID only until it's published */
         patch: operations['updateResource'];
         trace?: never;
     };
@@ -264,6 +281,201 @@ export interface paths {
         put?: never;
         /** Move a resource to another group (admins only) */
         post: operations['moveResource'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/revisions': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the revisions of a resource, newest first */
+        get: operations['listRevisions'];
+        put?: never;
+        /** Start a new revision. Upload its files, then submit it */
+        post: operations['createRevision'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/sources': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List every version of the sources, newest first */
+        get: operations['listSources'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/sources/{number}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a version of the sources, with its files */
+        get: operations['getSource'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/sources/{number}/files/{path}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download one file of a version */
+        get: operations['getSourceFile'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/sources/{number}/purge': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the files of a version for good (admins only) */
+        post: operations['purgeSource'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/sources/{number}/zip': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a version as a zip */
+        get: operations['getSourceZip'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/revisions/{revisionId}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a revision, with its files and its import report */
+        get: operations['getRevision'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/revisions/{revisionId}/files/{path}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add or replace a file of a revision
+         * @description The body is the file. It can have at most 5242880 bytes. Use upload URLs for larger ones.
+         */
+        put: operations['putRevisionFile'];
+        post?: never;
+        /** Remove a file from a revision */
+        delete: operations['deleteRevisionFile'];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/revisions/{revisionId}/import-url': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the files of a zip from a website, or a single file */
+        post: operations['importUrl'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/revisions/{revisionId}/submit': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store the files permanently, and check them
+         * @description The revision's files can't be changed afterwards. The job ends when the revision is ready or failed.
+         */
+        post: operations['submitRevision'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/revisions/{revisionId}/upload-urls': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get URLs to upload files to, which are valid for 15 minutes */
+        post: operations['createUploadUrls'];
         delete?: never;
         options?: never;
         head?: never;
@@ -374,6 +586,12 @@ export interface components {
             id: string;
             kind: components['schemas']['ResourceKind'];
         };
+        CreateRevision: {
+            /** @description Start with the files of this source version, so that only the changed ones have to be uploaded */
+            fromVersion?: number;
+            /** @description What changed */
+            message?: string;
+        };
         CreateToken: {
             /** Format: date-time */
             expiresAt?: string;
@@ -381,6 +599,12 @@ export interface components {
             groupIds?: string[];
             name: string;
             scopes: components['schemas']['Scope'][];
+        };
+        CreateUploadUrls: {
+            files: {
+                path: string;
+                size: number;
+            }[];
         };
         Error: {
             error: {
@@ -406,18 +630,49 @@ export interface components {
                     | 'already_member'
                     | 'invite_used'
                     | 'group_archived'
+                    | 'revision_not_open'
+                    | 'job_in_progress'
+                    | 'upload_missing'
                     | 'invite_expired'
+                    | 'source_purged'
+                    | 'limit_exceeded'
+                    | 'unsupported_kind'
+                    | 'no_files'
+                    | 'invalid_path'
+                    | 'url_not_allowed'
+                    | 'download_failed'
+                    | 'archive_invalid'
                     | 'invalid_id'
                     | 'validation_failed'
                     | 'rate_limited'
                     | 'internal'
+                    | 'uploads_unavailable'
                     | 'auth_unavailable';
                 /** @description What is wrong, for validation_failed */
                 issues?: {
                     message: string;
                     path: string;
                 }[];
+                /**
+                 * Format: uuid
+                 * @description The running job, for job_in_progress
+                 */
+                jobId?: string;
+                /**
+                 * @description For limit_exceeded
+                 * @enum {string}
+                 */
+                limit?:
+                    | 'file_size'
+                    | 'inline_file_size'
+                    | 'revision_size'
+                    | 'file_count'
+                    | 'source_file_count'
+                    | 'download_size'
+                    | 'expanded_size';
                 message: string;
+                /** @description The missing files, for upload_missing */
+                paths?: string[];
                 /** @enum {string} */
                 requiredScope?:
                     'read' | 'write' | 'publish' | 'members' | 'admin';
@@ -451,6 +706,15 @@ export interface components {
             } | null;
             ok: boolean;
         };
+        ImportUrl: {
+            /** @description The path for a single file. By default, the last part of the URL */
+            path?: string;
+            /**
+             * Format: uri
+             * @description A zip, or a single file. It has to be https
+             */
+            url: string;
+        };
         Invite: {
             /** Format: date-time */
             acceptedAt: string | null;
@@ -470,6 +734,29 @@ export interface components {
             /** @enum {string} */
             role: 'owner' | 'editor';
         };
+        /** @description The latest job of the revision */
+        Job: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            error: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: 'translation' | 'commentary' | 'dataset';
+            resourceId: string;
+            /** Format: uuid */
+            revisionId: string;
+            /** @enum {string} */
+            state: 'queued' | 'running' | 'succeeded' | 'failed';
+            stepsDone: number;
+            stepsTotal: number | null;
+            /** @enum {string} */
+            type: 'import';
+        } | null;
         Me: {
             displayName: string | null;
             email: string | null;
@@ -502,6 +789,71 @@ export interface components {
             /** Format: uuid */
             groupId: string;
         };
+        PurgeSource: {
+            reason: string;
+        };
+        Report: {
+            books: components['schemas']['ReportBook'][];
+            chapterCount: number;
+            errorCount: number;
+            /** @description The first errors. `errorCount` has the total */
+            errors: components['schemas']['ReportError'][];
+            verseCount: number;
+            warningCount: number;
+            /** @description The first warnings. `warningCount` has the total */
+            warnings: components['schemas']['ReportWarning'][];
+        } | null;
+        ReportBook: {
+            chapters: number;
+            id: string;
+            name: string;
+            path: string;
+            sha256: string;
+            verses: number;
+        };
+        ReportError: {
+            book?: string;
+            chapter?: number;
+            /** @enum {string} */
+            code:
+                | 'duplicate_book'
+                | 'duplicate_chapter'
+                | 'empty_book'
+                | 'id_mismatch'
+                | 'internal'
+                | 'license_required'
+                | 'metadata_invalid'
+                | 'metadata_missing'
+                | 'missing_book_id'
+                | 'missing_book_name'
+                | 'no_source_files'
+                | 'not_utf8'
+                | 'parse_error'
+                | 'too_many_files'
+                | 'unknown_book';
+            column?: number;
+            line?: number;
+            message: string;
+            path?: string;
+        };
+        ReportWarning: {
+            book?: string;
+            chapter?: number;
+            /** @enum {string} */
+            code:
+                | 'duplicate_verse'
+                | 'empty_chapter'
+                | 'extra_chapters'
+                | 'ignored_file'
+                | 'missing_chapters'
+                | 'missing_verses'
+                | 'parse_warning'
+                | 'peripheral_book';
+            column?: number;
+            line?: number;
+            message: string;
+            path?: string;
+        };
         Resource: {
             /** Format: date-time */
             approvedAt: string | null;
@@ -521,6 +873,8 @@ export interface components {
             /** @enum {string} */
             origin: 'publisher' | 'cli';
             /** @enum {string} */
+            sourcesVisibility: 'group' | 'public';
+            /** @enum {string} */
             status: 'draft' | 'published' | 'unpublished' | 'deleted';
             /** Format: date-time */
             updatedAt: string;
@@ -529,8 +883,114 @@ export interface components {
         ResourceKind: 'translation' | 'commentary' | 'dataset';
         /** @enum {string} */
         ResourceStatus: 'draft' | 'published' | 'unpublished' | 'deleted';
+        Revision: {
+            contentSha256: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            fromVersion: number | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: 'translation' | 'commentary' | 'dataset';
+            message: string;
+            number: number;
+            report: components['schemas']['Report'];
+            resourceId: string;
+            /** @enum {string} */
+            state:
+                | 'open'
+                | 'queued'
+                | 'processing'
+                | 'ready'
+                | 'failed'
+                | 'published'
+                | 'superseded'
+                | 'purged';
+            /** Format: date-time */
+            submittedAt: string | null;
+            unchanged: boolean;
+        };
+        RevisionDetails: {
+            files: components['schemas']['RevisionFile'][];
+            job: components['schemas']['Job'];
+            revision: components['schemas']['Revision'];
+        };
+        RevisionFile: {
+            path: string;
+            size: number;
+        };
+        RevisionSummary: {
+            contentSha256: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            fromVersion: number | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: 'translation' | 'commentary' | 'dataset';
+            message: string;
+            number: number;
+            resourceId: string;
+            /** @enum {string} */
+            state:
+                | 'open'
+                | 'queued'
+                | 'processing'
+                | 'ready'
+                | 'failed'
+                | 'published'
+                | 'superseded'
+                | 'purged';
+            /** Format: date-time */
+            submittedAt: string | null;
+            unchanged: boolean;
+        };
         /** @enum {string} */
         Scope: 'read' | 'write' | 'publish' | 'members' | 'admin';
+        SourceDetails: {
+            files: components['schemas']['SourceFile'][];
+            version: components['schemas']['SourceVersion'];
+        };
+        SourceFile: {
+            path: string;
+            sha256: string;
+            size: number;
+        };
+        SourceVersion: {
+            contentSha256: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            fileCount: number;
+            fromVersion: number | null;
+            /** @enum {string} */
+            importState: 'pending' | 'ready' | 'failed';
+            /** @enum {string} */
+            kind: 'translation' | 'commentary' | 'dataset';
+            message: string;
+            number: number;
+            processorVersion: string | null;
+            /** Format: date-time */
+            purgedAt: string | null;
+            /** Format: uuid */
+            purgedBy: string | null;
+            purgeReason: string | null;
+            resourceId: string;
+            /** Format: uuid */
+            revisionId: string;
+            /** @enum {string|null} */
+            sourceFormat: 'usfm' | 'usx' | 'codex' | 'mixed' | null;
+            totalBytes: number;
+        };
         Token: {
             /** Format: date-time */
             createdAt: string;
@@ -562,7 +1022,24 @@ export interface components {
              * @description The ID in the public API. For translations, an ISO 639-3 language code, an underscore, and 2 to 12 lowercase letters or digits. For others, 2 to 64 lowercase letters, digits and dashes
              * @example eng_kjv
              */
-            id: string;
+            id?: string;
+            /**
+             * @description Who can download the sources: the group, or everyone
+             * @enum {string}
+             */
+            sourcesVisibility?: 'group' | 'public';
+        };
+        UploadUrls: {
+            /** Format: date-time */
+            expiresAt: string;
+            uploads: {
+                path: string;
+                /**
+                 * Format: uri
+                 * @description Send the file here with PUT. It has to have the announced size
+                 */
+                url: string;
+            }[];
         };
     };
     responses: never;
@@ -1633,8 +2110,75 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
-            /** @description It has expired */
+            /** @description It has expired, or isn't available any more */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Job'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2160,6 +2704,1053 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        revisions: components['schemas']['RevisionSummary'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    createRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateRevision'];
+            };
+        };
+        responses: {
+            /** @description The new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Revision'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It has expired, or isn't available any more */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        versions: components['schemas']['SourceVersion'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['SourceDetails'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getSourceFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+                number: number;
+                /** @description The path of the file. Encode slashes as %2F */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/octet-stream': string;
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It has expired, or isn't available any more */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    purgeSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['PurgeSource'];
+            };
+        };
+        responses: {
+            /** @description The purged version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['SourceVersion'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It has expired, or isn't available any more */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getSourceZip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The zip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/zip': string;
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It has expired, or isn't available any more */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['RevisionDetails'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    putRevisionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The path of the file. Encode slashes as %2F */
+                path: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/octet-stream': string;
+            };
+        };
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['RevisionFile'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It exceeds a limit, which the response names */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    deleteRevisionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The path of the file. Encode slashes as %2F */
+                path: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    importUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ImportUrl'];
+            };
+        };
+        responses: {
+            /** @description The files that were added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        files: components['schemas']['RevisionFile'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It exceeds a limit, which the response names */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    submitRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job that imports the revision */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Job'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    createUploadUrls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateUploadUrls'];
+            };
+        };
+        responses: {
+            /** @description A URL for each file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['UploadUrls'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It exceeds a limit, which the response names */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not set up */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,11 @@
 {
     // The scripts and config files, which run on Node.js.
     "extends": "./tsconfig.json",
-    "compilerOptions": { "types": ["node"] },
+    "compilerOptions": {
+        "types": ["node"],
+        // Vitest's types bring in the ones of the DOM, where streams are not iterable without this.
+        "lib": ["ES2024", "ESNext.Disposable", "DOM.AsyncIterable"]
+    },
     "include": [
         "scripts",
         "*.config.ts",

@@ -8,7 +8,9 @@ export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
  * Connects to the database. Workers can't share connections between requests, so every request makes its own.
  * Hyperdrive keeps the real connections open, which makes this cheap. The runtime closes them when the request ends.
  */
-export function connect(connectionString: string): Database {
+export function connect(
+    connectionString: string
+): Database & { $client: postgres.Sql } {
     const client = postgres(connectionString, {
         max: 5,
         // Saves a query per connection. Drizzle converts the array columns itself.

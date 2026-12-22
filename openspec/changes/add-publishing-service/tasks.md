@@ -73,27 +73,32 @@ Every phase also has to meet the **standing criteria**:
 **Goal:** group members can upload translation sources, which are stored permanently in the source repository and validated into a report. Nothing is published yet.
 **Depends on:** phase 1.
 
-- [ ] 2.1 Revisions: create (numbering, `base_revision_id`, `from_version`, `message`), inline file PUT, presigned R2 upload URLs, delete file, and files frozen after submit
-- [ ] 2.2 `import_from_url` with the https-only, IP-literal and size/entry/expansion limits. Zip extraction into `uploads/`
-- [ ] 2.3 `SourceRepository`: the `source_versions`, `source_version_files` and `source_blobs` tables, and the two-step commit protocol from design decision 14
-- [ ] 2.4 `ImportRevision` workflow: commit-sources, validate-manifest, parse-book per file (linkedom DOMParser), summarize (canon checks, report, `content_sha256`, `unchanged` flag). Translations only (USFM, USX, Codex)
-- [ ] 2.5 Jobs: the `jobs` table, `GET /v1/jobs/{j}`, and the one-active-job rule (`job_in_progress`)
-- [ ] 2.6 Source access: list versions, file list, single file, streamed zip (`@zip.js/zip.js`), presigned GET, and `sources_visibility`
-- [ ] 2.7 Admin purge in one transaction. Daily blob garbage collector with the lock protocol. Nightly JSONL export to `fubapi-sources/exports/`. A 7-day R2 lifecycle rule on `uploads/`
-- [ ] 2.8 Fuzz test: the parsers on a corpus of truncated and malformed USFM/USX, run inside the step time budget
+- [x] 2.1 Revisions: create (numbering, `from_version`, `message`), inline file PUT, presigned R2 upload URLs, delete file, and files frozen after submit
+- [x] 2.2 `import_from_url` with the https-only, IP-literal and size/entry/expansion limits. Zip extraction into `uploads/`
+- [x] 2.3 `SourceRepository`: the `source_versions`, `source_version_files` and `source_blobs` tables, and the two-step commit protocol from design decision 14
+- [x] 2.4 `ImportRevision` workflow: commit-sources, validate-manifest, parse-file per file (linkedom DOMParser), summarize (canon checks, report, `content_sha256`, `unchanged` flag). Translations only (USFM, USX, Codex)
+- [x] 2.5 Jobs: the `jobs` table, `GET /v1/jobs/{j}`, and the one-active-job rule (`job_in_progress`)
+- [x] 2.6 Source access: list versions, file list, single file, streamed zip (`@zip.js/zip.js`), and `sources_visibility`
+- [x] 2.7 Admin purge in one transaction. Daily blob garbage collector with the lock protocol. Nightly JSONL export to `fubapi-sources/exports/`. `pnpm db:restore-sources` to restore one. *The 7-day R2 lifecycle rule on `uploads/` is a setup step in the README.*
+- [x] 2.8 Fuzz test: the parsers on a corpus of truncated and malformed USFM/USX, run inside the step time budget
+
+**Status:** the code is done. Everything was checked with automated tests in the Workers runtime, with its local R2 and Workflows and a PostgreSQL 16 server. Nothing has run on Cloudflare yet. What is still open:
+- AC2.2 holds for the 7 complete translations in `bible/` (the BSB and 6 others, of which 2 are right-to-left and 3 have footnotes) and a USX sample of 3 books: not only the counts, but also the content hashes are equal (`helloao-cli/publisher-import.spec.ts`). The 4 other real translations, and the largest ones, still have to be downloaded from eBible and compared.
+- AC2.3 needs staging. Locally, the BSB takes about 3 seconds.
+- AC2.1 was checked with a presigned URL whose signature the test verifies itself. Uploading to R2 with one should be tried once on staging.
 
 **Acceptance criteria**
-- [ ] AC2.1 The BSB fixture (66 USFM books plus `metadata.json`) can be uploaded each of the three ways (presigned PUT, inline, URL import), and each upload gives the same source version file list and hashes.
+- [x] AC2.1 The BSB fixture (66 USFM books plus `metadata.json`) can be uploaded each of the three ways (presigned PUT, inline, URL import), and each upload gives the same source version file list and hashes.
 - [ ] AC2.2 For the BSB fixture and 10 real translations from `sources/ebible` (the 5 largest, 2 right-to-left, 3 with footnotes), the import report's book, chapter and verse counts equal what `import-translations` stores in SQLite for the same files.
 - [ ] AC2.3 Each of those imports reaches `ready` in under 5 minutes on staging, with no step failing for memory or CPU limits.
-- [ ] AC2.4 The failure fixtures (unknown book ID, missing license, invalid `metadata.json`, malformed USX) each end `failed`, with a report that names the file, the location and the error code. Their source versions are still stored.
-- [ ] AC2.5 A version created `from_version` with one file replaced adds exactly one `source_blobs` row and one R2 object.
-- [ ] AC2.6 Fault-injection tests: a crash after the blob writes and before the transaction leaves no version, and a retry creates it exactly once. Two submits at once get different numbers, and each has a complete file list.
-- [ ] AC2.7 The garbage-collector race spec passes in both orders (commit locks first, and GC marks first). No version ever refers to a missing blob.
-- [ ] AC2.8 Downloading a version as a zip gives files whose sha256 hashes all match the file list. A non-member gets `403` for group-only sources, and anyone gets `200` once the resource's sources are `public`.
-- [ ] AC2.9 The zip-bomb, too-many-entries, IP-literal URL and oversize-file inputs are each rejected with the limit named, and nothing is stored.
-- [ ] AC2.10 The fuzz corpus (at least 500 cases) never makes a step exceed its time limit or crash the Worker. Each case ends `ready` or `failed` with a report.
-- [ ] AC2.11 Restore drill: load a nightly export into an empty database and check that the version and file counts and a sample of 100 file hashes match the source database.
+- [x] AC2.4 The failure fixtures (unknown book ID, missing license, invalid `metadata.json`, malformed USX) each end `failed`, with a report that names the file, the location and the error code. Their source versions are still stored.
+- [x] AC2.5 A version created `from_version` with one file replaced adds exactly one `source_blobs` row and one R2 object.
+- [x] AC2.6 Fault-injection tests: a crash after the blob writes and before the transaction leaves no version, and a retry creates it exactly once. Two submits at once: one is accepted and the other gets `job_in_progress`. Once both are in, they have different numbers and complete file lists.
+- [x] AC2.7 The garbage-collector race spec passes in both orders (commit locks first, and GC marks first). No version ever refers to a missing blob.
+- [x] AC2.8 Downloading a version as a zip gives files whose sha256 hashes all match the file list. A non-member gets `403` for group-only sources, and anyone gets `200` once the resource's sources are `public`.
+- [x] AC2.9 The zip-bomb, too-many-entries, IP-literal URL and oversize-file inputs are each rejected with the limit named, and nothing is stored.
+- [x] AC2.10 The fuzz corpus (at least 500 cases) never makes a step exceed its time limit or crash the Worker. Each case ends `ready` or `failed` with a report.
+- [x] AC2.11 Restore drill: load a nightly export into an empty database and check that the version and file counts and a sample of 100 file hashes match the source database.
 
 ---
 

@@ -9,7 +9,7 @@ import {
     toJson,
     UpdateResourceSchema,
 } from '../api-schemas.js';
-import { GroupIdSchema, ResourceIdSchema } from '../ids.js';
+import { GroupIdSchema } from '../ids.js';
 import { listAudit } from '../services/audit.js';
 import { resourceTarget } from '../services/context.js';
 import {
@@ -18,7 +18,7 @@ import {
     getResource,
     listResources,
     moveResource,
-    renameResource,
+    updateResource,
 } from '../services/resources.js';
 import {
     body,
@@ -27,14 +27,10 @@ import {
     json,
     NO_CONTENT,
     NOT_FOUND,
+    resourceParams,
     security,
     type App,
 } from './common.js';
-
-const resourceParams = z.object({
-    kind: ResourceKindSchema,
-    id: ResourceIdSchema,
-});
 
 const limit = z.coerce.number().int().min(1).max(200).default(50);
 
@@ -157,7 +153,8 @@ export function registerResourceRoutes(app: App) {
             method: 'patch',
             path: '/v1/resources/{kind}/{id}',
             operationId: 'updateResource',
-            summary: "Change a resource's ID, until it's published",
+            summary:
+                "Change a resource's settings. The ID only until it's published",
             security,
             request: {
                 params: resourceParams,
@@ -173,10 +170,10 @@ export function registerResourceRoutes(app: App) {
         async (c) =>
             c.json(
                 toJson(
-                    await renameResource(
+                    await updateResource(
                         c.var.service,
                         c.req.valid('param'),
-                        c.req.valid('json').id
+                        c.req.valid('json')
                     )
                 ),
                 200

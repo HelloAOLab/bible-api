@@ -6,13 +6,18 @@ import type { ErrorSchema } from './api-schemas.js';
 import { authenticate, touchToken } from './auth/authenticate.js';
 import { connect } from './db/client.js';
 import { HTTP_STATUS, PublisherError } from './errors.js';
-import type { Principal } from './principal.js';
+import { startImport } from './maintenance/jobs.js';
 import type { AppEnv } from './routes/common.js';
 import { registerGroupRoutes } from './routes/groups.js';
 import { registerHealthRoute } from './routes/health.js';
 import { registerResourceRoutes } from './routes/resources.js';
+import { registerRevisionRoutes } from './routes/revisions.js';
+import { registerSourceRoutes } from './routes/sources.js';
 import { registerUserRoutes } from './routes/users.js';
+import type { ServiceContext } from './services/context.js';
 import { createMailer } from './services/mailer.js';
+import { SourceRepository } from './storage/source-repository.js';
+import { UploadSigner } from './storage/upload-signer.js';
 
 function errorBody(error: PublisherError): z.input<typeof ErrorSchema> {
     const { info } = error;
@@ -20,10 +25,13 @@ function errorBody(error: PublisherError): z.input<typeof ErrorSchema> {
         error: {
             code: info.code,
             message: error.message,
-            ...(info.code === 'validation_failed' && { issues: info.issues }),
-            ...(info.code === 'insufficient_scope' && {
+            ...('issues' in info && { issues: info.issues }),
+            ...('requiredScope' in info && {
                 requiredScope: info.requiredScope,
             }),
+            ...('limit' in info && { limit: info.limit }),
+            ...('jobId' in info && { jobId: info.jobId }),
+            ...('paths' in info && { paths: info.paths }),
         },
     };
 }
@@ -40,13 +48,22 @@ function toPublisherError(error: Error): PublisherError {
     return new PublisherError({ code: 'internal' });
 }
 
+const FILE_UPLOAD = /^\/v1\/revisions\/[^/]+\/files\//;
+/** What people can read without signing in, if the resource's group allows it. */
+const SOURCES = /^\/v1\/resources\/[^/]+\/[^/]+\/sources(\/|$)/;
+
+function limiterFor(env: Env, method: string, path: string): RateLimit {
+    if (method === 'GET' || method === 'HEAD') {
+        return env.READ_LIMITER;
+    }
+    return method === 'PUT' && FILE_UPLOAD.test(path)
+        ? env.UPLOAD_LIMITER
+        : env.WRITE_LIMITER;
+}
+
 /** Limits how many requests each user can make, whichever credentials they use. */
-async function limitRate(env: Env, method: string, principal: Principal) {
-    const limiter =
-        method === 'GET' || method === 'HEAD'
-            ? env.READ_LIMITER
-            : env.WRITE_LIMITER;
-    const { success } = await limiter.limit({ key: principal.userId });
+async function limitRate(limiter: RateLimit, key: string) {
+    const { success } = await limiter.limit({ key });
     if (!success) {
         throw new PublisherError({ code: 'rate_limited' });
     }
@@ -54,24 +71,49 @@ async function limitRate(env: Env, method: string, principal: Principal) {
 
 /** Connects to the database and authenticates every request to the API. */
 const withService: MiddlewareHandler<AppEnv> = async (c, next) => {
-    const db = connect(c.env.HYPERDRIVE.connectionString);
-    const principal = await authenticate(
+    const { env } = c;
+    const { method, path } = c.req;
+    const authorization = c.req.header('Authorization');
+    const limiter = limiterFor(env, method, path);
+    const db = connect(env.HYPERDRIVE.connectionString);
+    const sources = new SourceRepository(
         db,
-        c.req.header('Authorization'),
-        c.env.SUPABASE_URL
+        env.SOURCES_BUCKET,
+        env.STAGING_BUCKET
     );
+
+    if (!authorization && method === 'GET' && SOURCES.test(path)) {
+        const address = c.req.header('CF-Connecting-IP') ?? 'unknown';
+        await limitRate(limiter, `ip:${address}`);
+        c.set('reader', { db, principal: null, sources });
+        await next();
+        return;
+    }
+
+    const principal = await authenticate(db, authorization, env.SUPABASE_URL);
     c.executionCtx.waitUntil(
         touchToken(db, principal).catch((error: unknown) => {
             console.error('Could not record the use of a token', error);
         })
     );
-    await limitRate(c.env, c.req.method, principal);
-    c.set('service', {
+    await limitRate(limiter, principal.userId);
+    const service: ServiceContext = {
         db,
         principal,
-        mailer: createMailer(c.env.RESEND_API_KEY, c.env.INVITE_FROM),
-        dashboardUrl: c.env.DASHBOARD_URL,
-    });
+        sources,
+        staging: env.STAGING_BUCKET,
+        uploadSigner: UploadSigner.create({
+            accountId: env.R2_ACCOUNT_ID,
+            bucket: env.R2_STAGING_BUCKET_NAME,
+            accessKeyId: env.R2_ACCESS_KEY_ID,
+            secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+        }),
+        startImport: (jobId) => startImport(env.IMPORT_WORKFLOW, jobId),
+        mailer: createMailer(env.RESEND_API_KEY, env.INVITE_FROM),
+        dashboardUrl: env.DASHBOARD_URL,
+    };
+    c.set('service', service);
+    c.set('reader', service);
     await next();
 };
 
@@ -120,6 +162,8 @@ export function createApp() {
     registerUserRoutes(app);
     registerGroupRoutes(app);
     registerResourceRoutes(app);
+    registerRevisionRoutes(app);
+    registerSourceRoutes(app);
     return app;
 }
 

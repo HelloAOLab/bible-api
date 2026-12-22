@@ -1,10 +1,8 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { sql } from 'drizzle-orm';
-import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import { connect } from '../db/client.js';
+import { CODE_HASHES } from '../processor-version.js';
 import { json, type App } from './common.js';
-
-declare const __HELLOAO_CODE_HASHES__: CodeHashes;
 
 const HealthSchema = z
     .object({
@@ -58,15 +56,11 @@ export function registerHealthRoute(app: App) {
                 ),
             ]);
             const ok = database && stagingBucket && sourcesBucket;
-            const codeHashes =
-                typeof __HELLOAO_CODE_HASHES__ === 'undefined'
-                    ? null
-                    : { ...__HELLOAO_CODE_HASHES__ };
             return c.json(
                 {
                     ok,
                     checks: { database, stagingBucket, sourcesBucket },
-                    codeHashes,
+                    codeHashes: CODE_HASHES && { ...CODE_HASHES },
                 },
                 ok ? 200 : 503
             );

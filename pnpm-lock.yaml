@@ -7,6 +7,11 @@ settings:
 overrides:
     '@helloao/cli': link:packages/helloao-cli
 
+patchedDependencies:
+    postgres@3.4.11:
+        hash: a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3
+        path: patches/postgres@3.4.11.patch
+
 importers:
     .:
         devDependencies:
@@ -99,7 +104,7 @@ importers:
                 version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-shiki':
                 specifier: 2.0.0-rc.132
-                version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
+                version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(@vueuse/core@14.3.0(vue@3.5.16(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-sitemap':
                 specifier: 2.0.0-rc.132
                 version: 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
@@ -294,27 +299,42 @@ importers:
 
     packages/publisher:
         dependencies:
+            '@helloao/tools':
+                specifier: workspace:*
+                version: link:../helloao-tools
             '@hono/zod-openapi':
                 specifier: ^1.6.5
                 version: 1.6.5(hono@5.0.5)(zod@4.6.7)
+            '@zip.js/zip.js':
+                specifier: ^2.28.0
+                version: 2.28.0
             all-iso-language-codes:
                 specifier: 1.0.17
                 version: 1.0.17
+            aws4fetch:
+                specifier: 1.0.20
+                version: 1.0.20
             drizzle-orm:
                 specifier: ^0.45.4
-                version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11)(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))
+                version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3))(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))
             drizzle-zod:
                 specifier: ^0.8.3
-                version: 0.8.3(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11)(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)))(zod@4.6.7)
+                version: 0.8.3(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3))(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)))(zod@4.6.7)
             hono:
                 specifier: ^5.0.5
                 version: 5.0.5
             jose:
                 specifier: ^6.3.1
                 version: 6.3.1
+            linkedom:
+                specifier: 0.18.4
+                version: 0.18.4
             postgres:
                 specifier: ^3.4.11
-                version: 3.4.11
+                version: 3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3)
+            saxes:
+                specifier: ^6.0.0
+                version: 6.0.0
             zod:
                 specifier: ^4.6.7
                 version: 4.6.7
@@ -6138,6 +6158,13 @@ packages:
             }
         peerDependencies:
             vue: ^3.5.0
+
+    '@zip.js/zip.js@2.28.0':
+        resolution:
+            {
+                integrity: sha512-yqKlftN+fOTLFoxJSHQaJ5PuZSq24insaQQOStErUUHvmkeNnCdHQVYWppfch9HHCFIOjmim8E16O6uMuuqKkw==,
+            }
+        engines: { bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0' }
 
     '@zip.js/zip.js@2.7.62':
         resolution:
@@ -16964,12 +16991,12 @@ snapshots:
         transitivePeerDependencies:
             - typescript
 
-    '@vuepress/highlighter-helper@2.0.0-rc.131(336f654dfd38ff1d13068cf2c37b5176)':
+    '@vuepress/highlighter-helper@2.0.0-rc.131(63ebc1b99bf06954d0b6aee0d8f47c34)':
         dependencies:
             '@vuepress/helper': 2.0.0-rc.131(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
             vuepress: 2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3))
         optionalDependencies:
-            '@vueuse/core': 14.3.0(vue@3.5.16(typescript@5.8.3))
+            '@vueuse/core': 14.3.0(vue@3.5.41(typescript@5.8.3))
 
     '@vuepress/markdown@2.0.0-rc.31':
         dependencies:
@@ -17121,7 +17148,7 @@ snapshots:
     '@vuepress/plugin-prismjs@2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))':
         dependencies:
             '@vuepress/helper': 2.0.0-rc.131(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
-            '@vuepress/highlighter-helper': 2.0.0-rc.131(336f654dfd38ff1d13068cf2c37b5176)
+            '@vuepress/highlighter-helper': 2.0.0-rc.131(63ebc1b99bf06954d0b6aee0d8f47c34)
             prismjs: 1.30.0
             vuepress: 2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3))
         transitivePeerDependencies:
@@ -17150,11 +17177,11 @@ snapshots:
             - '@vuepress/bundler-webpack'
             - typescript
 
-    '@vuepress/plugin-shiki@2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))':
+    '@vuepress/plugin-shiki@2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(@vueuse/core@14.3.0(vue@3.5.16(typescript@5.8.3)))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))':
         dependencies:
             '@shikijs/transformers': 4.4.3
             '@vuepress/helper': 2.0.0-rc.131(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
-            '@vuepress/highlighter-helper': 2.0.0-rc.131(336f654dfd38ff1d13068cf2c37b5176)
+            '@vuepress/highlighter-helper': 2.0.0-rc.131(63ebc1b99bf06954d0b6aee0d8f47c34)
             nanoid: 5.1.16
             shiki: 4.4.3
             synckit: 0.11.13
@@ -17204,7 +17231,7 @@ snapshots:
             '@vuepress/plugin-seo': 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-sitemap': 2.0.0-rc.132(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
             '@vuepress/plugin-theme-data': 2.0.0-rc.131(typescript@5.8.3)(vuepress@2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3)))
-            '@vueuse/core': 14.3.0(vue@3.5.16(typescript@5.8.3))
+            '@vueuse/core': 14.3.0(vue@3.5.41(typescript@5.8.3))
             vue: 3.5.41(typescript@5.8.3)
             vuepress: 2.0.0-rc.31(@vue/compiler-sfc@3.5.41)(@vuepress/bundler-vite@2.0.0-rc.31(@types/node@24.12.4)(@vue/compiler-sfc@3.5.41)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.2.5)(typescript@5.8.3)(vite@8.2.1(@types/node@24.12.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.16(typescript@5.8.3))
         optionalDependencies:
@@ -17234,13 +17261,6 @@ snapshots:
         transitivePeerDependencies:
             - supports-color
 
-    '@vueuse/core@14.3.0(vue@3.5.16(typescript@5.8.3))':
-        dependencies:
-            '@types/web-bluetooth': 0.0.21
-            '@vueuse/metadata': 14.3.0
-            '@vueuse/shared': 14.3.0(vue@3.5.16(typescript@5.8.3))
-            vue: 3.5.16(typescript@5.8.3)
-
     '@vueuse/core@14.3.0(vue@3.5.41(typescript@5.8.3))':
         dependencies:
             '@types/web-bluetooth': 0.0.21
@@ -17250,13 +17270,11 @@ snapshots:
 
     '@vueuse/metadata@14.3.0': {}
 
-    '@vueuse/shared@14.3.0(vue@3.5.16(typescript@5.8.3))':
-        dependencies:
-            vue: 3.5.16(typescript@5.8.3)
-
     '@vueuse/shared@14.3.0(vue@3.5.41(typescript@5.8.3))':
         dependencies:
             vue: 3.5.41(typescript@5.8.3)
+
+    '@zip.js/zip.js@2.28.0': {}
 
     '@zip.js/zip.js@2.7.62': {}
 
@@ -17970,7 +17988,7 @@ snapshots:
             esbuild: 0.25.5
             tsx: 4.23.16
 
-    drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11)(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)):
+    drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3))(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)):
         optionalDependencies:
             '@cloudflare/workers-types': 5.20261217.1
             '@electric-sql/pglite': 0.4.1
@@ -17980,12 +17998,12 @@ snapshots:
             '@types/better-sqlite3': 9.6.0
             better-sqlite3: 13.0.3
             mysql2: 3.15.3
-            postgres: 3.4.11
+            postgres: 3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3)
             prisma: 7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)
 
-    drizzle-zod@0.8.3(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11)(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)))(zod@4.6.7):
+    drizzle-zod@0.8.3(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3))(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3)))(zod@4.6.7):
         dependencies:
-            drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11)(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))
+            drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.1)(@libsql/client@0.15.15)(@opentelemetry/api@1.10.0)(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))(typescript@5.8.3))(@types/better-sqlite3@9.6.0)(better-sqlite3@13.0.3)(mysql2@3.15.3)(postgres@3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3))(prisma@7.8.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(better-sqlite3@13.0.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.8.3))
             zod: 4.6.7
 
     dunder-proto@1.0.1:
@@ -20132,7 +20150,8 @@ snapshots:
             picocolors: 1.1.1
             source-map-js: 1.2.1
 
-    postgres@3.4.11: {}
+    postgres@3.4.11(patch_hash=a2efe8d37d7703c091b6fa76d6552556cd898cb96d592789af80bcada9f8d6c3):
+        {}
 
     postgres@3.4.7: {}
 

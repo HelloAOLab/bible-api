@@ -36,6 +36,8 @@ const EXPECTED: Record<Action, [roles: string, scope: Scope]> = {
     'resource.move': ['a', 'admin'],
     'resource.adopt': ['a', 'admin'],
     'resource.approve': ['a', 'admin'],
+    'source.read': ['aoe', 'read'],
+    'source.purge': ['a', 'admin'],
     'group.read': ['aoe', 'read'],
     'group.create': ['a', 'admin'],
     'group.update': ['ao', 'members'],

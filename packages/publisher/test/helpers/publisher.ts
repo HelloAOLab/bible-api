@@ -49,7 +49,12 @@ export const client = postgres(env.TEST_ADMIN_DB.connectionString, {
 export const db = drizzle({ client });
 
 export const emails: SentEmail[] = [];
-export const fakes = { jwksWorks: true, emailWorks: true };
+export const fakes = {
+    jwksWorks: true,
+    emailWorks: true,
+    /** What other websites respond with, by URL. */
+    websites: new Map<string, () => Response | Promise<Response>>(),
+};
 
 const signing = await generateKeyPair('ES256');
 const unknown = await generateKeyPair('ES256');
@@ -73,6 +78,10 @@ export function useFakeServices() {
                     }
                     emails.push(await request.json<SentEmail>());
                     return Response.json({ id: 'sent' });
+                }
+                const website = fakes.websites.get(request.url);
+                if (website) {
+                    return await website();
                 }
                 throw new Error(`Unexpected request to ${request.url}`);
             }
@@ -205,29 +214,46 @@ export interface ApiResponse<T> {
 }
 
 /** Sends a request to the Worker, with an access token or a personal access token. */
-export async function api<T = unknown>(
+export async function send(
     credential: TestUser | string | null,
     method: string,
     path: string,
-    body?: unknown
-): Promise<ApiResponse<T>> {
+    body?: BodyInit
+): Promise<Response> {
     const headers = new Headers();
     if (credential) {
         const token =
             typeof credential === 'string' ? credential : credential.jwt;
         headers.set('Authorization', `Bearer ${token}`);
     }
-    if (body !== undefined) {
+    if (typeof body === 'string') {
         headers.set('Content-Type', 'application/json');
     }
-    const response = await exports.default.fetch(
+    return await exports.default.fetch(
         new Request(`https://publisher.test${path}`, {
             method,
             headers,
-            ...(body !== undefined && {
-                body: typeof body === 'string' ? body : JSON.stringify(body),
-            }),
+            ...(body !== undefined && { body }),
         })
+    );
+}
+
+/** Sends a request with a JSON body, or with bytes, and reads the JSON response. */
+export async function api<T = unknown>(
+    credential: TestUser | string | null,
+    method: string,
+    path: string,
+    body?: unknown
+): Promise<ApiResponse<T>> {
+    const response = await send(
+        credential,
+        method,
+        path,
+        body === undefined ||
+            typeof body === 'string' ||
+            body instanceof Uint8Array
+            ? body
+            : JSON.stringify(body)
     );
     const text = await response.text();
     const json: unknown = text ? JSON.parse(text) : null;
