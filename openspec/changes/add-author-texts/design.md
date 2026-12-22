@@ -14,13 +14,15 @@
 - Let clients play and follow audio with the same code they use for chapter audio.
 - Allow many authors per part.
 - Give each text an optional date and location.
+- Give each text a primary language, plus any other languages used in it.
+- Allow parts that have only audio until a transcript exists.
+- Publish translations of a text as texts of their own that link back to the original.
 - Ship plain text now, in a content format that can gain formatting later without a breaking change.
 
 **Non-Goals:**
 
 - Formatted sources (Markdown, HTML, USFM) and the block types they would need. They're sketched in "Future formatting" only so the shape doesn't rule them out.
 - A `.simple.json` variant, Typesense search, or Bible-reference links.
-- Audio-only parts (see Open Questions).
 - Editing texts through the API: like everything else here, the API is a set of static, generated files.
 
 ## Decisions
@@ -98,8 +100,9 @@ Plain-text sources are converted like this:
 - One or more blank lines (lines with only whitespace) end a paragraph.
 - A single `\n` inside a paragraph becomes `{ lineBreak: true }`.
 - Runs of spaces and tabs inside a line are kept, but trailing whitespace on each line is removed.
-- An empty source produces `content: []`, and the import warns.
-  _Alternative:_ a single `text: string`. That's simpler today, but formatting would then need a second field or a breaking change. Making paragraphs into blocks now is also what timings need (decision 7).
+- A source that is empty after this is an error, unless the part has audio. Then it is an audio-only part (decision 11).
+
+_Alternative:_ a single `text: string`. That's simpler today, but formatting would then need a second field or a breaking change. Making paragraphs into blocks now is also what timings need (decision 7).
 
 ### 6. Forward compatibility
 
@@ -130,18 +133,22 @@ _Alternative:_ timings keyed by character offset. More precise, but nothing prod
 ### 8. Licence and language
 
 `Author` has `id`, `name`, `website?`, `description?`, `imageUrl?` and `numberOfTexts`.
-`AuthorText` has the licence fields from `Translation` (`licenseUrl`, `licenseNotes?`, `licenseNotice?`, `license?`), plus `language` (ISO 639-3, like translations), `textDirection`, `title`, `description?`, `date`, `location`, `authors`, `numberOfParts`, `parts: { number, title?, link }[]`, `firstPartApiLink` and `lastPartApiLink`.
+`AuthorText` has the licence fields from `Translation` (`licenseUrl`, `licenseNotes?`, `licenseNotice?`, `license?`), plus `language`, `additionalLanguages`, `textDirection`, `translationOf`, `translations`, `title`, `description?`, `date`, `location`, `authors`, `numberOfParts`, `parts: { number, title?, link }[]`, `firstPartApiLink` and `lastPartApiLink`. Each entry in `parts` also has `hasText` (decision 11).
 The licence is per text, because one author's works can be licensed in different ways.
+
+**Languages.** `language` is the text's **primary** language: an ISO 639-3 code, like translations use. `additionalLanguages` lists the other languages used in the text, such as a bilingual service or a sermon that quotes Greek and Hebrew at length. It is ordered by how much each language is used and is `[]` when there are none. Its codes SHALL be valid ISO 639-3, unique, and not equal to `language`. `textDirection` describes the primary language. Clients that filter by language SHOULD match texts whose primary language is the one asked for first, then texts that only list it in `additionalLanguages`.
+Languages are set per text, not per part. A conference with parts in different languages can still be one text, with each of those languages in `additionalLanguages`. Marking which language each span is in is left for a future inline formatting item (`{ text, language }`).
+_Alternative:_ one `languages: string[]` whose first entry is the primary. That's more compact, but it's easier to misread than a separate `language`, which also keeps the same field name as `Translation`.
 
 ### 9. Source format and import
 
 ```
 texts/{author}/author.json          { name, website?, description?, imageUrl? }
-texts/{author}/{id}/text.json       { title, language, license…, date?, location?, description?, authors?, parts?: { [n]: { title?, date?, location?, authors? } } }
-texts/{author}/{id}/{n}.txt         plain text of part n (UTF-8)
+texts/{author}/{id}/text.json       { title, language, additionalLanguages?, translationOf?: { authorId, id }, license…, date?, location?, description?, authors?, parts?: { [n]: { title?, date?, location?, authors? } } }
+texts/{author}/{id}/{n}.txt         plain text of part n (UTF-8), left out for an audio-only part
 ```
 
-`authors` in `text.json` is the default credit list for every part, and a part entry can replace it. If neither gives one, the part is credited to the owning author with no role. `pnpm cli import-texts <dir>` checks IDs, part numbering, that each credited author exists, date formats and country codes. It loads everything into the DB in one transaction, and reports problems with the file path and field.
+`authors` in `text.json` is the default credit list for every part, and a part entry can replace it. If neither gives one, the part is credited to the owning author with no role. `pnpm cli import-texts <dir>` checks IDs, part numbering (a part exists when it has a `.txt` or an audio source), that each credited author exists, date formats, country and language codes, and translation links (decision 12). It loads everything into the DB in one transaction, and reports problems with the file path and field.
 A future formatted source would sit next to the `.txt` with another extension (`{n}.md`). Only one source per part is allowed.
 
 ### 10. Storage
@@ -149,13 +156,32 @@ A future formatted source would sit next to the `.txt` with another extension (`
 New Prisma models, following the chapter audio models:
 
 - `Author(id, name, website?, description?, imageUrl?)`
-- `AuthorText(authorId, id, title, language, textDirection, description?, date?, locationJson?, license fields, sha256)` with id `(authorId, id)`
-- `AuthorTextPart(authorId, textId, number, title?, date?, locationJson?, contentJson, sha256)` with id `(authorId, textId, number)`
+- `AuthorText(authorId, id, title, language, additionalLanguagesJson, textDirection, translationOfAuthorId?, translationOfTextId?, description?, date?, locationJson?, license fields, sha256)` with id `(authorId, id)`
+- `AuthorTextPart(authorId, textId, number, title?, date?, locationJson?, contentJson?, sha256)` with id `(authorId, textId, number)`. `contentJson` is null for an audio-only part.
 - `AuthorTextPartCredit(authorId, textId, number, order, creditedAuthorId, role?)` with id `(authorId, textId, number, order)`
 - `AuthorTextPartAudioUrl(authorId, textId, number, audio, url, metadataJson?)`
 - `AuthorTextPartAudioTiming(authorId, textId, number, audio, timingsJson)`
 
-Content is stored as JSON, like chapters. Each author's hash covers their texts, parts, credits, audio sources and timings, so the sync re-uploads only the authors that changed. A credited author's `texts.json` also depends on the texts they contribute to, so those are included in their hash too.
+Content is stored as JSON, like chapters. Each author's hash covers their texts, parts, credits, audio sources and timings, so the sync re-uploads only the authors that changed. A credited author's `texts.json` also depends on the texts they contribute to, so those are included in their hash too. In the same way, an original's hash includes its translations' metadata, because its `texts.json` and part files link to them.
+
+### 11. Audio-only parts
+
+A part SHALL have text, at least one audio, or both. A part with audio but no text is **audio-only**. It is published like any other part, with `hasText: false` and `content: []`. Every part file has `hasText`, so a client can tell "no transcript yet" from a transcript that happens to be empty. Clients show the player without a reader view.
+An audio-only part has no timings files and `thisPartAudioTimings` is `{}`, because timings index `content` blocks. No audio can have `isTranscriptSource: true`, because there is no transcript.
+When a transcript is added later, the part gets `hasText: true`, its `content` and any timings. Its URL doesn't change, so links and bookmarks still work. A text can consist only of audio-only parts. Its `language` is then the language spoken in the recordings.
+_Alternative:_ leave audio-only parts out until they have text. That hides recordings people can already listen to, and it means part numbers would have gaps until the transcripts were done.
+
+### 12. Translations are separate, linked texts
+
+A translation of a text is a text of its own. It has its own ID, primary language, licence and audio, and it may belong to another author, such as a translation ministry. It points back with `translationOf: { authorId, id, link } | null`, where `link` is the original's part 1. The original lists its translations in `translations: { authorId, id, title, language, link }[]`, sorted by `language` then `authorId`, then `id`. The generator derives that list, so the source only declares the link on the translation.
+Rules, checked on import:
+
+- `translationOf` SHALL name an existing text, and that text SHALL NOT itself be a translation. Links always go to the original, so there are no chains.
+- A translation's `language` SHALL differ from the original's `language`.
+- A translation SHALL have the same number of parts as the original, so parts match by number. Each translated part file has `translationOfPartLink` (the original's part with the same number). Each original part file has `translationPartLinks: Record<string, string>`, which maps `{authorId}/{id}` to the matching translated part. Clients use these to switch language while keeping their place.
+- Translators are credited with the usual `authors` and the role `translator`. The original's speakers MAY be credited again with their own roles.
+
+_Alternative:_ language variants inside one text (`/api/t/{author}/{id}/{lang}/{n}.json`). That would force a translation to share the original's owner, licence and parts, and it would change the URL shape the section uses.
 
 ### Future formatting (not part of this change)
 
@@ -170,10 +196,9 @@ Expected additions, all safe under decision 6:
 - **The URL depends on the owner.** Moving a text to another author changes its URL. → The owner is the publishing collection, not a person, so it rarely changes. Redirects are out of scope.
 - **`texts.json` size.** An author with a thousand sermons gives a large file. → Parts are listed with only number, title and link. A per-text file can be added later (decision 1).
 - **Credited authors' hashes depend on other authors' texts.** → Covered by decision 10. A test checks that editing a text re-hashes every author it credits.
+- **Translations that don't match part for part.** A translation that merges or splits parts fails the same-number rule. → That's rare for sermons. If it comes up, part-level links can be made optional later without breaking clients, because they only read the links that are present.
 - **Old SDKs.** Generated SDKs built before this change simply have no texts API. They don't fail on it.
 
 ## Open Questions
 
-- Should a part be allowed to have audio but no text, so it's audio-only until a transcript exists? This design requires text. Allowing audio-only would make `content` empty and leave timings undefined.
-- Should a translated sermon be its own text with a `translationOf: { author, id }` link, or a language variant inside one text? This design assumes its own text, with no link field yet.
-- Is `available_authors.json` the right index name, or should it be `available_texts.json` to match the section?
+- Should a part be able to override the text's languages, like it overrides date and location? This design keeps languages per text (decision 8).

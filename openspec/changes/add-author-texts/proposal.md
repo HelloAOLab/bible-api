@@ -12,19 +12,21 @@ Chapter audio already has a pattern that clients know: a map of audio links on e
     - `GET /api/t/{author}/{id}/{partNumber}.json`: one part of a text, with its content, its authors, audio links and next/previous navigation.
     - `GET /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json`: when each content block starts in one recording of the part.
     - Audio files hosted by the API are served at `https://audio.bible.helloao.org/api/t/{author}/{id}/{partNumber}/audio/{audio}.mp3`, the same layout as chapter audio.
-- A text is one work (a sermon, a talk, an essay, a series) and has one or more parts, numbered `1..N`. A text has an optional **date** and **location** for when and where it was produced. A part can override them, for example a conference that runs over several days.
+- A text is one work (a sermon, a talk, an essay, a series) and has one or more parts, numbered `1..N`. A part has text, audio, or both. An **audio-only** part (`hasText: false`) is published so people can listen before a transcript exists, and it keeps its URL when the transcript is added.
+- Each text has a **primary language** (`language`, ISO 639-3) and a list of **additional languages** used in it (`additionalLanguages`), for bilingual services and similar works.
+- A **translation** is a separate text, which another author may own, with `translationOf` linking back to the original. The original lists its `translations`. Parts link to their counterparts by number, so a reader can switch language and keep their place. A text has an optional **date** and **location** for when and where it was produced. A part can override them, for example a conference that runs over several days.
 - Each text belongs to one **owning author**, who sets its URL. Each part lists its **authors** (one or more, in order, each with an optional role such as `speaker` or `translator`). A text that credits other authors also appears in their `texts.json`, but its files exist only under the owning author.
 - Part content is an array of **blocks**. For now the only block is `paragraph`, which holds plain strings and inline line breaks, made from plain-text sources. The format is built so that headings, formatted spans (bold, italic), footnotes and Bible references can be added later without breaking clients. Clients SHALL ignore block types they don't know and render inline items they don't know as their `text`.
 - Audio is linked like chapter audio: `thisPartAudioLinks` is a map from an audio ID to a URL, and `thisPartAudioTimings` is a map from the same IDs to timing files. Audio sources are declared in data, like `audio-translations.ts`, so either API-hosted or external files can be used.
 - Database tables, a plain-text source format and a CLI import command; generation of the new files; OpenAPI document; regenerated TypeScript, Kotlin and Swift clients; English docs (`docs/reference/texts/README.md`); `CHANGELOG.md`.
 
-Not in this change: formatted text sources (Markdown, HTML, USFM), a simplified (`.simple.json`) format, search indexing (Typesense), linking parts to Bible references, and audio-only parts with no text. See design.md, "Open Questions" and "Future formatting".
+Not in this change: formatted text sources (Markdown, HTML, USFM), a simplified (`.simple.json`) format, search indexing (Typesense), linking parts to Bible references, and per-part language overrides. See design.md, "Open Questions" and "Future formatting".
 
 ## Capabilities
 
 ### New Capabilities
 
-- `author-texts`: the author and text endpoints, the part content format and how it can be extended, crediting several authors, date and location, and audio links and timings for parts.
+- `author-texts`: the author and text endpoints, the part content format and how it can be extended, crediting several authors, date and location, primary and additional languages, audio-only parts, linked translations, and audio links and timings for parts.
 
 ### Modified Capabilities
 

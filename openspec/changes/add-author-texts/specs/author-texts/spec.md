@@ -16,7 +16,7 @@ Each text SHALL belong to exactly one owning author, whose ID is the first segme
 #### Scenario: Listing an author's texts
 
 - **WHEN** a client requests `/api/t/gracechurch/texts.json`
-- **THEN** the response lists each text owned by `gracechurch` with `id`, `title`, `language`, `textDirection`, `date`, `location`, `authors`, licence fields, `numberOfParts`, `parts` (`number`, optional `title`, `link`), `firstPartApiLink` and `lastPartApiLink`
+- **THEN** the response lists each text owned by `gracechurch` with `id`, `title`, `language`, `additionalLanguages`, `textDirection`, `translationOf`, `translations`, `date`, `location`, `authors`, licence fields, `numberOfParts`, `parts` (`number`, optional `title`, `hasText`, `link`), `firstPartApiLink` and `lastPartApiLink`
 
 #### Scenario: Co-authored text is not duplicated
 
@@ -30,7 +30,7 @@ Each text SHALL belong to exactly one owning author, whose ID is the first segme
 
 ### Requirement: Text parts
 
-Each text SHALL have one or more parts numbered `1` to `numberOfParts` with no gaps. `/api/t/{author}/{id}/{partNumber}.json` SHALL return the part. It has `authorId`, `textId`, `number`, an optional `title`, `text` (the text's metadata, without `parts`), `authors`, `date`, `location`, `content`, the audio fields, `thisPartLink`, `nextPartApiLink` and `previousPartApiLink`. `nextPartApiLink` is null on the last part, and `previousPartApiLink` is null on the first.
+Each text SHALL have one or more parts numbered `1` to `numberOfParts` with no gaps. `/api/t/{author}/{id}/{partNumber}.json` SHALL return the part. It has `authorId`, `textId`, `number`, an optional `title`, `text` (the text's metadata, without `parts`), `authors`, `date`, `location`, `hasText`, `content`, the audio fields, `thisPartLink`, `nextPartApiLink` and `previousPartApiLink`. `nextPartApiLink` is null on the last part, and `previousPartApiLink` is null on the first.
 
 #### Scenario: Single-part sermon
 
@@ -39,8 +39,75 @@ Each text SHALL have one or more parts numbered `1` to `numberOfParts` with no g
 
 #### Scenario: Gap in part numbers
 
-- **WHEN** a source text has `1.txt` and `3.txt` but no `2.txt`
+- **WHEN** a source text has `1.txt` and `3.txt`, and part 2 has neither a `.txt` nor an audio source
 - **THEN** the import fails, naming the missing part 2
+
+### Requirement: Audio-only parts
+
+A part SHALL have text, at least one audio, or both. A part with audio and no text (no `.txt` source, or one that is empty after conversion) SHALL be published with `hasText: false`, `content: []`, `thisPartAudioTimings: {}` and no timings files. No audio on that part can have `isTranscriptSource: true`. Every other part SHALL have `hasText: true`. Adding a transcript later SHALL NOT change the part's URL or number.
+
+#### Scenario: Recording without a transcript
+
+- **WHEN** `gracechurch/easter-2024` part 2 has an `original` audio source and no `2.txt`
+- **THEN** `/api/t/gracechurch/easter-2024/2.json` has `hasText: false`, `content: []`, `thisPartAudioLinks.original` set and `thisPartAudioTimings` `{}`, and `texts.json` lists part 2 with `hasText: false`
+
+#### Scenario: Transcript added later
+
+- **WHEN** `2.txt` is added to that text and the API is regenerated
+- **THEN** `/api/t/gracechurch/easter-2024/2.json` has `hasText: true` and the converted `content`, at the same URL
+
+#### Scenario: Part with neither
+
+- **WHEN** a part's `.txt` is empty and the part has no audio
+- **THEN** the import fails, naming the part
+
+#### Scenario: Timings for an audio-only part
+
+- **WHEN** timings are imported for a part with `hasText: false`
+- **THEN** the import fails, because there are no blocks to time
+
+### Requirement: Primary and additional languages
+
+Each text SHALL have `language`, its primary language, and `additionalLanguages`, the other languages used in it, ordered by how much each is used (`[]` when there are none). All codes SHALL be valid ISO 639-3, `additionalLanguages` SHALL have no duplicates, and it SHALL NOT contain `language`. `textDirection` SHALL describe the primary language. Part files SHALL carry the text's languages through `text`.
+
+#### Scenario: Bilingual service
+
+- **WHEN** a sermon is preached mostly in English with Spanish interpretation in the transcript, and `text.json` has `"language": "eng", "additionalLanguages": ["spa"]`
+- **THEN** `texts.json` reports `language` `eng`, `additionalLanguages` `["spa"]` and `textDirection` `ltr`
+
+#### Scenario: Primary language repeated
+
+- **WHEN** `text.json` has `"language": "eng", "additionalLanguages": ["eng", "heb"]`
+- **THEN** the import fails, naming the repeated code
+
+#### Scenario: Unknown language code
+
+- **WHEN** `additionalLanguages` contains `xx`
+- **THEN** the import fails, naming the code
+
+### Requirement: Translations link to their original
+
+A translation of a text SHALL be a separate text, which can be owned by any author, with `translationOf: { authorId, id, link }` pointing to the original (`link` is the original's part 1). Texts that aren't translations SHALL have `translationOf: null`. Each original SHALL list its translations in `translations: { authorId, id, title, language, link }[]`, sorted by `language`, then `authorId`, then `id`. This list is derived from the translations' links. `translationOf` SHALL name an existing text that is not itself a translation. The translation's `language` SHALL differ from the original's. The translation SHALL have the same number of parts as the original. Each translated part file SHALL have `translationOfPartLink` to the original part with the same number. Each original part file SHALL have `translationPartLinks`, which maps `{authorId}/{id}` to the matching translated part (`{}` when there are none).
+
+#### Scenario: Spanish translation by another ministry
+
+- **WHEN** `traducciones/pascua-2024` has `"language": "spa"` and `"translationOf": { "authorId": "gracechurch", "id": "easter-2024" }`
+- **THEN** its `translationOf.link` is `/api/t/gracechurch/easter-2024/1.json`, `gracechurch`'s `texts.json` lists it in `easter-2024`'s `translations`, `/api/t/traducciones/pascua-2024/2.json` has `translationOfPartLink` `/api/t/gracechurch/easter-2024/2.json`, and `/api/t/gracechurch/easter-2024/2.json` has `translationPartLinks` `{ "traducciones/pascua-2024": "/api/t/traducciones/pascua-2024/2.json" }`
+
+#### Scenario: Translation of a translation
+
+- **WHEN** a text's `translationOf` names `traducciones/pascua-2024`, which is itself a translation
+- **THEN** the import fails and asks for the link to point at `gracechurch/easter-2024`
+
+#### Scenario: Part count mismatch
+
+- **WHEN** the original has 3 parts and the translation has 2
+- **THEN** the import fails, naming both texts and both counts
+
+#### Scenario: Same language as the original
+
+- **WHEN** a translation's `language` equals the original's
+- **THEN** the import fails
 
 ### Requirement: Many authors per part
 
@@ -129,7 +196,7 @@ For each audio that has timings, the API SHALL serve `/api/t/{author}/{id}/{part
 
 ### Requirement: Documented and typed like the other sections
 
-The OpenAPI document SHALL describe every new endpoint and schema (`Author`, `AuthorCredit`, `AuthorText`, `AuthorTextLocation`, `AuthorTextPart`, `AuthorTextContent`, `AuthorTextParagraph`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`). The TypeScript, Kotlin and Swift clients SHALL be regenerated, with helpers to fetch authors, an author's texts, a part and a part's timings. English reference docs SHALL be added at `docs/reference/texts/README.md` with request examples and a full example part.
+The OpenAPI document SHALL describe every new endpoint and schema (`Author`, `AuthorCredit`, `AuthorText`, `AuthorTextLocation`, `AuthorTextTranslationLink`, `AuthorTextPart`, `AuthorTextContent`, `AuthorTextParagraph`, `AuthorTextPartAudioLinks`, `AuthorTextPartAudio`, `AuthorTextPartAudioTimings`). The TypeScript, Kotlin and Swift clients SHALL be regenerated, with helpers to fetch authors, an author's texts, a part and a part's timings. English reference docs SHALL be added at `docs/reference/texts/README.md` with request examples and a full example part.
 
 #### Scenario: Client fetch
 
