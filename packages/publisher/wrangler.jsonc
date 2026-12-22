@@ -39,7 +39,7 @@
         "DASHBOARD_URL": "https://free-use-bible-api.seedbible.io",
         "INVITE_FROM": "Free Use Bible API <bible@helloao.org>",
         // The AWS region where the address above is verified in SES, such as us-east-1.
-        "SES_REGION": "",
+        "SES_REGION": "us-east-1",
         // The bucket that the API is served from. In the CLI's sync config, it's the destination `s3://{bucket}`.
         "S3_BUCKET": "ao-bible-api-staging",
         "S3_REGION": "us-east-1",
