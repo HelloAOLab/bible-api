@@ -1,0 +1,237 @@
+import { buildIndex, type CompleteTranslation } from './build.js';
+import { buildKey, decodeCore } from './format.js';
+import { parseQuery } from './query.js';
+import { gunzip, search, type IndexStorage } from './search.js';
+import { tokenize } from './tokenize.js';
+import { getVerseText } from './verse-text.js';
+
+function createIndex(verses: string[], secondBook: string[] = []) {
+    const book = (id: string, texts: string[]) => ({
+        id,
+        name: id,
+        chapters: [
+            {
+                chapter: {
+                    number: 1,
+                    content: [
+                        { type: 'heading', content: ['heading'] },
+                        ...texts.map((text, i) => ({
+                            type: 'verse',
+                            number: i + 1,
+                            content: [text],
+                        })),
+                    ],
+                },
+            },
+        ],
+    });
+    const input: CompleteTranslation = {
+        translation: {
+            id: 'test',
+            name: 'Test',
+            language: 'eng',
+            textDirection: 'ltr',
+        },
+        books: [book('GEN', verses), book('EXO', secondBook)],
+    };
+    const { manifest, files } = buildIndex(input);
+    const data = new Map(files.map((f) => [f.key, new Uint8Array(f.data)]));
+    const reads: string[] = [];
+    const storage: IndexStorage = {
+        async get(key) {
+            return data.get(key)?.slice().buffer ?? null;
+        },
+        async getRange(key, offset, length) {
+            reads.push(key);
+            return data.get(key)!.slice(offset, offset + length).buffer;
+        },
+    };
+    const find = async (
+        query: string,
+        options: { book?: number; limit?: number; offset?: number } = {}
+    ) => {
+        const core = decodeCore(
+            await gunzip(
+                (await storage.get(
+                    buildKey('test', manifest.build, 'core.bin')
+                ))!
+            )
+        );
+        return await search(storage, core, manifest.build, {
+            clauses: parseQuery(query),
+            limit: 20,
+            offset: 0,
+            ...options,
+        });
+    };
+    const verseNumbers = async (query: string) =>
+        (await find(query)).results.map((r) => r.verse).sort((a, b) => a - b);
+    return { find, verseNumbers, reads, manifest };
+}
+
+const terms = (text: string) => tokenize(text).map((t) => t.term);
+
+describe('tokenize()', () => {
+    it.each([
+        [
+            'case and punctuation',
+            'In the beginning, GOD',
+            'in the beginning god',
+        ],
+        ['Latin accents', 'Où êtes-vous', 'ou etes vous'],
+        ['Greek accents and final sigma', 'ὁ Λόγος', 'ο λογοσ'],
+        ['Hebrew points', 'בְּרֵאשִׁ֖ית', 'בראשית'],
+        ['Arabic vowels and alef wasla', 'ٱللهُ', 'الله'],
+        ['Hindi vowel signs are kept', 'परमेश्वर ने', 'परमेश्वर ने'],
+    ])('should normalize %s', (_, text, expected) => {
+        expect(terms(text)).toEqual(expected.split(' '));
+    });
+
+    it('should split unspaced scripts into pairs, across punctuation', () => {
+        expect(terms('起初，神')).toEqual(['起初', '初神', '神']);
+    });
+
+    it('should keep the marks of Japanese and Thai', () => {
+        expect(terms('がき')).toEqual(['がき', 'き']);
+        expect(terms('ที่')).toEqual(['ที่']);
+    });
+
+    it('should record ranges in the original text', () => {
+        const text = '“Où”, dit-il';
+        expect(tokenize(text).map((t) => text.slice(t.start, t.end))).toEqual([
+            'Où',
+            'dit',
+            'il',
+        ]);
+    });
+});
+
+describe('getVerseText()', () => {
+    it('should put spaces back between parts', () => {
+        expect(
+            getVerseText([
+                { text: 'He gave' },
+                'His one',
+                { noteId: 1 },
+                'Son',
+                { noteId: 2 },
+                ', that',
+                { heading: 'Heading' },
+                '“everyone',
+            ])
+        ).toBe('He gave His one Son, that “everyone');
+    });
+
+    it('should put poem lines and line breaks on their own line', () => {
+        expect(
+            getVerseText([
+                { text: 'one', poem: 1 },
+                { text: 'two', poem: 2 },
+                { lineBreak: true },
+                'three',
+            ])
+        ).toBe('one\ntwo\nthree');
+    });
+
+    it('should not put spaces in Chinese', () => {
+        expect(getVerseText(['结十二样', { noteId: 1 }, '果子'])).toBe(
+            '结十二样果子'
+        );
+    });
+});
+
+describe('search()', () => {
+    const english = createIndex(
+        [
+            'Love your enemies',
+            'Your love for the enemies of God',
+            'The loving kindness of God’s people',
+            'Nothing here',
+        ],
+        ['God is love']
+    );
+
+    it('should find verses that have every word in any order', async () => {
+        const { total, results } = await english.find('love your enemies');
+        expect(total).toBe(2);
+        expect(results.map((r) => r.verse)).toEqual([1, 2]);
+        expect(results[0]).toMatchObject({
+            book: 'GEN',
+            chapter: 1,
+            text: 'Love your enemies',
+            highlights: [
+                [0, 4],
+                [5, 9],
+                [10, 17],
+            ],
+        });
+    });
+
+    it('should support phrases', async () => {
+        expect(await english.verseNumbers('"love your"')).toEqual([1]);
+        expect(await english.verseNumbers("God's")).toEqual([3]);
+    });
+
+    it('should support wildcards', async () => {
+        expect(await english.verseNumbers('lov* kindness')).toEqual([3]);
+    });
+
+    it('should filter by book and page through results', async () => {
+        expect((await english.find('love', { book: 1 })).results).toMatchObject(
+            [{ book: 'EXO', verse: 1 }]
+        );
+        const all = await english.find('love');
+        const second = await english.find('love', { limit: 1, offset: 1 });
+        expect(second.total).toBe(3);
+        expect(second.results).toEqual([all.results[1]]);
+    });
+
+    it('should not read anything when a word is not in the vocabulary', async () => {
+        const before = english.reads.length;
+        expect((await english.find('love zebra')).total).toBe(0);
+        expect((await english.find('lo')).total).toBe(0);
+        expect(english.reads.length).toBe(before);
+    });
+
+    it('should find Chinese text of any length', async () => {
+        const chinese = createIndex([
+            '起初，神创造天地。',
+            '耶和华神说',
+            '这是耶稣',
+            '敬拜 神， 说',
+        ]);
+        expect(await chinese.verseNumbers('神')).toEqual([1, 2, 4]);
+        expect(await chinese.verseNumbers('耶稣')).toEqual([3]);
+        expect(await chinese.verseNumbers('起初神创造')).toEqual([1]);
+        expect(await chinese.verseNumbers('耶神')).toEqual([]);
+        const { results } = await chinese.find('神', { limit: 4 });
+        for (const { text, highlights } of results) {
+            expect(highlights.map(([s, e]) => text.slice(s, e))).toEqual([
+                '神',
+            ]);
+        }
+    });
+
+    it('should find Korean words that have a particle attached', async () => {
+        const korean = createIndex(['태초에 하나님이 천지를 창조하시니라']);
+        expect(await korean.verseNumbers('하나님')).toEqual([1]);
+    });
+
+    it('should find verses past the first text chunk', async () => {
+        const many = createIndex(
+            Array.from({ length: 300 }, (_, i) => `verse n${i + 1}`)
+        );
+        expect((await many.find('n290')).results).toMatchObject([
+            { verse: 290, text: 'verse n290' },
+        ]);
+    });
+
+    it('should name builds after their content', () => {
+        expect(createIndex(['a']).manifest).toEqual(
+            createIndex(['a']).manifest
+        );
+        expect(createIndex(['a']).manifest.build).not.toBe(
+            createIndex(['b']).manifest.build
+        );
+    });
+});

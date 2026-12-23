@@ -1,0 +1,20 @@
+{
+    "name": "@helloao/bible-search-worker",
+    "version": "0.0.1",
+    "private": true,
+    "description": "Proof of concept: full text search over the Free Use Bible API on a Cloudflare Worker",
+    "type": "module",
+    "license": "MIT",
+    "scripts": {
+        "build:index": "tsx ./scripts/build-index.ts",
+        "upload:local": "tsx ./scripts/upload-index.ts --local",
+        "upload:remote": "tsx ./scripts/upload-index.ts --remote",
+        "dev": "wrangler dev",
+        "deploy": "wrangler deploy",
+        "typecheck": "tsc --noEmit -p ./tsconfig.json"
+    },
+    "devDependencies": {
+        "tsx": "^4.19.1",
+        "wrangler": "^4.40.0"
+    }
+}

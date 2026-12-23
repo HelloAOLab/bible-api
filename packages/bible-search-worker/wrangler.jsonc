@@ -1,0 +1,14 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "bible-search",
+    "main": "src/worker.ts",
+    "compatibility_date": "2026-10-01",
+    "workers_dev": true,
+    // Holds the files that `pnpm build:index` generates. Create it with:
+    //   wrangler r2 bucket create bible-search-index
+    "r2_buckets": [
+        { "binding": "SEARCH_INDEX", "bucket_name": "bible-search-index" },
+    ],
+    // Request logs contain the search query, so logging is left off.
+    "observability": { "enabled": false },
+}
