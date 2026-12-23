@@ -58,7 +58,7 @@
         "PUBLISHER_URL": "https://fubapi-publisher-staging.ao-lab.workers.dev",
         // Where invite links point to.
         "DASHBOARD_URL": "https://free-use-bible-api.seedbible.io",
-        "INVITE_FROM": "Free Use Bible API <bible@helloao.org>",
+        "INVITE_FROM": "Free Use Bible API <no-reply@helloao.org>",
         // The AWS region where the address above is verified in SES, such as us-east-1.
         "SES_REGION": "us-east-1",
         // The bucket that the API is served from. In the CLI's sync config, it's the destination `s3://{bucket}`.
