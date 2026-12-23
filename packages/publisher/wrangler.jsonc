@@ -53,7 +53,7 @@
         "SUPABASE_URL": "https://zqgvdgogtsovannbbtfk.supabase.co",
         // Public, unlike the secret key: "sb_publishable_…" in Supabase's API key settings. People can't sign in to connect
         // an MCP client without it.
-        "SUPABASE_PUBLISHABLE_KEY": "",
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_JGcPcaB3HeGmkMwiHkCckA_iFMdJvr_",
         // Where this Worker is. MCP clients get tokens for exactly this address.
         "PUBLISHER_URL": "https://fubapi-publisher-staging.ao-lab.workers.dev",
         // Where invite links point to.
