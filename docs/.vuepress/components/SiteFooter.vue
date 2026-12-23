@@ -31,6 +31,8 @@ const madeWith = computed(() =>
 
 const aoLabLogo = withBase('/ao_lab_logo.png');
 const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
+const badge = withBase('/badges/free-use-ecosystem-footer-black.svg');
+const badgeDark = withBase('/badges/free-use-ecosystem-footer-white.svg');
 </script>
 
 <template>
@@ -73,6 +75,22 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             </svg>
                         </a>
                     </div>
+                    <RouteLink class="foot-badge" :to="localePage('/badges/')">
+                        <img
+                            class="light-only"
+                            :src="badge"
+                            alt="Part of the Free Use Ecosystem"
+                            width="181"
+                            height="24"
+                        />
+                        <img
+                            class="dark-only"
+                            :src="badgeDark"
+                            alt="Part of the Free Use Ecosystem"
+                            width="181"
+                            height="24"
+                        />
+                    </RouteLink>
                 </div>
                 <div class="foot-reach">
                     <p class="lbl2">{{ labels.footer.contributePrompt }}</p>
@@ -94,7 +112,7 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                     <ul>
                         <li>
                             <RouteLink
-                                :to="localePath('/guide/getting-started.html')"
+                                :to="localePath('/guide/getting-started/')"
                                 >{{ labels.footer.quickStart }}</RouteLink
                             >
                         </li>
@@ -114,15 +132,14 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink :to="localePath('/sdks/mcp.html')">{{
+                            <RouteLink :to="localePage('/sdks/mcp/')">{{
                                 labels.footer.mcp
                             }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink
-                                :to="localePath('/guide/downloads.html')"
-                                >{{ labels.footer.downloads }}</RouteLink
-                            >
+                            <RouteLink :to="localePath('/guide/downloads/')">{{
+                                labels.footer.downloads
+                            }}</RouteLink>
                         </li>
                         <li>
                             <a :href="ISSUES_URL">{{
@@ -144,7 +161,7 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             <RouteLink
                                 :to="
                                     localePath(
-                                        '/reference/translations/standard.html#get-the-audio-timings-for-a-chapter'
+                                        '/reference/translations/standard/#get-the-audio-timings-for-a-chapter'
                                     )
                                 "
                                 >{{ labels.footer.audio }}</RouteLink
@@ -169,8 +186,13 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink :to="localePage('/compare.html')">{{
+                            <RouteLink :to="localePage('/compare/')">{{
                                 labels.footer.compare
+                            }}</RouteLink>
+                        </li>
+                        <li>
+                            <RouteLink :to="localePage('/badges/')">{{
+                                labels.footer.badge
                             }}</RouteLink>
                         </li>
                     </ul>
@@ -195,13 +217,12 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                             >
                         </li>
                         <li>
-                            <RouteLink
-                                :to="localePage('/free-use-fund.html')"
-                                >{{ labels.footer.freeUseFund }}</RouteLink
-                            >
+                            <RouteLink :to="localePage('/free-use-fund/')">{{
+                                labels.footer.freeUseFund
+                            }}</RouteLink>
                         </li>
                         <li>
-                            <RouteLink :to="localePage('/support.html')">{{
+                            <RouteLink :to="localePage('/support/')">{{
                                 labels.footer.support
                             }}</RouteLink>
                         </li>
@@ -223,11 +244,11 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
                     <img class="dark-only" :src="aoLabLogoDark" alt="AO Lab" />
                 </a>
                 <span class="foot-terms">
-                    <RouteLink :to="localePage('/privacy.html')">{{
+                    <RouteLink :to="localePage('/privacy/')">{{
                         labels.footer.privacy
                     }}</RouteLink>
                     &middot;
-                    <RouteLink :to="localePage('/terms.html')">{{
+                    <RouteLink :to="localePage('/terms/')">{{
                         labels.footer.terms
                     }}</RouteLink>
                 </span>
@@ -324,6 +345,16 @@ const aoLabLogoDark = withBase('/ao_lab_logo_dark.png');
         width: 18px;
         height: 18px;
         fill: currentColor;
+    }
+    .foot-badge {
+        display: inline-block;
+        margin-top: 22px;
+    }
+    .foot-badge img {
+        display: block;
+    }
+    .foot-badge:hover {
+        opacity: 0.7;
     }
     .foot-reach {
         display: flex;

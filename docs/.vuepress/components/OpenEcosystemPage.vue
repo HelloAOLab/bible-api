@@ -155,8 +155,7 @@ onBeforeUnmount(() => io?.disconnect());
                         </li>
                     </ol>
                     <p class="fw-more">
-                        <RouteLink
-                            :to="localePage('/open-ecosystem-flywheel.html')"
+                        <RouteLink :to="localePage('/open-ecosystem-flywheel/')"
                             >{{ labels.home.flywheelLink }}
                             <span aria-hidden="true">&rarr;</span></RouteLink
                         >
@@ -226,7 +225,7 @@ onBeforeUnmount(() => io?.disconnect());
                         <div class="cta">
                             <RouteLink
                                 class="btn primary"
-                                :to="localePage('/free-use-fund.html')"
+                                :to="localePage('/free-use-fund/')"
                                 >{{ o.fundLink }}
                                 <span aria-hidden="true"
                                     >&rarr;</span
@@ -245,7 +244,7 @@ onBeforeUnmount(() => io?.disconnect());
                             <h3>{{ labels.home.buildTitle }}</h3>
                             <RouteLink
                                 class="btn"
-                                :to="localePath('/guide/getting-started.html')"
+                                :to="localePath('/guide/getting-started/')"
                             >
                                 {{ labels.home.quickStart }}
                                 <span aria-hidden="true">&rarr;</span>

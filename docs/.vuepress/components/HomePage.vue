@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouteLink, usePageFrontmatter, usePageLang } from 'vuepress/client';
+import {
+    RouteLink,
+    usePageFrontmatter,
+    usePageLang,
+    withBase,
+} from 'vuepress/client';
 import SiteFooter from './SiteFooter.vue';
 import SupportWall from './SupportWall.vue';
 import TestimonyRiver from './TestimonyRiver.vue';
@@ -353,7 +358,7 @@ onBeforeUnmount(() => {
                     <div class="cta">
                         <RouteLink
                             class="btn primary"
-                            :to="localePath('/guide/getting-started.html')"
+                            :to="localePath('/guide/getting-started/')"
                         >
                             {{ labels.home.quickStart }}
                             <span aria-hidden="true">&rarr;</span>
@@ -408,7 +413,7 @@ onBeforeUnmount(() => {
                         </h2>
                         <RouteLink
                             class="btn primary cause-cta"
-                            :to="localePage('/support.html')"
+                            :to="localePage('/support/')"
                         >
                             {{ labels.home.support }}
                             <span aria-hidden="true">&rarr;</span>
@@ -416,7 +421,7 @@ onBeforeUnmount(() => {
                     </div>
                     <TestimonyRiver />
                     <SupportWall
-                        :fund-link="localePage('/free-use-fund.html')"
+                        :fund-link="localePage('/free-use-fund/')"
                         show-note
                     />
                 </div>
@@ -454,7 +459,7 @@ onBeforeUnmount(() => {
                             class="card"
                             :to="
                                 localePath(
-                                    '/reference/translations/standard.html#get-the-audio-timings-for-a-chapter'
+                                    '/reference/translations/standard/#get-the-audio-timings-for-a-chapter'
                                 )
                             "
                         >
@@ -558,7 +563,7 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
                     <p class="tiny-link">
-                        <RouteLink :to="localePage('/compare.html')">
+                        <RouteLink :to="localePage('/compare/')">
                             {{ labels.home.compareFullLink }} &rarr;
                         </RouteLink>
                     </p>
@@ -723,11 +728,47 @@ onBeforeUnmount(() => {
                     </ol>
                     <p class="fw-more">
                         <RouteLink
-                            :to="localePage('/open-ecosystem-flywheel.html')"
+                            :to="localePage('/open-ecosystem-flywheel/')"
                             >{{ labels.home.flywheelLink }}
                             <span aria-hidden="true">&rarr;</span></RouteLink
                         >
                     </p>
+                </div>
+            </section>
+
+            <section class="section badge" aria-labelledby="badge-title">
+                <div class="shell">
+                    <h2 id="badge-title">
+                        {{ labels.home.badgeTitle }}
+                    </h2>
+                    <p>{{ labels.home.badgeBody }}</p>
+                    <!-- The badge's text is on the image in every language. -->
+                    <img
+                        class="light-only"
+                        :src="
+                            withBase('/badges/free-use-ecosystem-full-black.svg')
+                        "
+                        alt="Part of the Free Use Ecosystem"
+                        width="289"
+                        height="64"
+                    />
+                    <img
+                        class="dark-only"
+                        :src="
+                            withBase('/badges/free-use-ecosystem-full-white.svg')
+                        "
+                        alt="Part of the Free Use Ecosystem"
+                        width="289"
+                        height="64"
+                    />
+                    <div class="cta">
+                        <RouteLink
+                            class="btn secondary"
+                            :to="localePage('/badges/')"
+                            >{{ labels.home.badgeLink }}
+                            <span aria-hidden="true">&rarr;</span></RouteLink
+                        >
+                    </div>
                 </div>
             </section>
 
@@ -738,7 +779,7 @@ onBeforeUnmount(() => {
                             <h3>{{ labels.home.buildTitle }}</h3>
                             <RouteLink
                                 class="btn"
-                                :to="localePath('/guide/getting-started.html')"
+                                :to="localePath('/guide/getting-started/')"
                             >
                                 {{ labels.home.quickStart }}
                                 <span aria-hidden="true">&rarr;</span>
@@ -1700,6 +1741,36 @@ onBeforeUnmount(() => {
         font-weight: 700;
         letter-spacing: -0.015em;
     }
+    /* ---------- the badge ---------- */
+    .badge {
+        text-align: center;
+    }
+    .badge img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 36px auto 0;
+    }
+    .badge h2 {
+        text-wrap: balance;
+        margin: 0;
+        font-size: clamp(30px, 4vw, 44px);
+        letter-spacing: -0.04em;
+        line-height: 1.1;
+    }
+    .badge p {
+        max-width: 620px;
+        margin: 16px auto 0;
+        font-size: 18px;
+        line-height: 1.6;
+        color: var(--text-2);
+        text-wrap: balance;
+    }
+    // the badge section above already sets the gap
+    .badge + .build {
+        padding-top: 0;
+    }
+
     .fw-more {
         margin: clamp(30px, 4.4vh, 44px) 0 0;
         font-size: 15px;

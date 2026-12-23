@@ -1,3 +1,5 @@
+import { preprocessUsfm, ScanBudget } from './usfm-preprocessing.js';
+
 // Converts USFM to USX, so that both formats go through the same parser (see usx-parser.ts).
 //
 // It follows BibleMultiConverter's USFM importer and USX3 exporter, which is what translations used to be converted with.
@@ -69,42 +71,6 @@ const MARKER = new RegExp(`\\\\([^\\\\*${WHITESPACE}]*)(\\*?)`, 'gu');
 const VERSE_NUMBER = /^(\d+)[a-z]?(?:[-–,]\u200f?\d+[a-z]?)*(?![\p{L}\p{N}])/u;
 const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e]/g;
 
-const IMPLIED_QUOTES = /\[([’”'"\u2009\u200a\u202f ]+)\]/g;
-const CHAPTER_END =
-    /(?:\s|\\\+?[a-z]+\d*\*|\\(?:p|m|nb|b|q\d*|pi\d*|mi|li\d*|pmo)(?![a-z0-9*]))*(?:\\c\s|$)/y;
-
-/**
- * Replaces the bracketed groups of closing quotation marks (e.g. `[’’]` or `[”]`) at the end of chapters, along with the
- * spaces before them. The Berean Standard Bible has them where a speech goes on in the next chapter, to show where the
- * quotation would close. Readers see them as stray brackets.
- *
- * Only whitespace, closing character markers (e.g. `\wj*`) and paragraph markers without text (e.g. `\p`) may come
- * between a group and the next chapter or the end of the file.
- */
-export function replaceImpliedQuotes(
-    usfm: string,
-    replacement: (match: string) => string
-): string {
-    let result = '';
-    let copied = 0;
-    for (const match of usfm.matchAll(IMPLIED_QUOTES)) {
-        const [group, quotes = ''] = match;
-        const end = match.index + group.length;
-        CHAPTER_END.lastIndex = end;
-        if (!/[’”'"]/.test(quotes) || !CHAPTER_END.test(usfm)) {
-            continue;
-        }
-        let start = match.index;
-        while (start > copied && ' \t\u00a0'.includes(usfm.charAt(start - 1))) {
-            start -= 1;
-        }
-        result +=
-            usfm.slice(copied, start) + replacement(usfm.slice(start, end));
-        copied = end;
-    }
-    return result + usfm.slice(copied);
-}
-
 /**
  * Converts a USFM file to USX.
  * @param usfm The contents of the file.
@@ -112,15 +78,20 @@ export function replaceImpliedQuotes(
  * @throws If a chapter or verse has no number, or a verse has no chapter. The message starts with "(line, column, marker)".
  */
 export function usfmToUsx(usfm: string): string | null {
-    return new Converter(
-        // With the same length, so that errors have the right position.
-        replaceImpliedQuotes(usfm, (match) => ' '.repeat(match.length))
-    ).convert();
+    const preprocessed = preprocessUsfm(usfm, new ScanBudget(MAX_SCANS));
+    try {
+        return new Converter(preprocessed).convert();
+    } catch (error) {
+        // The preprocessing moves things, but not the numbers. So the original has the same problem, at the right position.
+        new Converter(usfm).convert();
+        throw error;
+    }
 }
 
 /** Far more than real files need. They keep damaged files from using up the time and memory. */
 const MAX_VERSE_NUMBER = 999;
 const MAX_STYLES = 40;
+const MAX_SCANS = 20_000_000;
 
 /** An open character style or note. */
 interface Style {

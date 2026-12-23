@@ -136,6 +136,22 @@ describe('usfmToUsx()', () => {
         });
     });
 
+    it('should keep words of Jesus around other markers and across verses', () => {
+        const wj = (text: string) => ({ text, wordsOfJesus: true });
+        expect(
+            verses('\\p\n\\v 16 \\wj He gave \\add His\\add* only Son.\\wj* So')
+        ).toEqual([[16, [wj('He gave His only Son.'), 'So']]]);
+        expect(
+            verses(
+                '\\p \\wj \\v 16 “My teaching”\\wj* he said. \\wj “Sent \\add me\\add*. \\v 17 If (\\ref a|GEN 1\\ref*) \\add any\\add*. \\v 18 One”\\wj*'
+            )
+        ).toEqual([
+            [16, [wj('“My teaching”'), 'he said.', wj('“Sent me.')]],
+            [17, [wj('If (a) any.')]],
+            [18, [wj('One”')]],
+        ]);
+    });
+
     it.each([
         ['\\fr 1:1 \\ft Text', 'Text'],
         ['\\fr 1:1-3 \\ft Text', 'Text'],
@@ -250,9 +266,9 @@ describe('usfmToUsx()', () => {
             '(3, 1, \\v) "99999" is not a verse number!',
         ],
         [
-            // Implied quotes don't move it.
-            '\\id GEN\n\\c 1\n\\v 1 a [”]\\c x',
-            '(3, 11, \\c) The first word token after a chapter marker must be parsable to an integer!',
+            // The preprocessing doesn't move it.
+            '\\id GEN\n\\c 1\n\\v 1 \\wj a \\add b\\add*\\wj* [”]\\c x',
+            '(3, 31, \\c) The first word token after a chapter marker must be parsable to an integer!',
         ],
         [
             `\\id GEN\n\\c 1\n\\v 1 ${'\\+add '.repeat(50)}`,
@@ -284,7 +300,7 @@ describe('usfmToUsx()', () => {
         ].map((file) =>
             generateDataset([{ ...file, metadata }], new DOMParser() as any)
         );
-        expect(usfm!.translations[0]!.books[0]!.chapters).toHaveLength(2);
+        expect(usfm!.translations[0]!.books[0]!.chapters).toHaveLength(3);
         expect(usfm!.translations).toEqual(usx!.translations);
     });
 });

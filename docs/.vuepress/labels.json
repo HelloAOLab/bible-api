@@ -178,6 +178,9 @@
             "next": "The next builder starts further ahead"
         },
         "flywheelLink": "See how the flywheel works",
+        "badgeTitle": "Show your support for free use.",
+        "badgeBody": "Let people know you use and promote free, open resources for global Christianity.",
+        "badgeLink": "Add a badge",
         "buildTitle": "Let’s start building.",
         "newsletterPrompt": "Want to stay in the loop?",
         "newsletterLink": "Sign up for the newsletter",
@@ -252,6 +255,7 @@
         "commentaries": "Bible commentaries",
         "datasets": "Bible data sets",
         "seedBible": "Seed Bible & extensions",
+        "badge": "Support badge",
         "compare": "Compare Bible APIs",
         "discordShort": "Discord",
         "newsletterShort": "Newsletter",
@@ -677,6 +681,44 @@
         "codeAsk": "Want to build on the code?",
         "codeLink": "The API on GitHub",
         "codeBody": "The Free Use Bible API is MIT licensed."
+    },
+    "badges": {
+        "title": "Show your support\nfor free use.",
+        "sub": "Free, open resources go further when more people use them and pass them on. If that’s what you do, add a badge.",
+        "pickerLabel": "Choose a badge",
+        "style": "Style",
+        "styles": {
+            "full": "Full",
+            "footer": "Footer",
+            "readme": "README",
+            "seal": "Seal"
+        },
+        "uses": {
+            "full": "For home pages and about pages.",
+            "footer": "For website footers and small spaces.",
+            "readme": "For a row of badges on GitHub or npm.",
+            "seal": "For logo grids, slides and stickers. Keep it at least 80 pixels wide."
+        },
+        "fill": "Fill",
+        "fills": {
+            "solid": "Solid",
+            "transparent": "Transparent"
+        },
+        "background": "Your background",
+        "backgrounds": {
+            "light": "Light",
+            "dark": "Dark",
+            "both": "Matches the visitor’s light/dark setting"
+        },
+        "copyHtml": "Copy HTML",
+        "copyMarkdown": "Copy Markdown",
+        "downloadSvg": "Download SVG",
+        "copied": "Copied",
+        "copyFailed": "Copy failed",
+        "whoTitle": "What is the Free Use Ecosystem?",
+        "whoBody": "The Free Use Ecosystem is everyone who uses and promotes free, open technology and resources for the benefit of global Christianity. You might be a developer, a translator, a church or a ministry.",
+        "whoNote": "There’s nothing to apply for. If that describes you, add the badge. It doesn’t mean that AO Lab, the nonprofit behind the Free Use Bible API, made, reviewed or endorsed your work.",
+        "ecosystemLink": "See what we’re building together"
     },
     "privacy": {
         "title": "Privacy Policy",

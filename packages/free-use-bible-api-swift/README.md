@@ -132,7 +132,7 @@ Only some chapters have audio timings. The keys of a chapter's `thisChapterAudio
 -   `getVerseOfTheDay(date:seed:category:dataset:)` - gets the verse of the day for a date (today by default) from the `verse-of-the-day` dataset. The date is a `YYYY-MM-DD` string or a `Date` (its calendar date in the current time zone is used).
 -   `pickVerseOfTheDay(_:date:seed:category:holidays:)` - picks the verse of the day from a list of verses you already have, such as the `verses` and `holidays` from `getDatasetVerses(dataset:)`.
 
-The verse is picked by the [Verse of the Day Convention](https://bible.helloao.org/docs/reference/datasets/verse-of-the-day-convention.html), so every SDK picks the same verse on the same day. The same date always gives the same verse, a verse doesn't repeat within a calendar year, and holidays (such as Christmas and Resurrection Sunday) get verses of their own. Pass a `seed` (such as the name of your app) to get a different order with the same guarantees.
+The verse is picked by the [Verse of the Day Convention](https://bible.helloao.org/docs/reference/datasets/verse-of-the-day-convention/), so every SDK picks the same verse on the same day. The same date always gives the same verse, a verse doesn't repeat within a calendar year, and holidays (such as Christmas and Resurrection Sunday) get verses of their own. Pass a `seed` (such as the name of your app) to get a different order with the same guarantees.
 
 ### Word Annotations
 

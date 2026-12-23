@@ -13,7 +13,7 @@ import { execFile as execFileCallback } from 'child_process';
 import { promisify } from 'util';
 import { confirm, input } from '@inquirer/prompts';
 import { log } from '@helloao/tools';
-import { replaceImpliedQuotes } from '@helloao/tools/parser/usfm-to-usx.js';
+import { preprocessUsfm } from '@helloao/tools/parser/usfm-preprocessing.js';
 
 const execFile = promisify(execFileCallback);
 
@@ -105,7 +105,7 @@ export async function promptForBibleMultiConverter(): Promise<string | null> {
  * Increase this when preprocessUsfm() changes so that fetchers that skip unchanged sources
  * (e.g. fetchBsbTranslation()) convert them again.
  */
-export const USFM_PREPROCESSING_VERSION = 2;
+export const USFM_PREPROCESSING_VERSION = 3;
 
 /**
  * Determines whether a source that was converted to USX3 with the given preprocessing version needs to be converted again,
@@ -119,39 +119,9 @@ export function isUsfmPreprocessingOutdated(
 }
 
 /**
- * Matches a USFM 3 reference (`\\ref TEXT|TARGET\\ref*`), including the nested form (`\\+ref ...\\+ref*`).
- * Group 1 is the "+" of a nested marker, group 2 is the display text, and group 3 is the optional link target
- * (e.g. `PSA 91:11-12` or `loc="PSA 91:11-12"`).
- */
-const USFM_REF_REGEX =
-    /\\(\+?)ref\s((?:(?!\\\+?ref\*)[^|])*?)(?:\|((?:(?!\\\+?ref\*)[\s\S])*?))?\\\1ref\*/g;
-
-/**
  * The extensions of the files that are treated as USFM by preprocessUsfmDirectory().
  */
 const USFM_EXTENSIONS = new Set(['.usfm', '.sfm']);
-
-/**
- * Rewrites the USFM markup that BibleMultiConverter doesn't understand so that the converted USX3 contains
- * only the text that readers should see.
- *
- * - `\\ref TEXT|TARGET\\ref*` is replaced by `TEXT`. BibleMultiConverter doesn't know the `\\ref` marker, so it drops
- *   the markers and keeps the text on both sides of the pipe (e.g. "Psalm 91:11–12|PSA 91:11-12"), and it adds a space
- *   where the opening marker was (e.g. "( 1 Enoch 1:9|1:9)"). See https://github.com/HelloAOLab/bible-api/issues/144.
- * - A bracketed group of closing quotation marks at the end of a chapter (e.g. `[’’]`) is removed.
- *   The Berean Standard Bible puts these at the end of a chapter whose speech goes on in the next chapter
- *   (e.g. Exodus 26:37 "…cast five bronze bases for them.[’’]") to show where the quotation would close.
- *   Readers see them as stray brackets at the end of the verse.
- *
- * @param usfm The USFM content.
- * @returns The preprocessed USFM content.
- */
-export function preprocessUsfm(usfm: string): string {
-    return replaceImpliedQuotes(
-        usfm.replace(USFM_REF_REGEX, (_match, _plus, text: string) => text),
-        () => ''
-    );
-}
 
 /**
  * Copies the files in the given directory to the given output directory and runs preprocessUsfm() on every USFM file.

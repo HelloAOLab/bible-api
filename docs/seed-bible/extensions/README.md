@@ -28,7 +28,7 @@ Seed Bible (https://seedbible.org) is a free, open-source Bible. Because faith i
 
 ## Steps
 
-1. If I haven't said what the extension should do, ask me before writing any code, and suggest ideas from https://bible.helloao.org/docs/seed-bible/extensions/ideas.html. Then propose a short plan: what it adds to the reader, which `sb` APIs and permissions it needs, and anything that isn't possible with the API.
+1. If I haven't said what the extension should do, ask me before writing any code, and suggest ideas from https://bible.helloao.org/docs/seed-bible/extensions/ideas/. Then propose a short plan: what it adds to the reader, which `sb` APIs and permissions it needs, and anything that isn't possible with the API.
 2. Create the project, with a short kebab-case name (it becomes the extension's id):
    npm create seed-bible-extension@latest <name>
    cd <name>
