@@ -50,7 +50,7 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 The MCP server is at `/mcp`. In claude.ai, add its address as a custom connector. In Claude Code:
 
 ```bash
-claude mcp add --transport http publisher https://fubapi-publisher-staging.ao-lab.workers.dev/mcp
+claude mcp add --transport http publisher https://free-use-bible-api.seedbible.io/mcp
 ```
 
 The client opens a page where you sign in with your email address and password, and choose what it can do and in which groups. People who only use magic links or a provider such as Google need a password first, or a token. `GET /v1/connections` lists the apps that you connected, and `DELETE /v1/connections/{id}` disconnects one.

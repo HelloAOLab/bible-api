@@ -19,12 +19,13 @@ const DAY_S = 24 * 60 * 60;
 /**
  * Lets MCP clients sign people in. It handles the OAuth endpoints, and only lets requests to /mcp through that have a
  * valid token. Everything else goes to the app, including the page that asks people for their consent.
+ *
+ * Each address of the publisher has its own, because tokens only work at the address that they were made for.
  */
 export function createOAuthProvider(
-    env: Env,
+    url: string,
     app: OAuthProviderOptions<Env>['defaultHandler']
 ): OAuthProvider<Env> {
-    const url = env.PUBLISHER_URL;
     return new OAuthProvider<Env>({
         apiRoute: MCP_PATH,
         apiHandler: {

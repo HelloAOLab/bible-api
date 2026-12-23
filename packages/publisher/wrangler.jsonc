@@ -54,9 +54,9 @@
         // Public, unlike the secret key: "sb_publishable_…" in Supabase's API key settings. People can't sign in to connect
         // an MCP client without it.
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_JGcPcaB3HeGmkMwiHkCckA_iFMdJvr_",
-        // Where this Worker is. MCP clients get tokens for exactly this address.
+        // Where this Worker is.
         "PUBLISHER_URL": "https://fubapi-publisher-staging.ao-lab.workers.dev",
-        // Where invite links point to.
+        // Another address of this Worker, which invite links point to. MCP clients can use either one.
         "DASHBOARD_URL": "https://free-use-bible-api.seedbible.io",
         "INVITE_FROM": "Free Use Bible API <no-reply@helloao.org>",
         // The AWS region where the address above is verified in SES, such as us-east-1.

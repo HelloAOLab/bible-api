@@ -33,6 +33,29 @@ export async function handleMcp(
     ctx: ExecutionContext & { auth?: { scope: string[] } },
     props: McpProps
 ): Promise<Response> {
+    const response = await respond(request, env, ctx, props);
+    if (!response.ok && request.method === 'POST') {
+        // Apps rarely show why something was refused. The body of the response only says what went wrong.
+        console.warn('Refused an MCP request', {
+            status: response.status,
+            clientName:
+                props.type === 'grant'
+                    ? props.clientName
+                    : props.principal.clientName,
+            method: request.headers.get('Mcp-Method'),
+            protocolVersion: request.headers.get('MCP-Protocol-Version'),
+            body: (await response.clone().text()).slice(0, 1000),
+        });
+    }
+    return response;
+}
+
+async function respond(
+    request: Request,
+    env: RequestEnv,
+    ctx: ExecutionContext & { auth?: { scope: string[] } },
+    props: McpProps
+): Promise<Response> {
     try {
         const db = connect(env.HYPERDRIVE.connectionString);
         const principal =

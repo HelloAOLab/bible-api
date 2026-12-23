@@ -20,7 +20,7 @@ What you publish goes to a test copy of the API for now, not to `bible.helloao.o
 The address of the server is also under **Account** in the dashboard:
 
 ```text
-https://fubapi-publisher-staging.ao-lab.workers.dev/mcp
+https://free-use-bible-api.seedbible.io/mcp
 ```
 
 ## Connect Claude
@@ -35,7 +35,7 @@ In Claude on the web or in the desktop app:
 In Claude Code, run this command. Then enter `/mcp` in Claude Code, and choose `publisher` to sign in.
 
 ```bash
-claude mcp add --transport http publisher https://fubapi-publisher-staging.ao-lab.workers.dev/mcp
+claude mcp add --transport http publisher https://free-use-bible-api.seedbible.io/mcp
 ```
 
 Other clients that support remote MCP servers with OAuth work in the same way. Enter the address as a "Streamable HTTP" server.
@@ -78,7 +78,7 @@ Use a personal access token for scripts, and for agents that can't open a page t
 In Claude Code, put the token in the environment variable `PUBLISHER_TOKEN` first, and run:
 
 ```bash
-claude mcp add --transport http publisher https://fubapi-publisher-staging.ao-lab.workers.dev/mcp --header "Authorization: Bearer $PUBLISHER_TOKEN"
+claude mcp add --transport http publisher https://free-use-bible-api.seedbible.io/mcp --header "Authorization: Bearer $PUBLISHER_TOKEN"
 ```
 
 In PowerShell, write `$env:PUBLISHER_TOKEN` instead of `$PUBLISHER_TOKEN`.

@@ -1,9 +1,11 @@
+import { exports } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import type { ConnectionSchema } from '../src/api-schemas.js';
 import {
     Browser,
     connectApp,
+    ORIGIN,
     handleIn,
     signIn,
     startClient,
@@ -98,6 +100,34 @@ describe('connecting an MCP client', () => {
         expect(
             (await callTool(mcp, 'get_group', { groupId: two.groupId })).code
         ).toBe('forbidden');
+    });
+
+    it('works at each address of the publisher, but only at the one it was made for', async () => {
+        const user = await createUser();
+        const dashboard = 'https://dashboard.test';
+        const { tokens } = await connectApp(
+            user,
+            { 'all-groups': 'yes' },
+            dashboard
+        );
+        const mcp = await connectMcp(tokens.access_token, dashboard);
+        expect(await expectTool(mcp, 'whoami')).toMatchObject({
+            userId: user.userId,
+        });
+        await expect(connectMcp(tokens.access_token)).rejects.toThrow();
+
+        // The dashboard shows the address that it was opened at.
+        const config = await exports.default.fetch(
+            new Request(`${dashboard}/v1/config`)
+        );
+        expect(await config.json()).toMatchObject({
+            mcpUrl: `${dashboard}/mcp`,
+        });
+        // An address that isn't in the settings doesn't become one.
+        const other = await exports.default.fetch(
+            new Request('https://other.test/v1/config')
+        );
+        expect(await other.json()).toMatchObject({ mcpUrl: `${ORIGIN}/mcp` });
     });
 
     it('ends when the user disconnects it', async () => {

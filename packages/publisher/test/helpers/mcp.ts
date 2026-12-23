@@ -11,17 +11,17 @@ afterEach(async () => {
 });
 
 /** Connects a real MCP client. It checks everything that tools return against their output schemas. */
-export async function connectMcp(token: string): Promise<Client> {
+export async function connectMcp(
+    token: string,
+    origin = 'https://publisher.test'
+): Promise<Client> {
     const client = new Client({ name: 'test-client', version: '1' });
     await client.connect(
-        new StreamableHTTPClientTransport(
-            new URL('https://publisher.test/mcp'),
-            {
-                fetch: (input, init) =>
-                    exports.default.fetch(new Request(input, init)),
-                requestInit: { headers: { Authorization: `Bearer ${token}` } },
-            }
-        )
+        new StreamableHTTPClientTransport(new URL('/mcp', origin), {
+            fetch: (input, init) =>
+                exports.default.fetch(new Request(input, init)),
+            requestInit: { headers: { Authorization: `Bearer ${token}` } },
+        })
     );
     clients.push(client);
     // The client only checks outputs once it knows the schemas.

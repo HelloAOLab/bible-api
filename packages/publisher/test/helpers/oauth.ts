@@ -2,7 +2,7 @@ import { exports } from 'cloudflare:workers';
 import { expect } from 'vitest';
 import { fakes, type TestUser } from './publisher.js';
 
-const ORIGIN = 'https://publisher.test';
+export const ORIGIN = 'https://publisher.test';
 const REDIRECT = 'https://client.example/callback';
 
 /** Just enough of a browser: it keeps cookies, and says where forms are sent from. */
@@ -15,7 +15,7 @@ export class Browser {
     async open(
         url: string,
         form?: Record<string, string | string[]>,
-        origin = ORIGIN
+        origin = new URL(url).origin
     ): Promise<Response> {
         const headers = new Headers({
             'CF-Connecting-IP': this.address,
@@ -59,30 +59,32 @@ const base64Url = (bytes: ArrayBuffer | Uint8Array) =>
         .replaceAll('/', '_')
         .replaceAll('=', '');
 
-async function getJson<T>(path: string): Promise<T> {
-    const response = await exports.default.fetch(
-        new Request(`${ORIGIN}${path}`)
-    );
+async function getJson<T>(url: string): Promise<T> {
+    const response = await exports.default.fetch(new Request(url));
     expect(response.status).toBe(200);
     return await response.json<T>();
 }
 
 /** What an MCP client does before it opens a browser. */
-export async function startClient(name = 'Test app', scope?: string) {
+export async function startClient(
+    name = 'Test app',
+    scope?: string,
+    origin = ORIGIN
+) {
     const resource = await getJson<{
         resource: string;
         authorization_servers: string[];
-    }>('/.well-known/oauth-protected-resource/mcp');
+    }>(`${origin}/.well-known/oauth-protected-resource/mcp`);
     expect(resource).toMatchObject({
-        resource: `${ORIGIN}/mcp`,
-        authorization_servers: [ORIGIN],
+        resource: `${origin}/mcp`,
+        authorization_servers: [origin],
     });
     const server = await getJson<{
         registration_endpoint: string;
         authorization_endpoint: string;
         token_endpoint: string;
         code_challenge_methods_supported: string[];
-    }>('/.well-known/oauth-authorization-server');
+    }>(`${origin}/.well-known/oauth-authorization-server`);
     expect(server.code_challenge_methods_supported).toContain('S256');
 
     const registered = await exports.default.fetch(
@@ -157,9 +159,10 @@ export async function signIn(browser: Browser, url: string, user: TestUser) {
 /** Goes through the whole flow. */
 export async function connectApp(
     user: TestUser,
-    choices: Record<string, string | string[]>
+    choices: Record<string, string | string[]>,
+    origin = ORIGIN
 ) {
-    const client = await startClient();
+    const client = await startClient(undefined, undefined, origin);
     const browser = new Browser();
     const page = await signIn(browser, client.url, user);
     const allowed = await browser.open(client.url, {
