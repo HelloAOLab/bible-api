@@ -246,6 +246,8 @@ Previews use the same code with `pathPrefix: '/preview/{rev}'`, so links inside 
 
 People read previews in Seed Bible, which takes the address of a `books.json` instead of a translation's ID. It can't sign in, so `POST /v1/revisions/{r}/preview-link` makes a link with a random token: `/preview/fubv_…/api/**`. It has the same files, with the token in their links, and allows requests from other websites. Only the token's hash is stored, in KV, for 7 days. The link stops working earlier if its maker can no longer read the revision. Making one is in the audit log, because everyone who has the link can read the text.
 
+**Comparing versions.** `GET /v1/revisions/{r}/diff` compares the parsed books with those of the live revision, or with `against=previous`, with the last version before it that has any. It says which metadata, books, chapters and verses change. `…/diff/{book}` has every difference in one book, with the text before and after. It compares what people read: the words of a verse, its headings and its footnotes each on their own, and formatting if only that changes. So a new footnote doesn't count as a change of the verse, or of the verses after it, whose footnotes get other numbers.
+
 **PublishRevision workflow.** One workflow for publishing, unpublishing and deleting.
 
 1. `build-book:{id}` and `finish-build`, unless the build exists.
@@ -344,6 +346,7 @@ GET    /v1/audit?group=&target=
 GET/POST/DELETE /v1/tokens
 PUT/DELETE /v1/system/publications/{kind}/{id}   POST /v1/system/destinations/{d}/rebuild
 GET    /v1/system/owned-ids                       GET  /v1/system/publications[/{kind}/{id}]
+GET    /v1/revisions/{r}/diff[/{book}]?against={live|previous}
 POST   /v1/revisions/{r}/preview-link   GET  /preview/{rev or token}/api/**
 ```
 

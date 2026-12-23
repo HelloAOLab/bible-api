@@ -587,8 +587,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get what publishing the revision would change */
+        /** Get what publishing the revision would change, or what is different from the version before it */
         get: operations['diffRevision'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/revisions/{revisionId}/diff/{bookId}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get every difference in one book: verses, headings, footnotes and formatting */
+        get: operations['diffRevisionBook'];
         put?: never;
         post?: never;
         delete?: never;
@@ -889,6 +906,59 @@ export interface components {
             tokenId: string | null;
             /** @enum {string} */
             via: 'web' | 'api' | 'mcp' | 'system';
+        };
+        BookDiff: {
+            /** @description The revision that it is compared with */
+            base: {
+                number: number;
+                /** Format: uuid */
+                revisionId: string;
+            } | null;
+            bookId: string;
+            /**
+             * @description Null if the book is the same
+             * @enum {string|null}
+             */
+            change: 'added' | 'changed' | 'removed' | null;
+            /** @description Only the chapters that change. Empty if the whole book is added or removed */
+            chapters: {
+                /** @enum {string} */
+                change: 'added' | 'changed' | 'removed';
+                /** @description Empty if the whole chapter is added or removed */
+                differences: {
+                    after: string | null;
+                    before: string | null;
+                    /** @enum {string} */
+                    change: 'added' | 'changed' | 'removed';
+                    /**
+                     * @description "formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes
+                     * @enum {string}
+                     */
+                    type:
+                        | 'subtitle'
+                        | 'heading'
+                        | 'verse'
+                        | 'formatting'
+                        | 'footnote';
+                    /** @description The verse that it is in, or in front of */
+                    verse: number | null;
+                }[];
+                number: number;
+            }[];
+            /**
+             * @description "nothing" if there is no such revision. "unknown" if the CLI published what is in the API, so its contents can't be compared
+             * @enum {string}
+             */
+            comparedWith:
+                'live_revision' | 'previous_revision' | 'nothing' | 'unknown';
+            /** @description What changes about the book itself, such as its name */
+            fields: {
+                after?: unknown;
+                before?: unknown;
+                field: string;
+            }[];
+            /** Format: uuid */
+            revisionId: string;
         };
         CliPublication: {
             /**
@@ -1352,6 +1422,12 @@ export interface components {
             revision: components['schemas']['Revision'];
         };
         RevisionDiff: {
+            /** @description The revision that it is compared with */
+            base: {
+                number: number;
+                /** Format: uuid */
+                revisionId: string;
+            } | null;
             /** @description Only the books that change */
             books: {
                 /** @enum {string} */
@@ -1362,6 +1438,7 @@ export interface components {
                     removed: number;
                 };
                 id: string;
+                name: string;
                 verses: {
                     added: number;
                     changed: number;
@@ -1376,10 +1453,11 @@ export interface components {
                 removed: number;
             };
             /**
-             * @description What the revision would replace. "unknown" if the CLI published it, so its contents can't be compared
+             * @description "nothing" if there is no such revision. "unknown" if the CLI published what is in the API, so its contents can't be compared
              * @enum {string}
              */
-            comparedWith: 'live_revision' | 'nothing' | 'unknown';
+            comparedWith:
+                'live_revision' | 'previous_revision' | 'nothing' | 'unknown';
             /** Format: uuid */
             liveRevisionId: string | null;
             /** @description The fields of metadata.json that change */
@@ -4517,7 +4595,10 @@ export interface operations {
     };
     diffRevision: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Compare with the revision that is in the API, or with the version before this one */
+                against?: 'live' | 'previous';
+            };
             header?: never;
             path: {
                 revisionId: string;
@@ -4533,6 +4614,87 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['RevisionDiff'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    diffRevisionBook: {
+        parameters: {
+            query?: {
+                /** @description Compare with the revision that is in the API, or with the version before this one */
+                against?: 'live' | 'previous';
+            };
+            header?: never;
+            path: {
+                /** @description The ID of a book */
+                bookId: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['BookDiff'];
                 };
             };
             /** @description The credential is missing, expired, revoked or not valid */

@@ -39,7 +39,7 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 
 ## Publishing a translation
 
-1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one.
+1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one. `GET /v1/revisions/{revision}/diff?against=previous` shows what is different from the version before it, and `…/diff/{book}` every difference in one book.
 2. `POST /v1/revisions/{revision}/publish` publishes a revision whose import succeeded. It returns a job. An earlier revision can be published again to roll back.
 3. The first publish of a translation needs an admin's approval, unless its group has `requiresApproval` turned off. Then the response has a request instead of a job. Admins see the open ones at `GET /v1/approvals`, and publish with `POST /v1/approvals/{request}/approve`. `POST /v1/approvals/{request}/revoke` takes an approval back, and the translation out of the API.
 

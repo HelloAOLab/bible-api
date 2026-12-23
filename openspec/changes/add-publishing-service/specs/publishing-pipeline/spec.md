@@ -198,6 +198,15 @@ At most one import or publish job SHALL be queued or running for each resource a
 -   **WHEN** a member starts a publish while a publish of the same resource is running
 -   **THEN** the second request is rejected with `409` and the code `job_in_progress`, and the response includes the ID of the running job
 
+### Requirement: Comparing versions
+
+A member SHALL be able to compare a revision with the version before it, and with the live one. The comparison SHALL show the metadata, books, chapters and verses that are added, changed or removed, and differences in headings, footnotes and formatting. The dashboard SHALL highlight the words that are different.
+
+#### Scenario: Compare with the version before
+
+-   **WHEN** version 2 has another word in Ruth 1:2 and another footnote in Ruth 1:3
+-   **THEN** only Ruth changes, with chapter 1. The comparison has verse 2 with its text before and after, and the footnote of verse 3. Verse 3 itself isn't listed
+
 ### Requirement: Approval of new resource IDs
 
 When a group has `requires_approval` set, its first publish of a resource SHALL wait for an admin to approve it. Later revisions of an approved resource SHALL NOT need approval.

@@ -100,7 +100,22 @@ const COLUMNS = helper.columns([
             return <Badge tone={tone}>{text}</Badge>;
         },
     }),
-    helper.accessor('message', { header: 'What changed' }),
+    helper.accessor('message', {
+        header: 'What changed',
+        cell: ({ row: { original }, getValue }) => (
+            <>
+                {getValue()}{' '}
+                {original.number > 1 && publishability(original.revision) && (
+                    <Link
+                        to="/revisions/$revisionId/changes"
+                        params={{ revisionId: original.revision.id }}
+                    >
+                        Changes in version {original.number}
+                    </Link>
+                )}
+            </>
+        ),
+    }),
     helper.accessor('createdAt', {
         header: 'Created',
         cell: ({ getValue }) => <Time value={getValue()} />,

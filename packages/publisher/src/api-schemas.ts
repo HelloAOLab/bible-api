@@ -416,29 +416,49 @@ export const PreviewLinkSchema = z
 const change = z.enum(['added', 'changed', 'removed']);
 const counts = z.object({ added: size, changed: size, removed: size });
 
+const fieldChanges = z.array(
+    z.object({ field: z.string(), before: z.unknown(), after: z.unknown() })
+);
+
+export const BookIdSchema = z
+    .string()
+    .max(20)
+    .openapi({ description: 'The ID of a book', example: 'GEN' });
+
+export const DiffAgainstSchema = z
+    .enum(['live', 'previous'])
+    .default('live')
+    .openapi({
+        description:
+            'Compare with the revision that is in the API, or with the version before this one',
+    });
+
+const comparison = {
+    comparedWith: z
+        .enum(['live_revision', 'previous_revision', 'nothing', 'unknown'])
+        .openapi({
+            description:
+                '"nothing" if there is no such revision. "unknown" if the CLI published what is in the API, so its contents can\'t be compared',
+        }),
+    base: z
+        .object({ revisionId: RevisionIdSchema, number: size })
+        .nullable()
+        .openapi({ description: 'The revision that it is compared with' }),
+};
+
 export const RevisionDiffSchema = z
     .object({
         revisionId: RevisionIdSchema,
-        comparedWith: z.enum(['live_revision', 'nothing', 'unknown']).openapi({
-            description:
-                'What the revision would replace. "unknown" if the CLI published it, so its contents can\'t be compared',
-        }),
+        ...comparison,
         liveRevisionId: RevisionIdSchema.nullable(),
-        metadata: z
-            .array(
-                z.object({
-                    field: z.string(),
-                    before: z.unknown(),
-                    after: z.unknown(),
-                })
-            )
-            .openapi({
-                description: 'The fields of metadata.json that change',
-            }),
+        metadata: fieldChanges.openapi({
+            description: 'The fields of metadata.json that change',
+        }),
         books: z
             .array(
                 z.object({
                     id: z.string(),
+                    name: z.string(),
                     change,
                     chapters: counts,
                     verses: counts,
@@ -453,6 +473,59 @@ export const RevisionDiffSchema = z
         }),
     })
     .openapi('RevisionDiff');
+
+export const BookDiffSchema = z
+    .object({
+        revisionId: RevisionIdSchema,
+        ...comparison,
+        bookId: z.string(),
+        change: change.nullable().openapi({
+            description: 'Null if the book is the same',
+        }),
+        fields: fieldChanges.openapi({
+            description: 'What changes about the book itself, such as its name',
+        }),
+        chapters: z
+            .array(
+                z.object({
+                    number: size,
+                    change,
+                    differences: z
+                        .array(
+                            z.object({
+                                type: z
+                                    .enum([
+                                        'subtitle',
+                                        'heading',
+                                        'verse',
+                                        'formatting',
+                                        'footnote',
+                                    ])
+                                    .openapi({
+                                        description:
+                                            '"formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes',
+                                    }),
+                                verse: size.nullable().openapi({
+                                    description:
+                                        'The verse that it is in, or in front of',
+                                }),
+                                change,
+                                before: z.string().nullable(),
+                                after: z.string().nullable(),
+                            })
+                        )
+                        .openapi({
+                            description:
+                                'Empty if the whole chapter is added or removed',
+                        }),
+                })
+            )
+            .openapi({
+                description:
+                    'Only the chapters that change. Empty if the whole book is added or removed',
+            }),
+    })
+    .openapi('BookDiff');
 
 export const ConnectionSchema = z
     .object({

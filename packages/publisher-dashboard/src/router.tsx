@@ -15,6 +15,7 @@ import { AccountPage, PasswordPage } from './pages/account.js';
 import { AdminsPage } from './pages/admins.js';
 import { ApprovalsPage } from './pages/approvals.js';
 import { AuditPage } from './pages/audit.js';
+import { ChangesPage } from './pages/changes.js';
 import {
     GroupAuditPage,
     GroupMembersPage,
@@ -273,6 +274,25 @@ const previewRoute = createRoute({
     },
 });
 
+const changesRoute = createRoute({
+    ...page,
+    path: '/revisions/$revisionId/changes',
+    validateSearch: z.object({
+        against: z.enum(['live']).optional().catch(undefined),
+    }),
+    component: function Changes() {
+        const { revisionId } = changesRoute.useParams();
+        const { against = 'previous' } = changesRoute.useSearch();
+        return (
+            <ChangesPage
+                key={`${revisionId} ${against}`}
+                revisionId={revisionId}
+                against={against}
+            />
+        );
+    },
+});
+
 const publishRoute = createRoute({
     ...page,
     path: '/revisions/$revisionId/publish',
@@ -360,6 +380,7 @@ export const router = createRouter({
             sourceRoute,
             revisionRoute,
             previewRoute,
+            changesRoute,
             publishRoute,
             approvalsRoute,
             inviteRoute,

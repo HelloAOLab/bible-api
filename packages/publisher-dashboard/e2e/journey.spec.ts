@@ -97,7 +97,15 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
             .setInputFiles({ ...ruth, buffer: Buffer.from(changed) });
         await expect(page.getByText('1 file was added')).toBeVisible(LONG);
         await page.getByRole('button', { name: 'Check the files' }).click();
-        await page.getByRole('link', { name: 'Publish…' }).click(LONG);
+        await page.getByRole('link', { name: 'Changes' }).click(LONG);
+        await expect(
+            page.getByText('1 book; 1 chapter changed; 1 verse changed.')
+        ).toBeVisible();
+        await expect(page.getByText('Verse 2, changed')).toBeVisible();
+        await expect(page.locator('ins')).toContainText('Changed. ');
+        await expect(page.locator('del')).toHaveCount(0);
+        await page.getByRole('link', { name: 'Version 2' }).click();
+        await page.getByRole('link', { name: 'Publish…' }).click();
         await expect(page.getByText('1 verse changed.')).toBeVisible();
         await publish(page, 'Publish');
     });

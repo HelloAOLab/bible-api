@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import type { PreviewLinkSchema } from '../src/api-schemas.js';
+import type { BookDiffSchema, PreviewLinkSchema } from '../src/api-schemas.js';
 import type { JobId } from '../src/ids.js';
 import { cleanUpDeleted } from '../src/maintenance/deleted.js';
 import { SCHEDULES } from '../src/maintenance/scheduled.js';
@@ -695,6 +695,142 @@ describe('when something goes wrong', () => {
         bucket.files.set(LIST, { text: '{"translations":[]}', hash: '' });
         await SCHEDULES['23 * * * *']?.(env);
         expect(bucket.files.get(LIST)).toEqual(before);
+    });
+});
+
+describe('comparing versions', () => {
+    const files = (id: string, genesis: string, name = 'Test'): Files => ({
+        'metadata.json': metadataFile(id, { name }),
+        'GEN.usfm': encode(`\\id GEN\n\\h Genesis\n${genesis}`),
+        'EXO.usfm': usfm('EXO', 'Names', id),
+    });
+    const FIRST = `\\c 1
+\\s The Creation
+\\p
+\\v 1 In the beginning\\f + \\ft Or at first\\f* God created
+\\v 2 The earth was empty\\f + \\ft Or void\\f* and dark
+\\v 3 Let there be light
+\\v 4 It was good
+\\c 2
+\\p
+\\v 1 Thus
+\\c 3
+\\p
+\\v 1 Now
+`;
+    const SECOND = `\\c 1
+\\s The Beginning
+\\p
+\\v 1 In the beginning God\\f + \\ft Hebrew Elohim\\f* created
+\\v 2 The earth was empty\\f + \\ft Or formless\\f* and dark
+\\q1
+\\v 3 Let there be light
+\\p
+\\v 5 The first day\\f + \\ft New\\f*
+\\c 2
+\\p
+\\v 1 Thus
+\\c 4
+\\p
+\\v 1 Adam
+`;
+
+    it('finds everything that is different from the version before it', async () => {
+        const t = await createFreeTranslation();
+        const first = await publishFiles(t, files(t.id, FIRST));
+        const { revision: second } = await importFiles(
+            t,
+            files(t.id, SECOND, 'New name')
+        );
+        // One with errors can't be compared, so the next one is compared with the one before it.
+        await importFiles(t, { 'metadata.json': metadataFile(t.id) });
+        const { revision: last } = await importFiles(
+            t,
+            files(t.id, SECOND, 'New name')
+        );
+        const get = async <T>(id: string, path = '', query = '') =>
+            await expectOk(
+                api<T>(
+                    t.editor,
+                    'GET',
+                    `/v1/revisions/${id}/diff${path}${query}`
+                )
+            );
+        const previous = '?against=previous';
+        expect(await get(second.id, '', previous)).toMatchObject({
+            comparedWith: 'previous_revision',
+            base: { revisionId: first.id, number: 1 },
+            metadata: [{ field: 'name', before: 'Test', after: 'New name' }],
+            books: [
+                {
+                    id: 'GEN',
+                    name: 'Genesis',
+                    change: 'changed',
+                    chapters: { added: 1, changed: 1, removed: 1 },
+                    // Verse 3 is poetry now. Only a footnote of verse 2 has changed, which isn't the verse itself.
+                    verses: { added: 2, changed: 1, removed: 2 },
+                },
+            ],
+        });
+        const { fields, chapters } = await get<z.infer<typeof BookDiffSchema>>(
+            second.id,
+            '/GEN',
+            previous
+        );
+        expect(fields).toEqual([]);
+        expect(chapters.map((c) => [c.number, c.change])).toEqual([
+            [1, 'changed'],
+            [3, 'removed'],
+            [4, 'added'],
+        ]);
+        expect(
+            chapters[0]?.differences.map((d) => [
+                d.type,
+                d.verse,
+                d.change,
+                d.before,
+                d.after,
+            ])
+        ).toEqual([
+            ['heading', 1, 'changed', 'The Creation', 'The Beginning'],
+            ['footnote', 1, 'changed', 'Or at first', 'Hebrew Elohim'],
+            ['footnote', 2, 'changed', 'Or void', 'Or formless'],
+            [
+                'formatting',
+                3,
+                'changed',
+                'Let there be light',
+                'Let there be light',
+            ],
+            ['verse', 4, 'removed', 'It was good', null],
+            ['verse', 5, 'added', null, 'The first day'],
+            ['footnote', 5, 'added', null, 'New'],
+        ]);
+
+        expect(await get(second.id, '/EXO', previous)).toMatchObject({
+            change: null,
+            chapters: [],
+        });
+        expect(await get(last.id, '', previous)).toMatchObject({
+            base: { revisionId: second.id, number: 2 },
+            metadata: [],
+            books: [],
+        });
+        expect(await get(last.id)).toMatchObject({
+            comparedWith: 'live_revision',
+            base: { revisionId: first.id },
+        });
+        expect(await get(first.id, '/GEN', previous)).toMatchObject({
+            comparedWith: 'nothing',
+            base: null,
+            change: 'added',
+            chapters: [],
+        });
+
+        const path = `/v1/revisions/${second.id}/diff`;
+        expect((await api(t.editor, 'GET', `${path}/REV`)).status).toBe(404);
+        const outsider = await createUser();
+        expect((await api(outsider, 'GET', `${path}/GEN`)).status).toBe(403);
     });
 });
 

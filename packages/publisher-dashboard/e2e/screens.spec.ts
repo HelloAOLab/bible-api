@@ -106,6 +106,7 @@ test('every screen can be used by people with disabilities', async ({
     await checkScreen();
     const revision = new URL(page.url()).pathname;
     await check(`${revision}/preview`, `Preview of ${id}, version 1`);
+    await check(`${revision}/changes`, `Changes in ${id}, version 1`);
     await check(`${revision}/publish`, `Publish version 1 of ${id}`);
     await page.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
@@ -355,6 +356,75 @@ test('mistakes are explained, and can be fixed in a new version', async ({
     await expect(
         page.getByText('1 book, 1 chapter and 1 verse are ready.')
     ).toBeVisible();
+});
+
+test('the changes of a version show what is different', async ({
+    page,
+    site,
+}) => {
+    const id = newId();
+    const genesis = (text: string) =>
+        file('GEN.usfm', `\\id GEN\n\\h Genesis\n${text}`);
+    await signIn(page, site);
+    await createTranslation(page, id, 'Bethlehem Bibles');
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([
+            genesis(
+                '\\c 1\n\\s The Creation\n\\p\n\\v 1 In the beginning God made\\f + \\ft Or formed\\f* the earth\n\\v 2 And it was empty\n\\v 3 Let there be light\n\\c 2\n\\p\n\\v 1 Thus\n\\c 3\n\\p\n\\v 1 Now\n'
+            ),
+            book('EXO', ['These are the names']),
+        ]);
+    await fillInDetails(page);
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(page.getByText('There is no earlier version')).toBeVisible();
+    await page.getByRole('link', { name: 'Version 1' }).click();
+
+    await page
+        .getByRole('button', { name: 'New version from this one' })
+        .click();
+    await page.getByRole('button', { name: 'Remove EXO.usfm' }).click();
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([
+            genesis(
+                '\\c 1\n\\s The Beginning\n\\p\n\\v 1 In the beginning God created\\f + \\ft Or shaped\\f* the earth\n\\v 2 And it was empty\n\\q1\n\\v 3 Let there be light\n\\v 4 It was good\n\\c 2\n\\p\n\\v 1 Thus\n\\c 4\n\\p\n\\v 1 Adam\n'
+            ),
+            book('LEV', ['And he called']),
+        ]);
+    await page.getByLabel('Name', { exact: true }).fill('New name');
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(page.getByRole('row', { name: /^name/ })).toContainText(
+        'New name'
+    );
+    for (const text of [/^New Name of LEV/, /^Removed Name of EXO/]) {
+        await expect(page.getByText(text)).toBeVisible();
+    }
+    await page.getByText(/^Changed Genesis/).click();
+    for (const text of [
+        'Heading at verse 1, changed',
+        /^Verse 1, changed/,
+        'Footnote of verse 1, changed',
+        'Formatting of verse 3, changed',
+        'Verse 4, new',
+        /^New Genesis 4/,
+        /^Removed Genesis 3/,
+    ]) {
+        await expect(page.getByText(text)).toBeVisible();
+    }
+    await expect(page.locator('ins')).toHaveText([
+        /Beginning/,
+        /created/,
+        /shaped/,
+        /It was good/,
+    ]);
+    await checkAccessibility(page);
 });
 
 test('links only lead to pages of the dashboard after signing in', async ({

@@ -57,7 +57,8 @@ Every operation of the REST API SHALL have a tool, or be on an explicit list of 
 | `get_job` | Job state, progress and errors | read-only |
 | `get_revision` | State, stats and the validation report | read-only |
 | `get_preview` | One generated API file of a ready revision, such as `books.json` or `GEN/1.json` | read-only |
-| `diff_revision` | Summary of what publishing would change: the metadata, books, chapters and verses added, changed or removed | read-only |
+| `diff_revision` | Summary of what publishing would change, or of what is different from the version before: the metadata, books, chapters and verses added, changed or removed | read-only |
+| `diff_revision_book` | Every difference in one book, with the text before and after: verses, headings, footnotes and formatting | read-only |
 | `publish_revision` | Publish or roll back. Requires `confirm: true` | destructive |
 | `get_preview_link` | A link that opens the preview in Seed Bible for a week, without signing in | |
 | `unpublish_resource`, `delete_resource` | Require `confirm: true` | destructive |

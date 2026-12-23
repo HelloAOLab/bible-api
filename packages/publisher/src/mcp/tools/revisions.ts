@@ -6,6 +6,9 @@ import {
     JobSchema,
     PreviewLinkSchema,
     PublishResultSchema,
+    BookDiffSchema,
+    BookIdSchema,
+    DiffAgainstSchema,
     RevisionDiffSchema,
     RevisionFileSchema,
     RevisionSchema,
@@ -18,7 +21,7 @@ import {
 import { PublisherError } from '../../errors.js';
 import { JobIdSchema } from '../../ids.js';
 import { authorizeFor } from '../../policy.js';
-import { diffRevision } from '../../services/diff.js';
+import { diffRevision, diffRevisionBook } from '../../services/diff.js';
 import { getJob } from '../../services/jobs.js';
 import { createPreviewLink, readPreview } from '../../services/previews.js';
 import { publishRevision } from '../../services/publishing.js';
@@ -258,12 +261,42 @@ export const revisionTools = [
         name: 'diff_revision',
         title: 'Compare a revision',
         description:
-            'Get what publishing a revision would change in the public API: the metadata, books, chapters and verses. The revision has to be ready.',
+            'Get what publishing a revision would change in the public API: the metadata, books, and how many chapters and verses. With `against: "previous"`, get what is different from the version before it instead. The revision has to be ready.',
         kind: 'read',
         operations: ['diffRevision'],
-        input: z.object(revisionKey),
+        input: z.object({ ...revisionKey, against: DiffAgainstSchema }),
         output: RevisionDiffSchema,
-        run: (service, { revisionId }) => diffRevision(service, revisionId),
+        run: (service, { revisionId, against }) =>
+            diffRevision(service, revisionId, against),
+    }),
+    defineTool({
+        name: 'diff_revision_book',
+        title: 'Compare a book',
+        description:
+            'Get every difference in one book of a revision, with the text before and after: verses, headings, subtitles, footnotes and formatting. Use diff_revision first, to know which books change. Pass a `chapter` if there are many differences.',
+        kind: 'read',
+        operations: ['diffRevisionBook'],
+        input: z.object({
+            ...revisionKey,
+            bookId: BookIdSchema,
+            chapter: z.number().int().optional(),
+            against: DiffAgainstSchema,
+        }),
+        output: BookDiffSchema,
+        run: async (service, { revisionId, bookId, chapter, against }) => {
+            const diff = await diffRevisionBook(
+                service,
+                revisionId,
+                bookId,
+                against
+            );
+            return {
+                ...diff,
+                chapters: diff.chapters.filter(
+                    (c) => chapter === undefined || c.number === chapter
+                ),
+            };
+        },
     }),
     defineTool({
         name: 'publish_revision',

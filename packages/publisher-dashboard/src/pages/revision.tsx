@@ -455,6 +455,12 @@ function Result({ revision }: { revision: Revision }) {
                             >
                                 Preview
                             </ButtonLink>
+                            <ButtonLink
+                                to="/revisions/$revisionId/changes"
+                                params={{ revisionId }}
+                            >
+                                Changes
+                            </ButtonLink>
                         </>
                     )}
                     <Button

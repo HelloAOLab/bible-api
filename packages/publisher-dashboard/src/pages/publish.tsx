@@ -11,11 +11,11 @@ import {
     PageHeading,
     Section,
 } from '../components/page.js';
-import { columnsFor, DataTable } from '../components/table.js';
+import { DataTable } from '../components/table.js';
+import { BOOK_COLUMNS, describe, FieldChanges } from '../components/diff.js';
 import { publishability } from './resource.js';
 
 type Diff = Schemas['RevisionDiff'];
-type Change = Diff['verses'];
 
 /** Shows what publishing a revision changes, and then does it. Going back to an earlier version is the same. */
 export function PublishPage({ revisionId }: { revisionId: string }) {
@@ -126,55 +126,6 @@ function Publish({
     );
 }
 
-const describe = (change: Change, one: string) =>
-    [
-        change.added && `${count(change.added, one)} added`,
-        change.changed && `${count(change.changed, one)} changed`,
-        change.removed && `${count(change.removed, one)} removed`,
-    ]
-        .filter(Boolean)
-        .join(', ');
-
-const BOOK_CHANGES = {
-    added: 'New',
-    changed: 'Changed',
-    removed: 'Removed',
-} as const satisfies Record<Diff['books'][number]['change'], string>;
-
-const books = columnsFor<Diff['books'][number]>();
-const BOOK_COLUMNS = books.columns([
-    books.accessor('id', { header: 'Book' }),
-    books.accessor((b) => BOOK_CHANGES[b.change], {
-        id: 'change',
-        header: 'Change',
-    }),
-    books.accessor((b) => describe(b.chapters, 'chapter'), {
-        id: 'chapters',
-        header: 'Chapters',
-    }),
-    books.accessor((b) => describe(b.verses, 'verse'), {
-        id: 'verses',
-        header: 'Verses',
-    }),
-]);
-
-const toText = (value: unknown) =>
-    value === undefined || value === null
-        ? '–'
-        : typeof value === 'string'
-          ? value
-          : JSON.stringify(value);
-
-const fields = columnsFor<Diff['metadata'][number]>();
-const FIELD_COLUMNS = fields.columns([
-    fields.accessor('field', { header: 'Field' }),
-    fields.accessor((f) => toText(f.before), { id: 'before', header: 'Now' }),
-    fields.accessor((f) => toText(f.after), {
-        id: 'after',
-        header: 'Afterwards',
-    }),
-]);
-
 function Changes({ revisionId }: { revisionId: string }) {
     const query = api.useQuery('get', '/v1/revisions/{revisionId}/diff', {
         params: { path: { revisionId } },
@@ -189,12 +140,7 @@ function Changes({ revisionId }: { revisionId: string }) {
                             {diff.metadata.length > 0 && (
                                 <>
                                     <h3>Details</h3>
-                                    <DataTable
-                                        caption="Details that change"
-                                        columns={FIELD_COLUMNS}
-                                        data={diff.metadata}
-                                        empty=""
-                                    />
+                                    <FieldChanges fields={diff.metadata} />
                                 </>
                             )}
                             {diff.books.length > 0 && (
@@ -221,6 +167,17 @@ function Changes({ revisionId }: { revisionId: string }) {
                                     </p>
                                 </details>
                             )}
+                            {diff.books.length > 0 && (
+                                <p>
+                                    <Link
+                                        to="/revisions/$revisionId/changes"
+                                        params={{ revisionId }}
+                                        search={{ against: 'live' }}
+                                    >
+                                        See every change
+                                    </Link>
+                                </p>
+                            )}
                         </>
                     )}
                 </Section>
@@ -235,6 +192,7 @@ function summarize({ comparedWith, verses, metadata }: Diff): string {
             return `It isn’t in the API yet. ${count(verses.added, 'verse')} are added.`;
         case 'unknown':
             return 'AO Lab’s tools published what is in the API now, so it can’t be compared. All of it is replaced.';
+        case 'previous_revision':
         case 'live_revision': {
             const text = describe(verses, 'verse');
             return text

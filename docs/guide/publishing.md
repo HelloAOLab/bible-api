@@ -77,6 +77,8 @@ Choose **Check the files**. For a whole Bible, this takes a minute or two. Then 
 
 Compare the number of books, chapters and verses with what you expect. Then choose **Preview** to read it in Seed Bible, as it will look once it's published. Read a few chapters. Look at headings, poetry and footnotes too. Introductions, cross references and pictures aren't part of the API, so they are left out.
 
+If it isn't the first version, choose **Changes** to see what is different from the one before. It lists the books that change, and in each of them the chapters, verses, headings and footnotes, with the words that were added and removed.
+
 To have others check it, send them the link below the preview. It works for a week, and they don't need an account. Everyone who has the link can read this version, so only send it to people you trust with it.
 
 ## 5. Publish

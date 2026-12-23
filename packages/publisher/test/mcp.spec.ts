@@ -405,6 +405,11 @@ describe('permissions', () => {
                 tool: ['unpublish_resource', { ...key, confirm: true }],
             },
             {
+                name: 'compare a book',
+                rest: ['GET', `/v1/revisions/${revisionId}/diff/GEN`],
+                tool: ['diff_revision_book', { revisionId, bookId: 'GEN' }],
+            },
+            {
                 name: 'approve a request that does not exist',
                 rest: ['POST', `/v1/approvals/${other}/approve`],
                 tool: ['approve_publish', { approvalId: other }],
@@ -634,17 +639,20 @@ describe('an agent', () => {
         expect(diff).toEqual({
             revisionId: next,
             comparedWith: 'live_revision',
+            base: { revisionId, number: 1 },
             liveRevisionId: revisionId,
             metadata: [{ field: 'name', before: 'Test', after: 'New name' }],
             books: [
                 {
                     id: 'GEN',
+                    name: 'Name of GEN',
                     change: 'changed',
                     chapters: { added: 0, changed: 1, removed: 0 },
                     verses: { added: 0, changed: 1, removed: 0 },
                 },
                 {
                     id: 'LEV',
+                    name: 'Name of LEV',
                     change: 'added',
                     chapters: { added: 1, changed: 0, removed: 0 },
                     verses: { added: 2, changed: 0, removed: 0 },

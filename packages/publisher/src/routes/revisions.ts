@@ -5,6 +5,9 @@ import {
     ImportUrlSchema,
     JobSchema,
     RevisionDetailsSchema,
+    BookDiffSchema,
+    BookIdSchema,
+    DiffAgainstSchema,
     RevisionDiffSchema,
     RevisionFileSchema,
     RevisionSchema,
@@ -16,7 +19,7 @@ import {
 } from '../api-schemas.js';
 import { JobIdSchema, RevisionIdSchema } from '../ids.js';
 import { LIMITS } from '../limits.js';
-import { diffRevision } from '../services/diff.js';
+import { diffRevision, diffRevisionBook } from '../services/diff.js';
 import { getJob } from '../services/jobs.js';
 import {
     createRevision,
@@ -46,6 +49,7 @@ import {
 } from './common.js';
 
 const revisionParams = z.object({ revisionId: RevisionIdSchema });
+const diffQuery = z.object({ against: DiffAgainstSchema });
 const fileParams = revisionParams.extend({
     path: z.string().openapi({
         description: 'The path of the file. Encode slashes as %2F',
@@ -147,9 +151,10 @@ export function registerRevisionRoutes(app: App) {
             method: 'get',
             path: '/v1/revisions/{revisionId}/diff',
             operationId: 'diffRevision',
-            summary: 'Get what publishing the revision would change',
+            summary:
+                'Get what publishing the revision would change, or what is different from the version before it',
             security,
-            request: { params: revisionParams },
+            request: { params: revisionParams, query: diffQuery },
             responses: {
                 200: json(RevisionDiffSchema, 'The changes'),
                 ...ERRORS,
@@ -161,10 +166,45 @@ export function registerRevisionRoutes(app: App) {
             c.json(
                 await diffRevision(
                     c.var.service,
-                    c.req.valid('param').revisionId
+                    c.req.valid('param').revisionId,
+                    c.req.valid('query').against
                 ),
                 200
             )
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'get',
+            path: '/v1/revisions/{revisionId}/diff/{bookId}',
+            operationId: 'diffRevisionBook',
+            summary:
+                'Get every difference in one book: verses, headings, footnotes and formatting',
+            security,
+            request: {
+                params: revisionParams.extend({ bookId: BookIdSchema }),
+                query: diffQuery,
+            },
+            responses: {
+                200: json(BookDiffSchema, 'The changes'),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+            },
+        }),
+        async (c) => {
+            const { revisionId, bookId } = c.req.valid('param');
+            const { against } = c.req.valid('query');
+            return c.json(
+                await diffRevisionBook(
+                    c.var.service,
+                    revisionId,
+                    bookId,
+                    against
+                ),
+                200
+            );
+        }
     );
 
     app.openapi(
