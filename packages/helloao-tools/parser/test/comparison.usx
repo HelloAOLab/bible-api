@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<usx version="3.0"><book code="PSA" style="id">Made for usfm-to-usx.spec.ts</book>
+  <para style="rem">A remark</para>
+  <para style="h">Psalms</para>
+  <para style="toc1">The Psalms</para>
+  <para style="toc2">Psalms</para>
+  <para style="toc3">Ps</para>
+  <para style="mt2">The book of</para>
+  <para style="mt1">Psalms</para>
+  <para style="imt1">Introduction</para>
+  <para style="ip">An introduction with <char style="bk">a title</char>.</para>
+  <para style="iot">Outline</para>
+  <para style="io1">First part <char style="ior">1–2</char></para>
+  <para style="ie"/>
+  <chapter number="1" style="c" sid="PSA 1"/>
+  <para style="ms1">BOOK 1</para>
+  <para style="mr">Psalms 1–41</para>
+  <para style="s1">The Two Ways</para>
+  <para style="r">(Jeremiah 17:5–8)</para>
+  <para style="d">A psalm of David.<note style="f" caller="+"><char style="fr">1:0 </char><char style="ft">Or </char><char style="fq">for</char><char style="ft">David</char></note></para>
+  <para style="q1"><verse number="1" style="v" sid="PSA 1:1"/>Blessed is the man</para>
+  <para style="q2">who doesn’t walk</para>
+  <para style="q2">in the counsel of the wicked;<note style="f" caller="+"><char style="fr">1:1 </char><char style="ft">Or <char style="it">bad</char> people</char></note><verse eid="PSA 1:1"/></para>
+  <para style="b"/>
+  <para style="q1"><verse number="2" style="v" sid="PSA 1:2"/>but <char style="nd">Yahweh</char>’s law<note style="x" caller="-"><char style="xo">1:2 </char><char style="xt">Joshua 1:8</char></note> is his delight. <char style="qs">Selah</char><verse eid="PSA 1:2"/></para>
+  <para style="p"><verse number="3" style="v" sid="PSA 1:3"/>A line that <char style="wj">“Jesus said, <char style="w" lemma="λόγος" strong="G3056">word</char> and more”</char> ends.</para>
+  <para style="p">It goes on <char style="add">here</char>  there.</para>
+  <para style="s1">A heading inside of a verse</para>
+  <para style="p">And on.<verse eid="PSA 1:3"/><verse number="4" style="v" sid="PSA 1:4"/>One sentence.<verse eid="PSA 1:4"/></para>
+  <para style="m"><verse number="5-6" style="v" sid="PSA 1:5-6"/>Two verses</para>
+  <para style="li1">a list</para>
+  <para style="li1">more of it<verse eid="PSA 1:5-6"/></para>
+  <para style="pc"><verse number="7" style="v" sid="PSA 1:7"/><verse eid="PSA 1:7"/></para>
+  <chapter eid="PSA 1"/>
+  <chapter number="2" style="c" sid="PSA 2"/>
+  <para style="s">Second</para>
+  <para style="p"><verse number="1" style="v" sid="PSA 2:1"/><char style="w" strong="H7225">In</char> <char style="w" lemma="H0430">the</char> beginning, 5 &lt; 6 &amp; 7 &gt; 6.<verse eid="PSA 2:1"/></para>
+  <para style="p"><verse number="2" style="v" sid="PSA 2:2"/>A picture.<verse eid="PSA 2:2"/><verse number="3" style="v" sid="PSA 2:3"/>The end.<verse eid="PSA 2:3"/></para>
+  <para style="b"/>
+  <para style="qa">Aleph</para>
+  <para style="q1"><verse number="4" style="v" sid="PSA 2:4"/>An acrostic<verse eid="PSA 2:4"/></para>
+  <para style="nb"><verse number="5a" style="v" sid="PSA 2:5a"/>Half<verse eid="PSA 2:5a"/><verse number="6" style="v" sid="PSA 2:6"/>the rest  with text.<verse eid="PSA 2:6"/></para>
+  <chapter eid="PSA 2"/>
+  </usx>
+

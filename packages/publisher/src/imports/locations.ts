@@ -16,7 +16,7 @@ export function findLocation(error: unknown, source = ''): LocatedMessage {
     }
     const message = error instanceof Error ? error.message : String(error);
 
-    // The USFM parser: "(line, column, token) message". saxes: "line:column: message".
+    // The USFM converter: "(line, column, token) message". saxes: "line:column: message".
     const start =
         /^\((\d+), (\d+)(?:, [^)]*)?\) (.*)$/s.exec(message) ??
         /^(\d+):(\d+): (.*)$/s.exec(message);

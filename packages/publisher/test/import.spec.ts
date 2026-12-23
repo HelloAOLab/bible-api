@@ -270,6 +270,57 @@ it('keeps an endless list of problems short', async () => {
     await Promise.resolve();
 });
 
+describe('USFM', () => {
+    const parse = (text: string) =>
+        parseSource(
+            `\\id GEN\n\\h Genesis\n\\c 1\n\\p\n${text}`,
+            'usfm',
+            TranslationMetadataSchema.parse(metadataFor('eng_x'))
+        );
+
+    it('gives the same content as USX', () => {
+        const { books } = parse(
+            '\\v 1 See \\+ref Ps. 1|PSA 1:1\\+ref*.\n\\ms BOOK 2\n\\q1 One\n\\q1 Two'
+        );
+        const usx = parseSource(
+            '<usx version="3.0"><book code="GEN" style="id"/><para style="h">Genesis</para><chapter number="1" style="c"/>' +
+                '<para style="p"><verse number="1" style="v"/>See Ps. 1.</para>\n<para style="q1">One</para>\n' +
+                '<para style="q1">Two<verse eid="GEN 1:1"/></para></usx>',
+            'usx',
+            TranslationMetadataSchema.parse(metadataFor('eng_x'))
+        );
+        expect(books).toHaveLength(1);
+        expect(books).toEqual(usx.books);
+    });
+
+    it('has no numbers that would keep the parser busy', () => {
+        expect(parse('\\v 1 A\n\\v 999999999 B').result).toMatchObject({
+            books: [],
+            issues: { errors: [{ code: 'parse_error', line: 6, column: 1 }] },
+        });
+    });
+
+    it('has no paragraphs that would keep the parser busy', () => {
+        const { errors } = parse(`\\v 1 ${'\\add a\\add* b '.repeat(20_000)}`)
+            .result.issues;
+        expect(errors).toMatchObject([
+            {
+                code: 'parse_error',
+                message: expect.stringContaining('too many parts') as string,
+            },
+        ]);
+        // The line would be one of the USX.
+        expect(errors[0]).not.toHaveProperty('line');
+    });
+
+    it('reports a missing verse once', () => {
+        expect(parse('\\v 1 A\n\\v 3 C').result.issues.warnings).toEqual([
+            expect.objectContaining({ code: 'missing_verses' }),
+            expect.objectContaining({ code: 'missing_chapters' }),
+        ]);
+    });
+});
+
 describe('what is parsed again', () => {
     it('is nothing, if only the metadata changes', async () => {
         const translation = await createTranslation();

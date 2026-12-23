@@ -5,6 +5,7 @@ import {
 } from '@helloao/tools/generation/dataset.js';
 import { getLogger, setLogger } from '@helloao/tools/log.js';
 import { prepareDatasetForPublishing } from '@helloao/tools/publishing/dataset.js';
+import { usfmToUsx } from '@helloao/tools/parser/usfm-to-usx.js';
 import { KNOWN_SKIPPED_VERSES } from '@helloao/tools/utils.js';
 import { DOMParser, Element, Node } from './linkedom.js';
 import { checkXml } from './check-xml.js';
@@ -30,10 +31,16 @@ export function parseSource(
     metadata: TranslationMetadata
 ): { books: DatasetTranslationBook[]; result: FileResult } {
     const issues = new Issues(MAX_ISSUES_PER_FILE);
-    const books =
-        fileType === 'usx' && !checkXml(content, issues)
-            ? []
-            : parse(content, fileType, metadata, issues);
+    let books: DatasetTranslationBook[] = [];
+    if (fileType === 'usfm') {
+        // generateDataset() would do the same, but the limits for USX have to be checked in between.
+        const usx = convertUsfm(content, issues);
+        if (usx !== null && checkXml(usx, issues, true)) {
+            books = parse(usx, fileType, metadata, issues);
+        }
+    } else if (fileType === 'json' || checkXml(content, issues)) {
+        books = parse(content, fileType, metadata, issues);
+    }
     return {
         books,
         result: {
@@ -43,8 +50,25 @@ export function parseSource(
     };
 }
 
-/** The USFM parser goes over the file again for every warning. This is about 5 seconds of that. */
-const MAX_WARNING_COST = 2_000_000_000;
+/** Converts USFM to USX. Returns null, and adds an issue, if that isn't possible. */
+function convertUsfm(content: string, issues: Issues): string | null {
+    try {
+        const usx = usfmToUsx(content);
+        if (usx === null) {
+            issues.error(MISSING_BOOK_ID);
+        }
+        return usx;
+    } catch (error) {
+        issues.error({ code: 'parse_error', ...findLocation(error, content) });
+        return null;
+    }
+}
+
+const MISSING_BOOK_ID = {
+    code: 'missing_book_id',
+    message: 'The file does not say which book it is',
+} as const;
+
 /** Hashing millions of chapters takes longer than parsing them. The longest real book has 151. */
 const MAX_CHAPTERS = 1000;
 
@@ -57,16 +81,10 @@ function parse(
 ): DatasetTranslationBook[] {
     const name = 'file';
     const logger = getLogger();
-    let cost = 0;
     // Parsing is synchronous, so nothing else can log in the meantime.
     setLogger({
         log: () => undefined,
         warn: (message, ...args) => {
-            cost += content.length;
-            if (cost > MAX_WARNING_COST) {
-                // Ends the parsing. It's reported as the reason that it failed.
-                throw new Error('The file has too many problems');
-            }
             addWarning(message, args, issues);
         },
         error: (message, error) => {
@@ -78,12 +96,25 @@ function parse(
     });
     try {
         const { translations, parseMessages } = generateDataset(
-            [{ name, content, fileType, metadata: toInput(metadata) }],
+            [
+                {
+                    name,
+                    content,
+                    fileType: fileType === 'json' ? 'json' : 'usx',
+                    metadata: toInput(metadata),
+                },
+            ],
             new DOMParser()
         );
-        parseMessages?.[name]?.forEach(({ message }) => {
-            issues.warn({ code: 'parse_warning', ...findLocation(message) });
-        });
+        // They are about missing verses. checkBook() reports those for the other formats.
+        if (fileType === 'usx') {
+            parseMessages?.[name]?.forEach(({ message }) => {
+                issues.warn({
+                    code: 'parse_warning',
+                    ...findLocation(message),
+                });
+            });
+        }
         const endless = translations
             .flatMap((t) => t.books)
             .find((b) => b.chapters.length > MAX_CHAPTERS);
@@ -119,10 +150,7 @@ function toInput({ license, licenseNotice, ...metadata }: TranslationMetadata) {
 function addWarning(message: string, args: unknown[], issues: Issues) {
     // The messages are from generation/dataset.ts. A test makes sure that each one is recognized.
     if (message.includes('does not have a valid book ID')) {
-        issues.error({
-            code: 'missing_book_id',
-            message: 'The file does not say which book it is',
-        });
+        issues.error(MISSING_BOOK_ID);
     } else if (message.includes('Book does not have an order')) {
         const book = String(args[0]);
         if (PERIPHERAL_BOOKS.has(book)) {

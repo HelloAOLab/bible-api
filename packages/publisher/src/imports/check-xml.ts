@@ -13,8 +13,13 @@ const MAX_COST = 200_000_000;
 /**
  * Checks that the file is well-formed XML that the USX parser can handle.
  * The DOM parser accepts anything, and silently loses text when the XML is broken.
+ * @param converted Whether it was made from another format. The lines of the XML mean nothing to people then.
  */
-export function checkXml(content: string, issues: Issues): boolean {
+export function checkXml(
+    content: string,
+    issues: Issues,
+    converted = false
+): boolean {
     const parser = new SaxesParser();
     let depth = 0;
     let parts = 0;
@@ -59,7 +64,12 @@ export function checkXml(content: string, issues: Issues): boolean {
         parser.write(content).close();
         return true;
     } catch (error) {
-        issues.error({ code: 'parse_error', ...findLocation(error) });
+        const { message, ...location } = findLocation(error);
+        issues.error({
+            code: 'parse_error',
+            message,
+            ...(converted ? {} : location),
+        });
         return false;
     }
 }

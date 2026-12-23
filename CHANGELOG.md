@@ -10,6 +10,10 @@ This is the log of changes for the Free Use Bible API.
     -   The hashes form a tree: the hash of a translation covers the hashes of its books, which cover their chapters. So the hashes are only in the files about the whole item (`available_translations.json`, `books.json`, `complete.json`, etc.). Files about a part of it, such as a chapter or a commentary's profile, no longer have the `sha256` of the translation (or commentary or dataset) and the book. They only change when something that they contain changes, instead of with every change anywhere in the translation.
 -   Removed undocumented fields that came from the generator's database: `translationId`, `commentaryId`, and `datasetId` from books (use the `id` of the `translation`, `commentary`, or `dataset` next to them).
 -   Fixed the license notices of commentaries (such as the copyright notices of SWORD modules) not being published. They are now in `licenseNotice`, which is left out if a commentary doesn't have a notice. It was always `null` before.
+-   Fixed translations that are generated from USFM files without converting them to USX3 first. They now get the same result as USX:
+    -   Paragraphs, and the line breaks between lines of poetry with the same indentation, are included.
+    -   Verses no longer contain text that isn't part of them: the targets of links (`PSA 1:1`), titles of parts (`BOOK 1`), names of speakers, file names of pictures, and other numbers of a verse.
+    -   The first verse of a chapter is no longer listed twice when there is other text before it, and no longer lost if the file only lacks its `\v 1` marker.
 
 ## V1.16.0
 

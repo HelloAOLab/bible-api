@@ -27,9 +27,11 @@ A revision of a translation has:
 
 | Extension | Format |
 | --- | --- |
-| \`.usfm\` | USFM, usually one file for each book. The best choice if you write the files yourself |
-| \`.usx\` | USX (XML) |
+| \`.usfm\` | USFM, usually one file for each book. The easiest to write by hand |
+| \`.usx\` | USX (XML), usually one file for each book |
 | \`.codex\`, \`.json\` | Codex notebooks |
+
+USFM and USX give the same result: USFM is converted to USX first. So upload the files that the user has, and don't convert them yourself.
 
 Other files are stored with the sources, but not used. SFM files are USFM, so rename them to \`.usfm\`.
 
@@ -56,6 +58,7 @@ Files have to be UTF-8. One file can have at most ${LIMITS.file_size / MB} MB, a
 - \`\\h\` is the name of the book in the language of the translation. It's required.
 - \`\\c\` starts a chapter and \`\\v\` a verse. A paragraph marker such as \`\\p\` comes before the first verse.
 - Words of Jesus are \`\\wj …\\wj*\`.
+- Section headings (\`\\s1\`), titles of psalms (\`\\d\`), footnotes (\`\\f\`) and Strong's numbers (\`\\w word|strong="H7225"\\w*\`) are published too. The API has no place for introductions, cross references (\`\\x\`, \`\\r\`), titles of parts (\`\\ms\`), names of speakers (\`\\sp\`) and pictures, so they are left out. That isn't an error: leave them in the files.
 
 Never change the wording of the text to make a problem go away. If something is missing or looks wrong, tell the user.
 

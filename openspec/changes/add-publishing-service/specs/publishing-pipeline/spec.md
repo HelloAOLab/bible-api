@@ -111,6 +111,11 @@ Submitting a revision SHALL start an import job. The job SHALL validate the meta
 -   **WHEN** a USFM file has `\id XYZ`
 -   **THEN** the revision fails, with an error that names the file and the book ID `XYZ`
 
+#### Scenario: The same text as USFM and as USX
+
+-   **WHEN** one revision has a book as USFM, and another one has the same book as the USX that BibleMultiConverter makes of that USFM
+-   **THEN** both have the same content, apart from text that BibleMultiConverter loses or that isn't part of a verse (such as the names of speakers)
+
 #### Scenario: Missing license
 
 -   **WHEN** `metadata.json` has no `licenseUrl`

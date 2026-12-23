@@ -2,7 +2,7 @@
 
 The published API is a static tree of JSON files in `s3://ao-bible-api/api/...`. `helloao-cli` produces it in these steps:
 
-1. **Parse.** `generateDataset()` in `@helloao/tools/generation/dataset.ts` parses USFM, USX, Codex, commentary CSV, Tyndale XML and SWORD sources into `DatasetOutput`. It has no Node dependencies, and its `DOMParser` is passed in.
+1. **Parse.** `generateDataset()` in `@helloao/tools/generation/dataset.ts` parses USFM, USX, Codex, commentary CSV, Tyndale XML and SWORD sources into `DatasetOutput`. It has no Node dependencies, and its `DOMParser` is passed in. USFM is first converted to USX (`parser/usfm-to-usx.ts`), so both formats go through the same parser. The converter follows BibleMultiConverter, which the CLI uses to convert the USFM that it downloads, but which needs Java.
 2. **Store.** The parsed output goes into a SQLite database through Prisma and `better-sqlite3` (`helloao-cli/db.ts`).
 3. **Generate.** `generateApiForDataset()` and `generateFilesForApi()` (`@helloao/tools/generation/api.ts`) turn a `DatasetOutput` into `OutputFile`s. Most files belong to one item (a translation, commentary or dataset). A few are _mergable_ (`available_translations.json` and friends), and those combine fragments from every item.
 4. **Sync.** `sync-upload.ts` keeps one row per (destination, item) in `SyncUpload` with the item's hash, generator version, uploaded paths and merged-file fragment. It uploads only the items that changed, rebuilds the merged files from every fragment, and deletes stale files only after no merged file links to them.
@@ -234,7 +234,7 @@ A file can have at most 10 MB, because parsing takes about 40 times its size in 
 
 Books outside the canon, such as front matter and glossaries, are left out with a warning. A cron job starts imports whose workflow didn't start, and ends the ones whose workflow crashed.
 
-**Files that nobody checked.** The parsers were written for curated sources. Small files can make them run for minutes: repeated markers in one paragraph take quadratic time, and `<verse number="999999999">` reports every verse in between as missing. USX is therefore checked first (`check-xml.ts`: well-formed, at most 50 levels, verse numbers up to 999, and a budget for paragraphs with many parts), and parsing stops after too many warnings or at more than 1,000 chapters in a book. The limits are several times what the largest book in the repository needs. The fuzz test covers this.
+**Files that nobody checked.** The parsers were written for curated sources. Small files can make them run for minutes: repeated markers in one paragraph take quadratic time, and `<verse number="999999999">` reports every verse in between as missing. USX, and what USFM was converted to, is therefore checked first (`check-xml.ts`: well-formed, at most 50 levels, verse numbers up to 999, and a budget for paragraphs with many parts), and a book can have at most 1,000 chapters. The limits are several times what the largest book in the repository needs. The fuzz test covers this.
 
 If a revision's `content_sha256` equals the live revision's, it is flagged `unchanged` and can't be published. This is the CLI's "touched but identical" rule.
 

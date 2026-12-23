@@ -4,8 +4,8 @@ Tools for the [Free Use Bible API](https://bible.helloao.org).
 
 ### Features
 
--   Parse [USFM](https://ubsicap.github.io/usfm/), [USX](https://ubsicap.github.io/usx/), and Codex (JSON) files and understand some basic structure.
--   Generate JSON from USFM, USX, and other formats.
+- Parse [USFM](https://ubsicap.github.io/usfm/), [USX](https://ubsicap.github.io/usx/), and Codex (JSON) files and understand some basic structure.
+- Generate JSON from USFM, USX, and other formats.
 
 ### Installation
 
@@ -23,6 +23,17 @@ import { parser } from '@helloao/tools';
 const parser = new DOMParser();
 const usx = new parser.USXParser(parser);
 const parseTree = usx.parse('YOUR USX');
+console.log(parseTree);
+```
+
+#### Parse a USFM File
+
+USFM is converted to USX first, so that both formats give the same result. `Element` and `Node` have to be available as globals, along with the `DOMParser`.
+
+```typescript
+import { parser } from '@helloao/tools';
+const usx = parser.usfmToUsx('YOUR USFM');
+const parseTree = new parser.USXParser(new DOMParser()).parse(usx);
 console.log(parseTree);
 ```
 

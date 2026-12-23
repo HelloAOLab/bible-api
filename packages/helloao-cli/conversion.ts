@@ -13,6 +13,7 @@ import { execFile as execFileCallback } from 'child_process';
 import { promisify } from 'util';
 import { confirm, input } from '@inquirer/prompts';
 import { log } from '@helloao/tools';
+import { replaceImpliedQuotes } from '@helloao/tools/parser/usfm-to-usx.js';
 
 const execFile = promisify(execFileCallback);
 
@@ -126,16 +127,6 @@ const USFM_REF_REGEX =
     /\\(\+?)ref\s((?:(?!\\\+?ref\*)[^|])*?)(?:\|((?:(?!\\\+?ref\*)[\s\S])*?))?\\\1ref\*/g;
 
 /**
- * Matches a bracketed group of closing quotation marks (e.g. `[’’]` or `[”]`) at the end of a chapter.
- *
- * The group may only be followed by whitespace, closing character markers (e.g. `\\wj*`) and paragraph markers
- * without text (e.g. `\\p` or `\\b`) before the next chapter (`\\c`) or the end of the file.
- * Whitespace before the group is matched too, so that it is removed along with it.
- */
-const CHAPTER_END_IMPLIED_QUOTES_REGEX =
-    /[ \t\u00a0]*\[[’”'"\u2009\u200a\u202f ]*[’”'"][’”'"\u2009\u200a\u202f ]*\](?=(?:\s|\\\+?[a-z]+\d*\*|\\(?:p|m|nb|b|q\d*|pi\d*|mi|li\d*|pmo)(?![a-z0-9*]))*(?:\\c\s|$))/g;
-
-/**
  * The extensions of the files that are treated as USFM by preprocessUsfmDirectory().
  */
 const USFM_EXTENSIONS = new Set(['.usfm', '.sfm']);
@@ -156,9 +147,10 @@ const USFM_EXTENSIONS = new Set(['.usfm', '.sfm']);
  * @returns The preprocessed USFM content.
  */
 export function preprocessUsfm(usfm: string): string {
-    return usfm
-        .replace(USFM_REF_REGEX, (_match, _plus, text: string) => text)
-        .replace(CHAPTER_END_IMPLIED_QUOTES_REGEX, '');
+    return replaceImpliedQuotes(
+        usfm.replace(USFM_REF_REGEX, (_match, _plus, text: string) => text),
+        () => ''
+    );
 }
 
 /**

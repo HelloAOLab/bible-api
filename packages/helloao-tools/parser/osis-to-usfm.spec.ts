@@ -1,9 +1,12 @@
-import { DOMParser } from 'linkedom';
+import { DOMParser, Element, Node } from 'linkedom';
 import { convertOsisToUsfm } from './osis-to-usfm.js';
 import { UsfmParser } from './usfm-parser.js';
 import { generateDataset } from '../generation/dataset.js';
 import { osisBookMap } from '../generation/theographic.js';
 import { InputTranslationMetadata } from '../generation/common-types.js';
+
+// The USX parser, which USFM is parsed with too, uses these globals.
+Object.assign(globalThis, { Element, Node });
 
 const parser = () => new DOMParser() as any;
 const wrap = (content: string) =>
@@ -330,7 +333,9 @@ describe('convertOsisToUsfm', () => {
                         number: 1,
                         content: [
                             { text: '主はわたしの牧者であって、', poem: 1 },
+                            { lineBreak: true },
                             { text: 'わたしには乏しいことがない。', poem: 1 },
+                            { lineBreak: true },
                         ],
                     },
                     {

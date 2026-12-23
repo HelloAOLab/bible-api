@@ -28,7 +28,7 @@ const SEEDS: Record<SourceFileType, string[]> = {
             ],
             { query: '?raw', import: 'default', eager: true }
         )
-    ).map((text) => text.slice(0, 20_000)),
+    ).map((text) => text.slice(0, text.lastIndexOf('\n', 20_000) + 1)),
     usx: read(
         import.meta.glob<string>('../../../bible/webp_usx/*.usx', {
             query: '?raw',

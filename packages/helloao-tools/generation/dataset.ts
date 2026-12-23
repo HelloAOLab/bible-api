@@ -1,4 +1,4 @@
-import { UsfmParser } from '../parser/usfm-parser.js';
+import { usfmToUsx } from '../parser/usfm-to-usx.js';
 import { USXParser } from '../parser/usx-parser.js';
 import {
     Commentary,
@@ -177,7 +177,6 @@ export function generateDataset(
         commentaries: [],
     };
 
-    let usfmParser = new UsfmParser();
     let usxParser = new USXParser(parser);
     let codexParser = new CodexParser(parser);
     let csvCommentaryParser = new CommentaryCsvParser();
@@ -192,15 +191,24 @@ export function generateDataset(
     for (let file of files) {
         try {
             let parser:
-                | UsfmParser
                 | USXParser
                 | CodexParser
                 | CommentaryCsvParser
                 | TyndaleXmlParser
                 | SwordCommentaryParser
                 | LockmanParser;
+            let content = file.content;
             if (file.fileType === 'usfm') {
-                parser = usfmParser;
+                const usx = usfmToUsx(content);
+                if (!usx) {
+                    logger.warn(
+                        '[generate] File does not have a valid book ID!',
+                        file.name
+                    );
+                    continue;
+                }
+                content = usx;
+                parser = usxParser;
             } else if (file.fileType === 'usx') {
                 parser = usxParser;
             } else if (file.fileType === 'json') {
@@ -224,9 +232,7 @@ export function generateDataset(
             const parsed:
                 | ParseTree
                 | CommentaryParseTree
-                | (ParseTree | CommentaryParseTree)[] = parser.parse(
-                file.content
-            );
+                | (ParseTree | CommentaryParseTree)[] = parser.parse(content);
 
             if (Array.isArray(parsed)) {
                 for (let p of parsed) {
