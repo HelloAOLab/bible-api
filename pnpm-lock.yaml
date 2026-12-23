@@ -146,6 +146,10 @@ importers:
         version: 4.148.0(@types/node@24.12.4)
 
   packages/bible-search-worker:
+    dependencies:
+      snowball-stemmers:
+        specifier: 0.6.0
+        version: 0.6.0
     devDependencies:
       tsx:
         specifier: ^4.19.1
@@ -5975,6 +5979,9 @@ packages:
   slash@4.0.0:
     resolution: {integrity: sha512-3dOsAHXXUkQTpOYcoAxLIorMTp4gIQr5IW3iVb7A7lFIp0VHhnynm9izx6TssdrIcVIESAlVjtnO2K8bg+Coew==}
     engines: {node: '>=12'}
+
+  snowball-stemmers@0.6.0:
+    resolution: {integrity: sha512-47VTJvsZzEme3VxhbUFc9wR0CX8fYKNMgL7AiBdJcHUrwbmN7htFroeX+8ESIAaoNgwEgwI2wnv1HIcqQqAdcA==}
 
   source-map-js@1.2.1:
     resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
@@ -13693,6 +13700,8 @@ snapshots:
   slash@3.0.0: {}
 
   slash@4.0.0: {}
+
+  snowball-stemmers@0.6.0: {}
 
   source-map-js@1.2.1: {}
 

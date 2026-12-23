@@ -5,12 +5,14 @@ import {
     buildKey,
     encodeCore,
     manifestKey,
+    stemTerm,
     type Collection,
     type Manifest,
     type Source,
     type StoredDocument,
 } from './format.js';
 import { PostingsWriter } from './postings.js';
+import { getStemmer, type Stemmer } from './stem.js';
 import { tokenize } from './tokenize.js';
 
 export interface IndexFile {
@@ -48,6 +50,9 @@ export class IndexBuilder {
     private readonly chunks: Uint8Array[] = [];
     private chunk: StoredDocument[] = [];
     private entryCount = 0;
+    private readonly stemmer: Stemmer | null;
+    /** The stem of every word. */
+    private readonly stems = new Map<string, string>();
 
     private readonly entries: number[] = [];
     private readonly sourceIndexes: number[] = [];
@@ -56,10 +61,17 @@ export class IndexBuilder {
     private readonly verses: number[] = [];
     private readonly lengths: number[] = [];
 
+    /**
+     * @param stemming The language to stem words in. Without it, or if the language isn't
+     * supported, only exact words are found.
+     */
     constructor(
         private readonly collection: Collection,
-        private readonly documentsPerChunk: number
-    ) {}
+        private readonly documentsPerChunk: number,
+        private readonly stemming?: string
+    ) {
+        this.stemmer = getStemmer(stemming);
+    }
 
     /**
      * Starts a new source. The entries that are added after it belong to it.
@@ -98,12 +110,22 @@ export class IndexBuilder {
             this.lengths.push(tokens.length);
 
             const terms = new Map<string, number[]>();
-            for (const { term, position } of tokens) {
+            const add = (term: string, position: number) => {
                 const positions = terms.get(term);
                 if (positions) {
                     positions.push(position);
                 } else {
                     terms.set(term, [position]);
+                }
+            };
+            for (const { term, position } of tokens) {
+                add(term, position);
+                if (this.stemmer) {
+                    let stem = this.stems.get(term);
+                    if (stem === undefined) {
+                        this.stems.set(term, (stem = this.stemmer(term)));
+                    }
+                    add(stemTerm(stem), position);
                 }
             }
             for (const [term, positions] of terms) {
@@ -124,6 +146,7 @@ export class IndexBuilder {
 
     finish(): BuiltIndex {
         this.endChunk();
+        this.removeRedundantStems();
         const terms = [...this.postings]
             .map(([term, writer]) => ({
                 bytes: Buffer.from(term),
@@ -144,6 +167,7 @@ export class IndexBuilder {
                     averageLength:
                         this.lengths.reduce((a, b) => a + b, 0) /
                         (documentCount || 1),
+                    stemming: this.stemmer ? this.stemming : undefined,
                     termCount: terms.length,
                     chunkCount: this.chunks.length,
                 },
@@ -190,6 +214,22 @@ export class IndexBuilder {
                 },
             ],
         };
+    }
+
+    /**
+     * Removes the stems that only stand for themselves, because the word itself has the same
+     * postings.
+     */
+    private removeRedundantStems(): void {
+        const words = new Map<string, number>();
+        for (const stem of this.stems.values()) {
+            words.set(stem, (words.get(stem) ?? 0) + 1);
+        }
+        for (const [stem, count] of words) {
+            if (count === 1 && this.stems.get(stem) === stem) {
+                this.postings.delete(stemTerm(stem));
+            }
+        }
     }
 
     private endChunk(): void {

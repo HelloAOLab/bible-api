@@ -14,7 +14,7 @@
  * The build is a hash of the content, so those objects never change after they are uploaded.
  * All numbers are little-endian.
  */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /**
  * The value of a column for documents that don't have one, like the verse of an introduction.
@@ -63,6 +63,11 @@ export interface CoreHeader {
     documentCount: number;
     documentsPerChunk: number;
     averageLength: number;
+
+    /**
+     * The language that the words were stemmed in, if they were (see stem.ts).
+     */
+    stemming?: string;
     termCount: number;
     chunkCount: number;
 }
@@ -89,6 +94,14 @@ export interface CoreArrays {
 }
 
 export type Core = CoreHeader & CoreArrays;
+
+/**
+ * The term that combines all the words with the given stem. It starts with a character that can't
+ * be in a word, so it is never confused with one.
+ */
+export function stemTerm(stem: string): string {
+    return `\u0001${stem}`;
+}
 
 export type IndexFileName = 'core.bin' | 'postings.bin' | 'documents.bin';
 

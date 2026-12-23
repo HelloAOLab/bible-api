@@ -1,4 +1,5 @@
-import { tokenize, type Token } from './tokenize.js';
+import type { Stemmer } from './stem.js';
+import { tokenize } from './tokenize.js';
 
 export interface QueryTerm {
     term: string;
@@ -7,6 +8,11 @@ export interface QueryTerm {
      * Whether every term that starts with this one matches.
      */
     prefix: boolean;
+
+    /**
+     * The stem of the term, if every word with the same stem matches.
+     */
+    stem?: string;
 
     /**
      * The position of the term relative to the start of the clause.
@@ -19,6 +25,11 @@ export interface QueryTerm {
  */
 export interface Clause {
     terms: QueryTerm[];
+
+    /**
+     * Whether the clause was in quotes, so only the exact words match.
+     */
+    exact: boolean;
 
     /**
      * The position of the clause in the query, counting every token before it.
@@ -61,10 +72,26 @@ export function parseQuery(query: string): Clause[] {
             }
             // Otherwise, the character is already covered by the pair before it.
         });
-        clauses.push({ terms, position });
+        clauses.push({ terms, exact: match[1] !== undefined, position });
         position += tokens.length;
     }
     return clauses;
+}
+
+/**
+ * Makes the clauses match every form of their words, except in quotes and before a *.
+ */
+export function stemClauses(clauses: Clause[], stemmer: Stemmer): Clause[] {
+    return clauses.map((clause) =>
+        clause.exact
+            ? clause
+            : {
+                  ...clause,
+                  terms: clause.terms.map((t) =>
+                      t.prefix ? t : { ...t, stem: stemmer(t.term) }
+                  ),
+              }
+    );
 }
 
 /**
@@ -72,19 +99,26 @@ export function parseQuery(query: string): Clause[] {
  */
 export function findHighlights(
     text: string,
-    clauses: Clause[]
+    clauses: Clause[],
+    stemmer: Stemmer | null
 ): [start: number, end: number][] {
     const tokens = tokenize(text);
-    const matches = (token: Token | undefined, term: QueryTerm) =>
-        !!token &&
-        (term.prefix
-            ? token.term.startsWith(term.term)
-            : token.term === term.term);
+    const stems = tokens.map((t) => stemmer?.(t.term));
+    const matches = (index: number, { term, prefix, stem }: QueryTerm) => {
+        const token = tokens[index];
+        if (!token) {
+            return false;
+        }
+        if (prefix) {
+            return token.term.startsWith(term);
+        }
+        return stem === undefined ? token.term === term : stems[index] === stem;
+    };
 
     const ranges: [number, number][] = [];
     for (let i = 0; i < tokens.length; i++) {
         for (const { terms } of clauses) {
-            if (!terms.every((t) => matches(tokens[i + t.offset], t))) {
+            if (!terms.every((t) => matches(i + t.offset, t))) {
                 continue;
             }
             for (const t of terms) {

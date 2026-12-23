@@ -14,6 +14,7 @@ import {
     type IndexStorage,
     type SearchOptions,
 } from './search.js';
+import { getStemmer } from './stem.js';
 import { tokenize } from './tokenize.js';
 import {
     buildTranslationIndex,
@@ -399,6 +400,56 @@ describe('commentaries', () => {
         ]);
     });
 
+    describe('stemming', () => {
+        const createStemmed = () =>
+            createCommentaries(
+                commentary('one', [
+                    'Justified by faith',
+                    'The justification of sinners',
+                    'He justifieth the ungodly',
+                    'He is just',
+                ])
+            );
+
+        it('should find every form of a word', async () => {
+            const { find, verseNumbers } = await createStemmed();
+            for (const word of ['justify', 'justified', 'justification']) {
+                expect(await verseNumbers(word)).toEqual([1, 2, 3]);
+            }
+            expect(await verseNumbers('just')).toEqual([4]);
+            expect(await verseNumbers('sinner justifying')).toEqual([2]);
+            const [result] = (await find('justifying faiths')).results;
+            expect(result.highlights).toEqual([
+                [0, 9],
+                [13, 18],
+            ]);
+        });
+
+        it('should only find exact words in quotes', async () => {
+            const { verseNumbers } = await createStemmed();
+            expect(await verseNumbers('"justified"')).toEqual([1]);
+            expect(await verseNumbers('"justified" faiths')).toEqual([1]);
+            expect(await verseNumbers('"justify"')).toEqual([]);
+        });
+
+        it('should not change wildcards', async () => {
+            const { verseNumbers } = await createStemmed();
+            expect(await verseNumbers('justi*')).toEqual([1, 2, 3]);
+            expect(await verseNumbers('justifie*')).toEqual([1, 3]);
+        });
+
+        it('should still find words that have no other forms', async () => {
+            const { verseNumbers } = await createStemmed();
+            expect(await verseNumbers('ungodly')).toEqual([3]);
+            expect(await verseNumbers('by')).toEqual([1]);
+        });
+
+        it('should not be used for translations', async () => {
+            const { verseNumbers } = createIndex(['He loved', 'He loves']);
+            expect(await verseNumbers('loved')).toEqual([1]);
+        });
+    });
+
     it('should ignore very common words, except in phrases', async () => {
         const { find, reads } = await createCommentaries(
             commentary('one', [
@@ -429,5 +480,41 @@ describe('commentaries', () => {
         await expect(find('the', { maxPostingsBytes: 50 })).rejects.toThrow(
             QueryTooBroadError
         );
+    });
+});
+
+describe('getStemmer()', () => {
+    const english = getStemmer('eng')!;
+    it.each([
+        ['justify justified justifieth justification justifications'],
+        ['believe believed believeth believer'],
+        ['sit sitteth sitting'],
+        ['go goeth'],
+        ['see seeth'],
+        ['righteous righteousness'],
+    ])('should connect %s', (words) => {
+        expect(new Set(words.split(' ').map(english)).size).toBe(1);
+    });
+
+    it.each([
+        ['nazareth', 'nazar'],
+        ['teeth', 'tee'],
+        ['twentieth', 'twentied'],
+    ])('should keep %s apart from %s', (a, b) => {
+        expect(english(a)).not.toBe(english(b));
+    });
+
+    it('should support German and Dutch', () => {
+        expect(getStemmer('deu')!('sunden')).toBe(getStemmer('deu')!('sunde'));
+        expect(getStemmer('nld')!('zonden')).toBe(getStemmer('nld')!('zonde'));
+    });
+
+    it('should return null for other languages', () => {
+        expect(getStemmer('cmn')).toBeNull();
+        expect(getStemmer(undefined)).toBeNull();
+    });
+
+    it('should not change words in other scripts', () => {
+        expect(english('λογοσ')).toBe('λογοσ');
     });
 });

@@ -1,6 +1,7 @@
 import {
     NONE,
     buildKey,
+    stemTerm,
     type Core,
     type Source,
     type StoredDocument,
@@ -11,7 +12,13 @@ import {
     mergePostings,
     type Postings,
 } from './postings.js';
-import { findHighlights, type Clause, type QueryTerm } from './query.js';
+import {
+    findHighlights,
+    stemClauses,
+    type Clause,
+    type QueryTerm,
+} from './query.js';
+import { getStemmer, type Stemmer } from './stem.js';
 
 /**
  * Where the index files are read from. R2 in the Worker, and memory in the tests.
@@ -133,7 +140,24 @@ interface TermRange {
     documents: number;
 }
 
-function findTermRange(core: Core, { term, prefix }: QueryTerm): TermRange {
+function findTermRange(
+    core: Core,
+    { term, prefix, stem }: QueryTerm,
+    stemmer: Stemmer | null
+): TermRange {
+    if (stem !== undefined) {
+        const range = findTermRange(
+            core,
+            { term: stemTerm(stem), prefix: false, offset: 0 },
+            null
+        );
+        // A stem that only stands for itself isn't in the vocabulary, but the word is.
+        if (range.first < range.end || stemmer?.(stem) !== stem) {
+            return range;
+        }
+        term = stem;
+    }
+
     const bytes = new TextEncoder().encode(term);
     const first = findTerm(core, bytes, false);
     let end: number;
@@ -157,7 +181,12 @@ function findTermRange(core: Core, { term, prefix }: QueryTerm): TermRange {
     };
 }
 
-const termKey = (t: QueryTerm) => (t.prefix ? `${t.term}*` : t.term);
+function termKey({ term, prefix, stem }: QueryTerm): string {
+    if (prefix) {
+        return `${term}*`;
+    }
+    return stem === undefined ? term : stemTerm(stem);
+}
 
 /**
  * Separates the clauses that are too common to be worth searching for.
@@ -171,7 +200,7 @@ function ignoreCommonWords(
         if (terms.length > 1 || terms[0].prefix) {
             return false;
         }
-        const { bytes, documents } = ranges.get(terms[0].term)!;
+        const { bytes, documents } = ranges.get(termKey(terms[0]))!;
         return (
             bytes > COMMON_WORD_BYTES &&
             documents > core.documentCount * COMMON_WORD_SHARE
@@ -180,7 +209,7 @@ function ignoreCommonWords(
     const used = clauses.filter((c) => !isCommon(c));
     if (used.length === 0) {
         // Every word is common, so search for the least common one.
-        const bytes = (c: Clause) => ranges.get(c.terms[0].term)!.bytes;
+        const bytes = (c: Clause) => ranges.get(termKey(c.terms[0]))!.bytes;
         used.push(clauses.reduce((a, b) => (bytes(b) < bytes(a) ? b : a)));
     }
     return {
@@ -294,9 +323,13 @@ export async function search(
         maxPostingsBytes = MAX_POSTINGS_BYTES,
     }: SearchOptions
 ): Promise<SearchResults> {
+    const stemmer = getStemmer(core.stemming);
+    const queryClauses = stemmer
+        ? stemClauses(allClauses, stemmer)
+        : allClauses;
     const ranges = new Map<string, TermRange>();
-    for (const term of allClauses.flatMap((c) => c.terms)) {
-        const range = findTermRange(core, term);
+    for (const term of queryClauses.flatMap((c) => c.terms)) {
+        const range = findTermRange(core, term, stemmer);
         if (range.first === range.end) {
             // Every term has to match, so there is nothing to read.
             return { total: 0, ignored: [], results: [] };
@@ -306,7 +339,7 @@ export async function search(
 
     const { used: clauses, ignored } = ignoreCommonWords(
         core,
-        allClauses,
+        queryClauses,
         ranges
     );
     // The rarest terms are first.
@@ -451,7 +484,7 @@ export async function search(
                 chapter: optional(core.chapters[index]),
                 verse: optional(core.verses[index]),
                 document,
-                highlights: findHighlights(document.text, clauses),
+                highlights: findHighlights(document.text, clauses, stemmer),
                 score,
             };
         }),

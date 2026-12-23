@@ -16,5 +16,8 @@
     "devDependencies": {
         "tsx": "^4.19.1",
         "wrangler": "^4.40.0"
+    },
+    "dependencies": {
+        "snowball-stemmers": "0.6.0"
     }
 }

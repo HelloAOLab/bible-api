@@ -48,7 +48,8 @@ export async function buildCommentaryIndex(
 ): Promise<BuiltIndex> {
     const builder = new IndexBuilder(
         { kind: 'commentaries', id: language },
-        32
+        32,
+        language
     );
     for await (const input of commentaries) {
         addCommentary(builder, input);
