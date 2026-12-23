@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import type { ConnectionSchema } from '../src/api-schemas.js';
 import {
@@ -133,11 +133,17 @@ describe('connecting an MCP client', () => {
         expect((await api(user, 'DELETE', path)).status).toBe(204);
         expect(await list()).toEqual([]);
         await expect(connectMcp(tokens.access_token)).rejects.toThrow();
+        const warn = vi.spyOn(console, 'warn');
         const refreshed = await client.requestTokens({
             grant_type: 'refresh_token',
             refresh_token: tokens.refresh_token,
         });
         expect(refreshed.status).toBe(400);
+        // The log says why, but not the token.
+        const logged = JSON.stringify(warn.mock.calls);
+        warn.mockRestore();
+        expect(logged).toContain('grant_not_found');
+        expect(logged).not.toContain(tokens.refresh_token);
     });
 });
 

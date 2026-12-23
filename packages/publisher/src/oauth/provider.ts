@@ -50,6 +50,15 @@ export function createOAuthProvider(
         // Apps stay connected for as long as they are used at least once in this time.
         refreshTokenTTL: 30 * DAY_S,
         refreshTokenIdleTTL: 30 * DAY_S,
+        // Apps rarely show why they couldn't connect.
+        onError: ({ code, description, status, internal }) => {
+            console.warn('Refused an OAuth or MCP request', {
+                status,
+                code,
+                description,
+                reason: internal.reason,
+            });
+        },
         resolveExternalToken: async ({ token, env }) => {
             // Supabase's tokens aren't meant for MCP clients, so only personal access tokens work here.
             if (!token.startsWith(TOKEN_PREFIX)) {
