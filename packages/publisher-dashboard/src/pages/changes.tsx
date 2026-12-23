@@ -15,6 +15,7 @@ import {
     Notice,
     PageHeading,
     Section,
+    VersionNote,
     type Tone,
 } from '../components/page.js';
 
@@ -49,7 +50,7 @@ export function ChangesPage({
     });
     return (
         <Loaded query={details}>
-            {({ revision: { resourceId, number } }) => (
+            {({ revision: { resourceId, number, message } }) => (
                 <>
                     <PageHeading
                         title={`Changes in ${resourceId}, version ${number}`}
@@ -61,6 +62,7 @@ export function ChangesPage({
                             Version {number}
                         </Link>
                     </PageHeading>
+                    <VersionNote message={message} />
                     <Loaded query={diff}>
                         {(diff) => <Changes diff={diff} against={against} />}
                     </Loaded>

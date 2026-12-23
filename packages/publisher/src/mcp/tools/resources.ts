@@ -1,6 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import {
     AdoptResourceSchema,
+    ApprovalRequestSchema,
     ApprovalSchema,
     ApprovalStateSchema,
     ApprovedSchema,
@@ -212,7 +213,7 @@ export const resourceTools = [
             state: ApprovalStateSchema.default('pending'),
             limit: pageSize,
         }),
-        output: z.object({ approvals: z.array(ApprovalSchema) }),
+        output: z.object({ approvals: z.array(ApprovalRequestSchema) }),
         run: async (service, input) => ({
             approvals: (await listApprovals(service, input)).map(toJson),
         }),

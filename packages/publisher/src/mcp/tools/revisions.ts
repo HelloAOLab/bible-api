@@ -16,6 +16,7 @@ import {
     toJson,
     toRevision,
     toRevisionSummary,
+    UpdateRevisionSchema,
     UploadUrlsSchema,
 } from '../../api-schemas.js';
 import { PublisherError } from '../../errors.js';
@@ -36,6 +37,7 @@ import {
     listRevisions,
     putRevisionFile,
     submitRevision,
+    updateRevision,
 } from '../../services/revisions.js';
 import { limitBytes, readAll } from '../../storage/streams.js';
 import { confirm, ConfirmationRequired, defineTool } from '../tool.js';
@@ -67,7 +69,7 @@ export const revisionTools = [
         name: 'create_revision',
         title: 'Start a revision',
         description:
-            'Start a new version of a translation. Then add its files, and submit it. To change only some files, such as metadata.json, use `fromVersion` to start with the files of an earlier version.',
+            'Start a new version of a translation. Then add its files, and submit it. To change only some files, such as metadata.json, use `fromVersion` to start with the files of an earlier version. Say what changes in `message`.',
         kind: 'write',
         operations: ['createRevision'],
         input: CreateRevisionSchema.extend(resourceKey),
@@ -76,6 +78,18 @@ export const revisionTools = [
             toRevision(
                 await createRevision(service, key, { fromVersion, message })
             ),
+    }),
+    defineTool({
+        name: 'update_revision',
+        title: 'Say what changed',
+        description:
+            'Change the `message` of an open revision, which says what changed. People see it in the list of versions, and before they approve or publish it. It can not be changed after submitting.',
+        kind: 'write',
+        operations: ['updateRevision'],
+        input: UpdateRevisionSchema.extend(revisionKey),
+        output: RevisionSchema,
+        run: async (service, { revisionId, message }) =>
+            toRevision(await updateRevision(service, revisionId, { message })),
     }),
     defineTool({
         name: 'put_revision_file',

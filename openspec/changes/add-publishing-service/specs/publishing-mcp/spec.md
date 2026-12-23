@@ -46,6 +46,7 @@ Every operation of the REST API SHALL have a tool, or be on an explicit list of 
 | `create_revision` | Start a revision. Optional `fromVersion` to start from an earlier source version's files, and `message` | |
 | `list_revisions` | The revisions of a resource | read-only |
 | `put_revision_file` | Inline text or base64 file content, up to 5 MB | |
+| `update_revision` | Change the `message` of a revision that isn't submitted yet | |
 | `get_upload_urls` | Presigned PUT URLs for large files | |
 | `import_revision_from_url` | Fetch a zip or a file from an https URL | |
 | `list_revision_files`, `delete_revision_file` | Manage an open revision's files | |

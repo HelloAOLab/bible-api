@@ -577,7 +577,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change what a revision says about its changes, until it is submitted */
+        patch: operations['updateRevision'];
         trace?: never;
     };
     '/v1/revisions/{revisionId}/diff': {
@@ -877,6 +878,12 @@ export interface components {
             /** @enum {string} */
             state:
                 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'revoked';
+        };
+        ApprovalRequest: components['schemas']['Approval'] & {
+            /** @description What changed, according to who made the revision */
+            message: string;
+            /** @description The number of the revision */
+            number: number;
         };
         /**
          * @default pending
@@ -1592,6 +1599,10 @@ export interface components {
              */
             sourcesVisibility?: 'group' | 'public';
         };
+        UpdateRevision: {
+            /** @description What changed. Empty to remove it */
+            message: string;
+        };
         UploadUrls: {
             /** Format: date-time */
             expiresAt: string;
@@ -1858,7 +1869,7 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
-                        approvals: components['schemas']['Approval'][];
+                        approvals: components['schemas']['ApprovalRequest'][];
                     };
                 };
             };
@@ -4566,6 +4577,86 @@ export interface operations {
             };
             /** @description It does not exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    updateRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['UpdateRevision'];
+            };
+        };
+        responses: {
+            /** @description The revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Revision'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

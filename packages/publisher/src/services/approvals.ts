@@ -3,6 +3,7 @@ import type { Transaction } from '../db/client.js';
 import {
     approvals,
     resources,
+    revisions,
     type ApprovalState,
     type ResourceKind,
 } from '../db/schema.js';
@@ -27,6 +28,10 @@ import { assertNotDeleted, lockResource, type Resource } from './resources.js';
 
 export type Approval = typeof approvals.$inferSelect;
 
+/** With what people need to know about its revision. */
+export type ApprovalRequest = Approval &
+    Pick<typeof revisions.$inferSelect, 'number' | 'message'>;
+
 /** Ends the open request of a resource, if it has one. Call it with the resource locked. */
 export async function withdrawApprovals(
     tx: Transaction,
@@ -48,11 +53,15 @@ export async function withdrawApprovals(
 export async function listApprovals(
     ctx: ServiceContext,
     { state, limit }: { state: ApprovalState; limit: number }
-): Promise<Approval[]> {
+): Promise<ApprovalRequest[]> {
     authorize(ctx.principal, 'self.read');
     const readable = readableGroups(ctx.principal);
     const rows = await ctx.db
-        .select({ approval: approvals })
+        .select({
+            approval: approvals,
+            number: revisions.number,
+            message: revisions.message,
+        })
         .from(approvals)
         .innerJoin(
             resources,
@@ -61,6 +70,7 @@ export async function listApprovals(
                 eq(resources.id, approvals.resourceId)
             )
         )
+        .innerJoin(revisions, eq(revisions.id, approvals.revisionId))
         .where(
             and(
                 eq(approvals.state, state),
@@ -75,7 +85,10 @@ export async function listApprovals(
                 : desc(approvals.decidedAt)
         )
         .limit(limit);
-    return rows.map((r) => r.approval);
+    return rows.map(({ approval, ...revision }) => ({
+        ...approval,
+        ...revision,
+    }));
 }
 
 /** Gets an approval that the principal can revoke, to show what that would do. */

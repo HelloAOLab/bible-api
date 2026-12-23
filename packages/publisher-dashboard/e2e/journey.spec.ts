@@ -96,8 +96,18 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
             .getByLabel('Add files')
             .setInputFiles({ ...ruth, buffer: Buffer.from(changed) });
         await expect(page.getByText('1 file was added')).toBeVisible(LONG);
+        const note = page.getByLabel('What changes?');
+        await expect(note).toHaveValue('A test');
+        await note.fill('A better test');
+        await page.getByRole('button', { name: 'Save note' }).click();
+        await expect(page.getByText('The note was saved')).toBeVisible();
+        await page.reload();
+        await expect(note).toHaveValue('A better test');
+        // It's also saved without the button.
+        await note.fill('The best test');
         await page.getByRole('button', { name: 'Check the files' }).click();
         await page.getByRole('link', { name: 'Changes' }).click(LONG);
+        await expect(page.getByText('The best test')).toBeVisible();
         await expect(
             page.getByText('1 book; 1 chapter changed; 1 verse changed.')
         ).toBeVisible();
@@ -105,7 +115,9 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         await expect(page.locator('ins')).toContainText('Changed. ');
         await expect(page.locator('del')).toHaveCount(0);
         await page.getByRole('link', { name: 'Version 2' }).click();
+        await expect(page.getByText('The best test')).toBeVisible();
         await page.getByRole('link', { name: 'Publish…' }).click();
+        await expect(page.getByText('The best test')).toBeVisible();
         await expect(page.getByText('1 verse changed.')).toBeVisible();
         await publish(page, 'Publish');
     });

@@ -95,7 +95,7 @@ It can take a few minutes until everyone gets the new version.
 
 ## Publish a new version
 
-Open the translation, and choose **Start a new version**. It starts with the files of the last version, so you only upload the ones that you changed. Write down what changes, so that others in your group can follow. Then check and publish it as before.
+Open the translation, and choose **Start a new version**. It starts with the files of the last version, so you only upload the ones that you changed. Write down what changes, so that others in your group can follow. You can edit this note until you choose **Check the files**. It's shown in the list of versions, and before someone approves or publishes the version. Then check and publish it as before.
 
 Before you publish, you see how many verses change in each book. If you fixed one typo and it says that 300 verses change, look again.
 

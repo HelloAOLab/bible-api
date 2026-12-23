@@ -365,6 +365,15 @@ describe('permissions', () => {
                 tool: ['get_revision', { revisionId: other }],
             },
             {
+                name: 'change the message of a submitted revision',
+                rest: [
+                    'PATCH',
+                    `/v1/revisions/${revisionId}`,
+                    { message: 'x' },
+                ],
+                tool: ['update_revision', { revisionId, message: 'x' }],
+            },
+            {
                 name: 'change a submitted revision',
                 rest: ['DELETE', `/v1/revisions/${revisionId}/files/GEN.usfm`],
                 tool: [
@@ -840,6 +849,12 @@ describe('an agent', () => {
                 base64: '/wABAg==',
             })
         ).toEqual({ path: 'a.bin', size: 4 });
+        expect(
+            await expectTool(client, 'update_revision', {
+                revisionId,
+                message: 'Typos',
+            })
+        ).toMatchObject({ id: revisionId, message: 'Typos' });
         const both = { revisionId, path: 'a', text: 'a', base64: 'YQ==' };
         expect((await callTool(client, 'put_revision_file', both)).code).toBe(
             'validation_failed'

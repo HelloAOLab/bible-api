@@ -2,12 +2,12 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { api, type Schemas } from '../api/client.js';
 import { Buttons, ConfirmButton } from '../components/action.js';
 import { JobProgress } from '../components/job.js';
-import { Loaded, PageHeading, Time } from '../components/page.js';
+import { Loaded, PageHeading, Time, VersionNote } from '../components/page.js';
 import { ReasonButton } from '../components/reason.js';
 import { Nav, NavLink, useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
 
-type Approval = Schemas['Approval'];
+type Approval = Schemas['ApprovalRequest'];
 
 const helper = columnsFor<Approval>();
 const COLUMNS = helper.columns([
@@ -21,6 +21,11 @@ const COLUMNS = helper.columns([
                 {getValue()}
             </Link>
         ),
+    }),
+    helper.accessor('number', { header: 'Version' }),
+    helper.accessor('message', {
+        header: 'What changed',
+        cell: ({ getValue }) => <VersionNote message={getValue()} />,
     }),
     helper.accessor('requestedAt', {
         header: 'Asked for',

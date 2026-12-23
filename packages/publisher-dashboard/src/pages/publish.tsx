@@ -10,6 +10,7 @@ import {
     Notice,
     PageHeading,
     Section,
+    VersionNote,
 } from '../components/page.js';
 import { DataTable } from '../components/table.js';
 import { BOOK_COLUMNS, describe, FieldChanges } from '../components/diff.js';
@@ -74,6 +75,7 @@ function Publish({
                     {id}
                 </Link>
             </PageHeading>
+            <VersionNote message={revision.message} />
             {jobId ? (
                 <JobProgress jobId={jobId}>
                     Version {number} is in the API now. It can take a few

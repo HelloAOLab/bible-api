@@ -1,11 +1,12 @@
-import { FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
     Progress,
     ProgressLabel,
     ProgressValue,
 } from '@/components/ui/progress';
-import { importUrl } from '@helloao/publisher/inputs.js';
+import { importUrl, revisionMessage } from '@helloao/publisher/inputs.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
     matchMutation,
@@ -36,6 +37,7 @@ import {
     Notice,
     PageHeading,
     Section,
+    VersionNote,
 } from '../components/page.js';
 import { ReportView } from '../components/report.js';
 import { columnsFor, DataTable } from '../components/table.js';
@@ -68,7 +70,9 @@ export function RevisionPage({ revisionId }: { revisionId: string }) {
                                 <Badge>The same text as before</Badge>
                             )}
                         </Badges>
-                        {revision.message && <p>{revision.message}</p>}
+                        {state !== 'open' && (
+                            <VersionNote message={revision.message} />
+                        )}
                         {state === 'open' ? (
                             <Editor details={details} />
                         ) : (
@@ -104,7 +108,15 @@ function Editor({ details: { revision, files } }: { details: Details }) {
     // The form starts again if its file is replaced.
     const [metadataUploads, setMetadataUploads] = useState(0);
     const [missing, setMissing] = useState<string | null>(null);
+    /** What was typed since the note was saved. */
+    const [note, setNote] = useState<string | null>(null);
+    const saveNote = api.useMutation('patch', '/v1/revisions/{revisionId}', {
+        onSuccess: (_, { body: { message } }) => {
+            setNote((now) => (now === message ? null : now));
+        },
+    });
     const submit = api.useMutation('post', '/v1/revisions/{revisionId}/submit');
+    const params = { path: { revisionId } };
     const hasMetadata = files.some((f) => f.path === METADATA);
 
     // It would be checked without the files that are still on their way.
@@ -127,8 +139,20 @@ function Editor({ details: { revision, files } }: { details: Details }) {
 
     const check = () => {
         setMissing(problem);
-        if (!problem) {
-            submit.mutate({ params: { path: { revisionId } } });
+        if (problem) {
+            return;
+        }
+        const send = () => {
+            submit.mutate({ params });
+        };
+        if (note === null) {
+            send();
+        } else {
+            // It can't be changed after this, so don't lose it.
+            saveNote.mutate(
+                { params, body: { message: note } },
+                { onSuccess: send }
+            );
         }
     };
     return (
@@ -153,21 +177,85 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                     onUnsaved={setUnsaved}
                 />
             </Section>
-            <Section title="3. Check">
+            <Section title="3. Note">
+                <Note
+                    value={note ?? revision.message}
+                    onChange={setNote}
+                    isSaved={note === null && saveNote.isSuccess}
+                    busy={saveNote.isPending}
+                    onSave={() => {
+                        saveNote.mutate({
+                            params,
+                            body: { message: note ?? revision.message },
+                        });
+                    }}
+                />
+                <ErrorNotice error={saveNote.error} />
+            </Section>
+            <Section title="4. Check">
                 <p>
                     The files are checked, and you can look at the result before
-                    anything is published. They can’t be changed after this, but
-                    you can start another version.
+                    anything is published. The files and the note can’t be
+                    changed after this, but you can start another version.
                 </p>
                 {/* It goes away when it's solved. */}
                 {missing && missing === problem && (
                     <Notice tone="bad">{missing}</Notice>
                 )}
                 <ErrorNotice error={submit.error} />
-                <Button look="main" busy={submit.isPending} onClick={check}>
+                <Button
+                    look="main"
+                    busy={submit.isPending || saveNote.isPending}
+                    onClick={check}
+                >
                     Check the files
                 </Button>
             </Section>
+        </>
+    );
+}
+
+function Note({
+    value,
+    onChange,
+    isSaved,
+    busy,
+    onSave,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    isSaved: boolean;
+    busy: boolean;
+    onSave: () => void;
+}) {
+    const id = useId();
+    return (
+        <>
+            <Field>
+                <FieldLabel htmlFor={id}>What changes? (optional)</FieldLabel>
+                <Textarea
+                    id={id}
+                    rows={3}
+                    dir="auto"
+                    maxLength={revisionMessage.maxLength ?? undefined}
+                    aria-describedby={`${id}-hint`}
+                    value={value}
+                    onChange={(e) => {
+                        onChange(e.target.value);
+                    }}
+                />
+                <FieldDescription id={`${id}-hint`}>
+                    Such as “Fixed typos in Ruth”. It’s shown with this version,
+                    also to the admins who approve it. Everyone who can download
+                    its files can read it.
+                </FieldDescription>
+            </Field>
+            {isSaved && <Notice tone="good">The note was saved.</Notice>}
+            <Buttons>
+                <Button busy={busy} onClick={onSave}>
+                    Save note
+                </Button>
+            </Buttons>
         </>
     );
 }

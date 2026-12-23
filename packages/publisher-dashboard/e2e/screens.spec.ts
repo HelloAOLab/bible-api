@@ -246,6 +246,7 @@ test('an admin approves a new translation, and revokes it later', async ({
     const id = newId();
     await signIn(page, member);
     await createTranslation(page, id, name);
+    await page.getByLabel('What changes?').fill('Our first book');
     await submitBook(page);
     await page.getByRole('link', { name: 'Publish…' }).click();
     await page.getByRole('button', { name: 'Publish' }).click();
@@ -259,6 +260,9 @@ test('an admin approves a new translation, and revokes it later', async ({
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, admin);
     await page.getByText(/waiting for approval/).click();
+    await expect(page.getByRole('row', { name: id })).toContainText(
+        'Our first book'
+    );
     await page.getByRole('button', { name: `Approve ${id}` }).click();
     await page.getByRole('button', { name: 'Approve and publish' }).click();
     await expect(page.getByRole('row', { name: id })).toBeHidden();

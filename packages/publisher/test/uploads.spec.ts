@@ -377,8 +377,21 @@ describe('submitting', () => {
             'metadata.json': metadataFile(id),
             'GEN.usfm': usfm('GEN'),
         });
+        const note = (message: string) =>
+            api(editor, 'PATCH', url, { message });
+        expect(await note('x'.repeat(2001))).toMatchObject({ status: 422 });
+        await expectOk(note('First'));
+        expect(await expectOk(note(' Fixed typos '))).toMatchObject({
+            message: 'Fixed typos',
+            state: 'open',
+        });
+        const stranger = await createUser();
+        expect(
+            await api(stranger, 'PATCH', url, { message: 'x' })
+        ).toMatchObject({ status: 403 });
         const job = await submit(editor, revision.id);
         const changes = [
+            ['PATCH', url, { message: 'x' }],
             ['PUT', `${url}/files/GEN.usfm`, usfm('GEN')],
             ['DELETE', `${url}/files/GEN.usfm`, undefined],
             ['POST', `${url}/upload-urls`, { files: [{ path: 'x', size: 1 }] }],
@@ -396,6 +409,14 @@ describe('submitting', () => {
                 ).toMatchObject({ status: 409, code: 'revision_not_open' });
             }
         }
+        const { revisions } = await expectOk(
+            api<{ revisions: { message: string }[] }>(
+                editor,
+                'GET',
+                `${path}/revisions`
+            )
+        );
+        expect(revisions.map((r) => r.message)).toEqual(['Fixed typos']);
     });
 
     it('needs files', async () => {

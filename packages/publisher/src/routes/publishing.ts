@@ -1,6 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import {
     AdoptResourceSchema,
+    ApprovalRequestSchema,
     ApprovalSchema,
     ApprovalStateSchema,
     ApprovedSchema,
@@ -171,7 +172,7 @@ export function registerPublishingRoutes(app: App) {
             },
             responses: {
                 200: json(
-                    z.object({ approvals: z.array(ApprovalSchema) }),
+                    z.object({ approvals: z.array(ApprovalRequestSchema) }),
                     'The requests'
                 ),
                 ...ERRORS,

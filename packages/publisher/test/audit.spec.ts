@@ -266,6 +266,10 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             target: `translation/${id}`,
         };
     },
+    async updateRevision() {
+        const { change } = await createUpload();
+        return { ...change, method: 'PATCH', body: { message: 'x' } };
+    },
     async putRevisionFile() {
         const { change } = await createUpload();
         return {

@@ -15,6 +15,7 @@ import {
     toJson,
     toRevision,
     toRevisionSummary,
+    UpdateRevisionSchema,
     UploadUrlsSchema,
 } from '../api-schemas.js';
 import { JobIdSchema, RevisionIdSchema } from '../ids.js';
@@ -31,6 +32,7 @@ import {
     putRevisionFile,
     readRevisionFile,
     submitRevision,
+    updateRevision,
 } from '../services/revisions.js';
 import {
     body,
@@ -144,6 +146,38 @@ export function registerRevisionRoutes(app: App) {
                 200
             );
         }
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'patch',
+            path: '/v1/revisions/{revisionId}',
+            operationId: 'updateRevision',
+            summary:
+                'Change what a revision says about its changes, until it is submitted',
+            security,
+            request: {
+                params: revisionParams,
+                body: body(UpdateRevisionSchema),
+            },
+            responses: {
+                200: json(RevisionSchema, 'The revision'),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+            },
+        }),
+        async (c) =>
+            c.json(
+                toRevision(
+                    await updateRevision(
+                        c.var.service,
+                        c.req.valid('param').revisionId,
+                        c.req.valid('json')
+                    )
+                ),
+                200
+            )
     );
 
     app.openapi(

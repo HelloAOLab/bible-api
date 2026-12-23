@@ -198,6 +198,15 @@ At most one import or publish job SHALL be queued or running for each resource a
 -   **WHEN** a member starts a publish while a publish of the same resource is running
 -   **THEN** the second request is rejected with `409` and the code `job_in_progress`, and the response includes the ID of the running job
 
+### Requirement: Version notes
+
+A revision SHALL have an optional note that says what changed. Members SHALL be able to change it until the revision is submitted. The dashboard SHALL show it with the version, its changes, its approval request, and before it's published.
+
+#### Scenario: Note of a submitted revision
+
+-   **WHEN** an editor changes the note of a revision that was submitted
+-   **THEN** they get `409 revision_not_open`, and the note stays the same
+
 ### Requirement: Comparing versions
 
 A member SHALL be able to compare a revision with the version before it, and with the live one. The comparison SHALL show the metadata, books, chapters and verses that are added, changed or removed, and differences in headings, footnotes and formatting. The dashboard SHALL highlight the words that are different.

@@ -122,6 +122,17 @@ const NOTICES = {
 } as const satisfies Record<Tone, { icon: ReactNode; look: string }>;
 
 /** A message. Screen readers read it when it appears, and errors at once. */
+/** What people wrote about the changes of a version. */
+export function VersionNote({ message }: { message: string }) {
+    return (
+        message && (
+            <p className="whitespace-pre-line" dir="auto">
+                {message}
+            </p>
+        )
+    );
+}
+
 export function Notice({
     tone = 'info',
     icon = NOTICES[tone].icon,

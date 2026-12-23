@@ -1,7 +1,11 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import type { BookDiffSchema, PreviewLinkSchema } from '../src/api-schemas.js';
+import type {
+    ApprovalRequestSchema,
+    BookDiffSchema,
+    PreviewLinkSchema,
+} from '../src/api-schemas.js';
 import type { JobId } from '../src/ids.js';
 import { cleanUpDeleted } from '../src/maintenance/deleted.js';
 import { SCHEDULES } from '../src/maintenance/scheduled.js';
@@ -473,7 +477,9 @@ describe('unpublishing and deleting', () => {
 describe('approvals', () => {
     async function requestApproval() {
         const t = await createTranslation();
-        const { revision } = await importFiles(t, booksOf(t.id));
+        const { revision } = await importFiles(t, booksOf(t.id), {
+            message: 'Our first book',
+        });
         const { approval, job } = await expectOk(
             api<PublishResult>(
                 t.editor,
@@ -497,13 +503,17 @@ describe('approvals', () => {
         const { t, revision, approval, admin } = await requestApproval();
         expect(bucket.log.some((l) => l.path.includes(t.id))).toBe(false);
         const list = await expectOk(
-            api<{ approvals: ApprovalBody[] }>(
+            api<{ approvals: z.infer<typeof ApprovalRequestSchema>[] }>(
                 admin,
                 'GET',
                 '/v1/approvals?limit=200'
             )
         );
-        expect(list.approvals.map((a) => a.id)).toContain(approval.id);
+        expect(list.approvals.find((a) => a.id === approval.id)).toEqual({
+            ...approval,
+            number: 1,
+            message: 'Our first book',
+        });
         const path = `/v1/approvals/${approval.id}/approve`;
         expect((await api(t.owner, 'POST', path)).status).toBe(403);
         expect((await api(await createUser(), 'POST', path)).status).toBe(403);

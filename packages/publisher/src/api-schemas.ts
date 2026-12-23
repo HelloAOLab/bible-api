@@ -290,6 +290,15 @@ export const ApprovalSchema = createSelectSchema(approvals, {
     decidedAt: timestamp.nullable(),
 }).openapi('Approval');
 
+export const ApprovalRequestSchema = ApprovalSchema.extend({
+    number: z.number().int().openapi({
+        description: 'The number of the revision',
+    }),
+    message: z.string().openapi({
+        description: 'What changed, according to who made the revision',
+    }),
+}).openapi('ApprovalRequest');
+
 export const PublishResultSchema = z
     .object({
         job: orNull(JobSchema),
@@ -548,6 +557,14 @@ export const CreateRevisionSchema = z
         }),
     })
     .openapi('CreateRevision');
+
+export const UpdateRevisionSchema = z
+    .strictObject({
+        message: revisionMessage.openapi({
+            description: 'What changed. Empty to remove it',
+        }),
+    })
+    .openapi('UpdateRevision');
 
 export const CreateUploadUrlsSchema = z
     .strictObject({

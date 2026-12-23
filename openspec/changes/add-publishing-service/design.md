@@ -337,7 +337,7 @@ GET/POST /v1/resources/{kind}/{id}/revisions
 GET    /v1/resources/{kind}/{id}/sources         GET  …/sources/{n}
 GET    /v1/resources/{kind}/{id}/sources/{n}/zip GET  …/sources/{n}/files/{path}
 POST   /v1/resources/{kind}/{id}/sources/{n}/purge (admin)
-GET    /v1/revisions/{r}                PUT  /v1/revisions/{r}/files/{path}  (inline)
+GET/PATCH /v1/revisions/{r}             PUT  /v1/revisions/{r}/files/{path}  (inline)
 POST   /v1/revisions/{r}/upload-urls    POST /v1/revisions/{r}/import-url
 DELETE /v1/revisions/{r}/files/{path}   POST /v1/revisions/{r}/submit
 POST   /v1/revisions/{r}/publish        POST /v1/resources/{kind}/{id}/unpublish

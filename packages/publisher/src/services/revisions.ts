@@ -201,8 +201,8 @@ async function assertCanUpload(ctx: ServiceContext, revisionId: RevisionId) {
     assertOpen(revision);
 }
 
-/** Changes the files of an open revision. */
-async function changeFiles(
+/** Changes an open revision or its files. */
+async function changeRevision(
     ctx: ServiceContext,
     revisionId: RevisionId,
     details: Record<string, unknown>,
@@ -232,6 +232,21 @@ async function changeFiles(
     });
 }
 
+/** Changes what is said about an open revision. Later, its source version has the same message. */
+export async function updateRevision(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    { message }: { message: string }
+): Promise<Revision> {
+    await changeRevision(ctx, revisionId, { message }, async (tx) => {
+        await tx
+            .update(revisions)
+            .set({ message })
+            .where(eq(revisions.id, revisionId));
+    });
+    return (await findRevision(ctx.db, revisionId)).revision;
+}
+
 interface NewFile extends RevisionFile {
     uploadKey: string;
 }
@@ -243,7 +258,7 @@ async function addFiles(
     files: readonly NewFile[],
     details: Record<string, unknown>
 ) {
-    await changeFiles(ctx, revisionId, details, async (tx) => {
+    await changeRevision(ctx, revisionId, details, async (tx) => {
         await tx
             .insert(revisionFiles)
             .values(files.map((file) => ({ revisionId, ...file })))
@@ -380,7 +395,7 @@ export async function deleteRevisionFile(
     revisionId: RevisionId,
     path: string
 ): Promise<void> {
-    await changeFiles(ctx, revisionId, { deleted: path }, async (tx) => {
+    await changeRevision(ctx, revisionId, { deleted: path }, async (tx) => {
         const deleted = await tx
             .delete(revisionFiles)
             .where(
