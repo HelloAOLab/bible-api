@@ -9,6 +9,7 @@ import {
     Loaded,
     Notice,
     PageHeading,
+    Section,
 } from '../components/page.js';
 import { columnsFor, DataTable } from '../components/table.js';
 import { publishability } from './resource.js';
@@ -177,8 +178,7 @@ function Changes({ revisionId }: { revisionId: string }) {
     return (
         <Loaded query={query}>
             {(diff) => (
-                <>
-                    <h2>What changes</h2>
+                <Section title="What changes">
                     <p>{summarize(diff)}</p>
                     {diff.comparedWith === 'live_revision' && (
                         <>
@@ -206,18 +206,20 @@ function Changes({ revisionId }: { revisionId: string }) {
                             )}
                             {diff.changedVerses.length > 0 && (
                                 <details>
-                                    <summary>
+                                    <summary className="font-medium">
                                         {diff.changedVerses.length <
                                         diff.verses.changed
                                             ? 'The first verses that change'
                                             : 'The verses that change'}
                                     </summary>
-                                    <p>{diff.changedVerses.join(', ')}</p>
+                                    <p className="mt-2">
+                                        {diff.changedVerses.join(', ')}
+                                    </p>
                                 </details>
                             )}
                         </>
                     )}
-                </>
+                </Section>
             )}
         </Loaded>
     );

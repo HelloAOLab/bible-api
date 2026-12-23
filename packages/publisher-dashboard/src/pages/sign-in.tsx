@@ -5,9 +5,9 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { loadProviders, PROVIDERS, type Provider } from '../api/config.js';
 import { getAuth, type Config } from '../auth/session.js';
-import { Button } from '../components/action.js';
+import { Button, Buttons } from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
-import { Notice, PageHeading } from '../components/page.js';
+import { Main, Notice, PageHeading, Section } from '../components/page.js';
 
 type Mode = 'sign-in' | 'sign-up' | 'link' | 'reset';
 
@@ -101,8 +101,10 @@ export function SignInPage({
     });
 
     return (
-        <main className="narrow">
-            <p className="crumbs">Free Use Bible API publisher</p>
+        <Main narrow>
+            <p className="text-muted-foreground">
+                Free Use Bible API publisher
+            </p>
             <PageHeading title={title} />
             {redirect?.startsWith('/invites/') && (
                 <Notice>
@@ -123,40 +125,42 @@ export function SignInPage({
                 </Notice>
             ) : (
                 <>
-                    <form.AppForm>
-                        <form.Form>
-                            <form.AppField name="email">
-                                {(field) => (
-                                    <field.TextField
-                                        label="Email address"
-                                        type="email"
-                                        autoComplete="username"
-                                    />
-                                )}
-                            </form.AppField>
-                            {usesPassword && (
-                                <form.AppField name="password">
+                    <Section>
+                        <form.AppForm>
+                            <form.Form>
+                                <form.AppField name="email">
                                     {(field) => (
                                         <field.TextField
-                                            label="Password"
-                                            type="password"
-                                            autoComplete={
-                                                mode === 'sign-in'
-                                                    ? 'current-password'
-                                                    : 'new-password'
-                                            }
+                                            label="Email address"
+                                            type="email"
+                                            autoComplete="username"
                                         />
                                     )}
                                 </form.AppField>
-                            )}
-                            <form.SubmitButton>{button}</form.SubmitButton>
-                        </form.Form>
-                    </form.AppForm>
+                                {usesPassword && (
+                                    <form.AppField name="password">
+                                        {(field) => (
+                                            <field.TextField
+                                                label="Password"
+                                                type="password"
+                                                autoComplete={
+                                                    mode === 'sign-in'
+                                                        ? 'current-password'
+                                                        : 'new-password'
+                                                }
+                                            />
+                                        )}
+                                    </form.AppField>
+                                )}
+                                <form.SubmitButton>{button}</form.SubmitButton>
+                            </form.Form>
+                        </form.AppForm>
+                    </Section>
                     {usesPassword && <Providers config={config} back={back} />}
                     <OtherModes mode={mode} redirect={redirect} />
                 </>
             )}
-        </main>
+        </Main>
     );
 }
 
@@ -167,7 +171,7 @@ function Providers({ config, back }: { config: Config; back: string }) {
     });
     return (
         data.length > 0 && (
-            <div className="buttons">
+            <Buttons>
                 {data.map((name) => (
                     <Button
                         key={name}
@@ -181,7 +185,7 @@ function Providers({ config, back }: { config: Config; back: string }) {
                         Continue with {PROVIDERS[name as Provider]}
                     </Button>
                 ))}
-            </div>
+            </Buttons>
         )
     );
 }
@@ -201,7 +205,7 @@ function OtherModes({
     redirect: string | undefined;
 }) {
     return (
-        <ul className="links">
+        <ul className="flex flex-col gap-2">
             {(Object.keys(OTHER_MODES) as Mode[])
                 .filter((other) => other !== mode)
                 .map((other) => (

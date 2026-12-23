@@ -14,7 +14,7 @@ const LONG = { timeout: process.env.PUBLISHER_URL ? 15 * 60_000 : 120_000 };
 async function publish(page: Page, button: string) {
     await page.getByRole('button', { name: button }).click();
     await page
-        .getByRole('dialog')
+        .getByRole('alertdialog')
         .getByRole('button', { name: button })
         .click();
     await expect(page.getByText(/^Version \d+ is in the API now/)).toBeVisible(
@@ -121,9 +121,11 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         expect((await me()).status()).toBe(200);
         await page.getByRole('button', { name: `Revoke ${id}` }).click();
         await page
-            .getByRole('dialog')
+            .getByRole('alertdialog')
             .getByRole('button', { name: 'Revoke' })
             .click();
+        // What is behind a dialog counts as hidden too.
+        await expect(page.getByRole('alertdialog')).toBeHidden();
         await expect(
             page.getByRole('button', { name: `Revoke ${id}` })
         ).toBeHidden();
@@ -134,7 +136,7 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         await page.goto(`/resources/translation/${id}/settings`);
         await page.getByRole('button', { name: 'Delete' }).click();
         await page
-            .getByRole('dialog')
+            .getByRole('alertdialog')
             .getByRole('button', { name: 'Delete' })
             .click();
         await expect(page.getByText('Done.')).toBeVisible(LONG);

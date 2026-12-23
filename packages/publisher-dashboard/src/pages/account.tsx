@@ -11,6 +11,7 @@ import {
     Loaded,
     Notice,
     PageHeading,
+    Section,
     Time,
 } from '../components/page.js';
 import { useMe } from '../components/shell.js';
@@ -44,8 +45,7 @@ export function AccountPage({ mcpUrl }: { mcpUrl: string }) {
                 You are signed in as <strong>{me.email}</strong>.{' '}
                 <Link to="/account/password">Change your password</Link>
             </p>
-            <section>
-                <h2>Agents</h2>
+            <Section title="Agents">
                 <p>
                     Claude and other agents can manage translations for you. Add
                     this address to them as a connector, and sign in when they
@@ -53,7 +53,7 @@ export function AccountPage({ mcpUrl }: { mcpUrl: string }) {
                 </p>
                 <CopyField label="Address for agents (MCP)" value={mcpUrl} />
                 <Connections />
-            </section>
+            </Section>
             <Tokens />
         </>
     );
@@ -72,7 +72,7 @@ const CONNECTION_COLUMNS = connections.columns([
     }),
     connections.display({
         id: 'actions',
-        header: () => <span className="hidden">Actions</span>,
+        header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => <Disconnect connection={row.original} />,
     }),
 ]);
@@ -137,7 +137,7 @@ const TOKEN_COLUMNS = tokens.columns([
     }),
     tokens.display({
         id: 'actions',
-        header: () => <span className="hidden">Actions</span>,
+        header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => <RevokeToken token={row.original} />,
     }),
 ]);
@@ -189,8 +189,7 @@ function Tokens() {
         },
     });
     return (
-        <section>
-            <h2>Tokens</h2>
+        <Section title="Tokens">
             <p>
                 Scripts use tokens instead of your password. A token can never
                 do more than you can.
@@ -271,7 +270,7 @@ function Tokens() {
                     <form.SubmitButton>Create token</form.SubmitButton>
                 </form.Form>
             </form.AppForm>
-        </section>
+        </Section>
     );
 }
 
@@ -317,24 +316,28 @@ export function PasswordPage() {
             <PageHeading title="Set a new password">
                 <Link to="/account">Account</Link>
             </PageHeading>
-            <form.AppForm>
-                <form.Form>
-                    <form.AppField name="password">
-                        {(field) => (
-                            <field.TextField
-                                label="New password"
-                                type="password"
-                                autoComplete="new-password"
-                            />
+            <Section>
+                <form.AppForm>
+                    <form.Form>
+                        <form.AppField name="password">
+                            {(field) => (
+                                <field.TextField
+                                    label="New password"
+                                    type="password"
+                                    autoComplete="new-password"
+                                />
+                            )}
+                        </form.AppField>
+                        <ErrorNotice error={result?.error} />
+                        {result?.error === null && (
+                            <Notice tone="good">
+                                Your password was changed.
+                            </Notice>
                         )}
-                    </form.AppField>
-                    <ErrorNotice error={result?.error} />
-                    {result?.error === null && (
-                        <Notice tone="good">Your password was changed.</Notice>
-                    )}
-                    <form.SubmitButton>Save password</form.SubmitButton>
-                </form.Form>
-            </form.AppForm>
+                        <form.SubmitButton>Save password</form.SubmitButton>
+                    </form.Form>
+                </form.AppForm>
+            </Section>
         </>
     );
 }

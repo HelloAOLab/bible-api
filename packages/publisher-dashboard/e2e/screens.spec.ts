@@ -24,6 +24,8 @@ async function createTranslation(page: Page, id: string, group: string) {
 }
 
 async function checkFiles(page: Page) {
+    // Nothing can be checked while files are still being uploaded.
+    await expect(page.getByRole('progressbar')).toHaveCount(0);
     await page.getByRole('button', { name: 'Check the files' }).click();
     await expect(page.getByRole('heading', { name: 'Report' })).toBeVisible({
         timeout: 30_000,
@@ -106,10 +108,10 @@ test('every screen can be used by people with disabilities', async ({
     await check(`${revision}/preview`, `Preview of ${id}, version 1`);
     await check(`${revision}/publish`, `Publish version 1 of ${id}`);
     await page.getByRole('button', { name: 'Publish' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
     await checkScreen();
     await page
-        .getByRole('dialog')
+        .getByRole('alertdialog')
         .getByRole('button', { name: 'Publish' })
         .click();
     await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
@@ -244,7 +246,7 @@ test('an admin approves a new translation', async ({ page, local }) => {
     await page.getByRole('link', { name: 'Publish…' }).click();
     await page.getByRole('button', { name: 'Publish' }).click();
     await page
-        .getByRole('dialog')
+        .getByRole('alertdialog')
         .getByRole('button', { name: 'Publish' })
         .click();
     await expect(
@@ -320,6 +322,9 @@ test('mistakes are explained, and can be fixed in a new version', async ({
     finishUpload();
     await expect(page.getByRole('row', { name: /GEN\.usfm/ })).toBeVisible();
     await expect(page.getByText('1 file was added')).toBeVisible();
+    await expect(
+        page.getByText('Wait until the files have been added.')
+    ).toBeHidden();
     await checkFiles(page);
     await expect(
         page.getByText('1 book, 1 chapter and 1 verse are ready.')

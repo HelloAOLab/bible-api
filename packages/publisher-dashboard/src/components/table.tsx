@@ -6,6 +6,16 @@ import {
     type RowData,
 } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
+import { Empty, EmptyDescription } from '@/components/ui/empty';
+import {
+    Table,
+    TableBody,
+    TableCaption,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 
 const features = tableFeatures({});
 
@@ -36,42 +46,50 @@ export function DataTable<Row extends RowData>({
 }) {
     const table = useTable({ features, columns, data });
     if (data.length === 0) {
-        return <p className="empty">{empty}</p>;
+        return (
+            <Empty className="border">
+                <EmptyDescription>{empty}</EmptyDescription>
+            </Empty>
+        );
     }
     return (
-        // It can be wider than the screen, and then people need to reach it with the keyboard to scroll it.
-        <div className="table" role="region" aria-label={caption} tabIndex={0}>
-            <table>
-                <caption className="hidden">{caption}</caption>
-                <thead>
-                    {table.getHeaderGroups().map((group) => (
-                        <tr key={group.id}>
-                            {group.headers.map((header) => (
-                                <th key={header.id} scope="col">
-                                    <table.FlexRender header={header} />
+        <Table label={caption}>
+            <TableCaption className="sr-only">{caption}</TableCaption>
+            <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                    <TableRow key={group.id}>
+                        {group.headers.map((header) => (
+                            <TableHead key={header.id} scope="col">
+                                <table.FlexRender header={header} />
+                            </TableHead>
+                        ))}
+                    </TableRow>
+                ))}
+            </TableHeader>
+            <TableBody>
+                {table.getRowModel().rows.map((row) => (
+                    <TableRow key={row.id}>
+                        {row.getAllCells().map((cell, i) =>
+                            i === 0 ? (
+                                <th
+                                    key={cell.id}
+                                    scope="row"
+                                    className="p-2 text-left align-top font-medium"
+                                >
+                                    <table.FlexRender cell={cell} />
                                 </th>
-                            ))}
-                        </tr>
-                    ))}
-                </thead>
-                <tbody>
-                    {table.getRowModel().rows.map((row) => (
-                        <tr key={row.id}>
-                            {row.getAllCells().map((cell, i) =>
-                                i === 0 ? (
-                                    <th key={cell.id} scope="row">
-                                        <table.FlexRender cell={cell} />
-                                    </th>
-                                ) : (
-                                    <td key={cell.id}>
-                                        <table.FlexRender cell={cell} />
-                                    </td>
-                                )
-                            )}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+                            ) : (
+                                <TableCell
+                                    key={cell.id}
+                                    className="align-top whitespace-normal"
+                                >
+                                    <table.FlexRender cell={cell} />
+                                </TableCell>
+                            )
+                        )}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
     );
 }

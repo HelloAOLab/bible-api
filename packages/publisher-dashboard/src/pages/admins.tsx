@@ -13,7 +13,7 @@ const COLUMNS = helper.columns([
     helper.accessor('email', { header: 'Email address' }),
     helper.display({
         id: 'actions',
-        header: () => <span className="hidden">Actions</span>,
+        header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => <Revoke admin={row.original} />,
     }),
 ]);

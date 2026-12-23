@@ -1,9 +1,24 @@
+import { createLink } from '@tanstack/react-router';
+import { cn } from 'cn';
 import {
     useId,
     useRef,
-    type ButtonHTMLAttributes,
+    useState,
+    type ComponentProps,
     type ReactNode,
 } from 'react';
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button as BaseButton, buttonVariants } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { ErrorNotice } from './page.js';
 
 /** What a button needs of a mutation. */
@@ -13,8 +28,23 @@ interface Action {
     reset: () => void;
 }
 
-type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'> & {
-    look?: 'main' | 'danger' | 'link' | undefined;
+/** How important a button is. Without one, it's one of several that people can choose. */
+type Look = 'main' | 'danger' | 'link' | undefined;
+
+const VARIANTS = {
+    main: 'default',
+    danger: 'destructive',
+    link: 'link',
+} as const;
+const variantOf = (look: Look) => (look ? VARIANTS[look] : 'outline');
+/** Looks like the text around it, such as in tables. */
+const INLINE = 'h-auto p-0 text-left whitespace-normal underline';
+
+type ButtonProps = Omit<
+    ComponentProps<typeof BaseButton>,
+    'disabled' | 'variant' | 'size' | 'className'
+> & {
+    look?: Look;
     /** It stays where it is and keeps the focus, but does nothing. */
     busy?: boolean;
 };
@@ -22,15 +52,18 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'> & {
 export function Button({
     look,
     busy = false,
-    type = 'button',
     onClick,
+    children,
     ...props
 }: ButtonProps) {
     return (
-        <button
+        <BaseButton
             {...props}
-            type={type}
-            className={look}
+            variant={variantOf(look)}
+            className={cn(
+                look === 'link' && INLINE,
+                busy && 'cursor-progress opacity-70'
+            )}
             aria-disabled={busy}
             onClick={(event) => {
                 if (busy) {
@@ -39,7 +72,30 @@ export function Button({
                     onClick?.(event);
                 }
             }}
+        >
+            {busy && <Spinner role={undefined} aria-hidden="true" />}
+            {children}
+        </BaseButton>
+    );
+}
+
+/** A link that looks like a button. */
+export const ButtonLink = createLink(
+    ({ look, ...props }: ComponentProps<'a'> & { look?: Look }) => (
+        <a
+            {...props}
+            data-slot="button"
+            className={buttonVariants({ variant: variantOf(look) })}
         />
+    )
+);
+
+/** Several buttons next to each other. */
+export function Buttons({ children }: { children: ReactNode }) {
+    return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {children}
+        </div>
     );
 }
 
@@ -65,37 +121,41 @@ export function ConfirmButton({
     onConfirm: (close: () => void) => void;
     children: ReactNode;
 }) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const titleId = useId();
-    const close = () => dialog.current?.close();
+    const [isOpen, setIsOpen] = useState(false);
     return (
         <>
             <Button
                 look={look}
                 onClick={() => {
                     action.reset();
-                    dialog.current?.showModal();
+                    setIsOpen(true);
                 }}
             >
                 {label}
             </Button>
-            <dialog ref={dialog} aria-labelledby={titleId}>
-                <h2 id={titleId}>{title}</h2>
-                {children}
-                <ErrorNotice error={action.error} />
-                <div className="buttons">
-                    <Button
-                        look={danger ? 'danger' : 'main'}
-                        busy={action.isPending}
-                        onClick={() => {
-                            onConfirm(close);
-                        }}
-                    >
-                        {confirmLabel}
-                    </Button>
-                    <Button onClick={close}>Cancel</Button>
-                </div>
-            </dialog>
+            <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
+                <AlertDialogContent className="data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md">
+                    <AlertDialogHeader className="place-items-start text-left">
+                        <AlertDialogTitle>{title}</AlertDialogTitle>
+                    </AlertDialogHeader>
+                    {children}
+                    <ErrorNotice error={action.error} />
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <Button
+                            look={danger ? 'danger' : 'main'}
+                            busy={action.isPending}
+                            onClick={() => {
+                                onConfirm(() => {
+                                    setIsOpen(false);
+                                });
+                            }}
+                        >
+                            {confirmLabel}
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </>
     );
 }
@@ -106,10 +166,11 @@ export function CopyField({ label, value }: { label: string; value: string }) {
     const input = useRef<HTMLInputElement>(null);
     const status = useRef<HTMLSpanElement>(null);
     return (
-        <div className="field">
-            <label htmlFor={id}>{label}</label>
-            <div className="copy">
-                <input
+        <Field>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <div className="flex flex-wrap items-center gap-2">
+                <Input
+                    className="flex-[1_1_14rem] font-mono"
                     id={id}
                     ref={input}
                     readOnly
@@ -131,6 +192,6 @@ export function CopyField({ label, value }: { label: string; value: string }) {
                 </Button>
                 <span ref={status} role="status" />
             </div>
-        </div>
+        </Field>
     );
 }

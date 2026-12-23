@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router';
 import { api, type Schemas } from '../api/client.js';
-import { ConfirmButton } from '../components/action.js';
+import { Buttons, ConfirmButton } from '../components/action.js';
 import { JobProgress } from '../components/job.js';
 import { Loaded, PageHeading, Time } from '../components/page.js';
 import { ReasonButton } from '../components/reason.js';
-import { useMe } from '../components/shell.js';
+import { Nav, NavLink, useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
 
 type Approval = Schemas['Approval'];
@@ -51,18 +51,18 @@ export function ApprovalsPage({ state }: { state: Approval['state'] }) {
                 An admin looks at each new translation before it is published
                 for the first time.
             </p>
-            <nav className="tabs" aria-label="Approvals">
+            <Nav label="Approvals">
                 {(Object.keys(STATES) as Approval['state'][]).map((s) => (
-                    <Link
+                    <NavLink
                         key={s}
                         to="/approvals"
                         search={s === 'pending' ? {} : { state: s }}
                         activeOptions={{ exact: true }}
                     >
                         {STATES[s]}
-                    </Link>
+                    </NavLink>
                 ))}
-            </nav>
+            </Nav>
             <Loaded query={query}>
                 {({ approvals }) => (
                     <DataTable
@@ -108,7 +108,7 @@ function Decision({ approval }: { approval: Approval }) {
         );
     }
     return (
-        <div className="buttons">
+        <Buttons>
             <Link to="/revisions/$revisionId/preview" params={{ revisionId }}>
                 Preview {resourceId}
             </Link>
@@ -146,6 +146,6 @@ function Decision({ approval }: { approval: Approval }) {
                     </ReasonButton>
                 </>
             )}
-        </div>
+        </Buttons>
     );
 }

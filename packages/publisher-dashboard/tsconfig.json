@@ -5,6 +5,7 @@
         "noEmit": true,
         "types": [],
         "paths": {
+            "@/*": ["./src/*"],
             "@helloao/tools/*": [
                 "../helloao-tools/dist/types/*",
                 "../helloao-tools/*"

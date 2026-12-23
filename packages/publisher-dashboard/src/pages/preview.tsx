@@ -1,3 +1,9 @@
+import { cn } from 'cn';
+import { Field, FieldLabel } from '@/components/ui/field';
+import {
+    NativeSelect,
+    NativeSelectOption,
+} from '@/components/ui/native-select';
 import type { ApiTranslationBookChapter } from '@helloao/tools/generation/api.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Fragment, useId } from 'react';
@@ -72,10 +78,13 @@ function Books({
             {({ translation }) =>
                 book && (
                     <>
-                        <div className="filters">
-                            <div className="field">
-                                <label htmlFor={`${id}-book`}>Book</label>
-                                <select
+                        <div className="flex flex-wrap gap-3">
+                            <Field className="max-w-60 flex-[1_1_10rem]">
+                                <FieldLabel htmlFor={`${id}-book`}>
+                                    Book
+                                </FieldLabel>
+                                <NativeSelect
+                                    className="w-full"
                                     id={`${id}-book`}
                                     value={book.id}
                                     onChange={(e) => {
@@ -83,15 +92,21 @@ function Books({
                                     }}
                                 >
                                     {books.map((b) => (
-                                        <option key={b.id} value={b.id}>
+                                        <NativeSelectOption
+                                            key={b.id}
+                                            value={b.id}
+                                        >
                                             {b.name}
-                                        </option>
+                                        </NativeSelectOption>
                                     ))}
-                                </select>
-                            </div>
-                            <div className="field">
-                                <label htmlFor={`${id}-chapter`}>Chapter</label>
-                                <select
+                                </NativeSelect>
+                            </Field>
+                            <Field className="max-w-60 flex-[1_1_10rem]">
+                                <FieldLabel htmlFor={`${id}-chapter`}>
+                                    Chapter
+                                </FieldLabel>
+                                <NativeSelect
+                                    className="w-full"
                                     id={`${id}-chapter`}
                                     value={chapter}
                                     onChange={(e) => {
@@ -99,15 +114,17 @@ function Books({
                                     }}
                                 >
                                     {chaptersOf(book).map((number) => (
-                                        <option key={number}>{number}</option>
+                                        <NativeSelectOption key={number}>
+                                            {number}
+                                        </NativeSelectOption>
                                     ))}
-                                </select>
-                            </div>
+                                </NativeSelect>
+                            </Field>
                         </div>
                         <Loaded query={text}>
                             {({ chapter }) => (
                                 <article
-                                    className="chapter"
+                                    className="max-w-2xl text-lg/relaxed [&_h2]:text-xl [&_h3]:mt-4 [&_h3]:mb-1 [&_h3]:text-base [&_sup]:text-muted-foreground"
                                     lang={toLanguageTag(translation.language)}
                                     dir={translation.textDirection}
                                 >
@@ -157,7 +174,7 @@ function ChapterText({ chapter }: { chapter: Chapter }) {
             {chapter.footnotes.length > 0 && (
                 <>
                     <h3>Footnotes</h3>
-                    <ul className="footnotes">
+                    <ul className="text-sm">
                         {chapter.footnotes.map((note) => (
                             <li key={note.noteId}>
                                 <sup>{note.noteId + 1}</sup> {note.text}
@@ -178,19 +195,22 @@ function ContentText({ content }: { content: Content }) {
             return <br />;
         case 'hebrew_subtitle':
             return (
-                <p className="subtitle">
+                <p className="italic">
                     <InlineText content={content.content} />
                 </p>
             );
         case 'verse':
             return (
-                <span className="verse">
+                <span>
                     <sup>{content.number}</sup>{' '}
                     <InlineText content={content.content} />
                 </span>
             );
     }
 }
+
+/** How far the lines of a poem are indented. */
+const POEM = ['', 'ps-6', 'ps-12', 'ps-18'];
 
 function InlineText({ content }: { content: readonly Inline[] }) {
     return content.map((part, i) => (
@@ -199,20 +219,20 @@ function InlineText({ content }: { content: readonly Inline[] }) {
             {typeof part === 'string' ? (
                 part
             ) : 'noteId' in part ? (
-                <sup className="note">{part.noteId + 1}</sup>
+                <sup>{part.noteId + 1}</sup>
             ) : 'lineBreak' in part ? (
                 <br />
             ) : 'heading' in part ? (
-                <strong className="heading">{part.heading}</strong>
+                <strong className="mt-4 mb-1 block">{part.heading}</strong>
             ) : (
                 <span
-                    className={[
-                        part.poem !== undefined &&
-                            `poem poem-${Math.min(part.poem, 4)}`,
-                        part.wordsOfJesus && 'jesus',
-                    ]
-                        .filter(Boolean)
-                        .join(' ')}
+                    className={cn(
+                        part.poem !== undefined && [
+                            'block',
+                            POEM[Math.min(part.poem, 4) - 1],
+                        ],
+                        part.wordsOfJesus && 'text-destructive'
+                    )}
                 >
                     {part.text}
                 </span>

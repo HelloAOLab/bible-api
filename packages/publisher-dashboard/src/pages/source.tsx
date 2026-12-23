@@ -11,6 +11,7 @@ import {
     Loaded,
     Notice,
     PageHeading,
+    Section,
     Time,
 } from '../components/page.js';
 import { ReasonButton } from '../components/reason.js';
@@ -46,7 +47,7 @@ export function SourcePage({ kind, id, number }: Key) {
                 }),
                 helper.display({
                     id: 'actions',
-                    header: () => <span className="hidden">Actions</span>,
+                    header: () => <span className="sr-only">Actions</span>,
                     cell: ({ row }) => (
                         <Download
                             version={{ kind, id, number }}
@@ -92,8 +93,7 @@ export function SourcePage({ kind, id, number }: Key) {
                             />
                             {resource.data &&
                                 can('source.purge', resource.data) && (
-                                    <section>
-                                        <h2>Remove the files for good</h2>
+                                    <Section title="Remove the files for good">
                                         <ReasonButton
                                             look="danger"
                                             label="Remove for good"
@@ -116,7 +116,7 @@ export function SourcePage({ kind, id, number }: Key) {
                                                 can’t be published any more.
                                             </p>
                                         </ReasonButton>
-                                    </section>
+                                    </Section>
                                 )}
                         </>
                     )
@@ -143,7 +143,7 @@ function Download({ version, path }: { version: Key; path?: string }) {
                     'Download all as a zip'
                 ) : (
                     <>
-                        Download <span className="hidden">{path}</span>
+                        Download <span className="sr-only">{path}</span>
                     </>
                 )}
             </Button>

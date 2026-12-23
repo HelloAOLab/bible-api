@@ -8,7 +8,13 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo, type ReactNode } from 'react';
 import { z } from 'zod';
 import { api, type Schemas } from '../api/client.js';
-import { Button, ConfirmButton, CopyField } from '../components/action.js';
+import {
+    Button,
+    ButtonLink,
+    Buttons,
+    ConfirmButton,
+    CopyField,
+} from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import {
     Badge,
@@ -16,9 +22,10 @@ import {
     Loaded,
     Notice,
     PageHeading,
+    Section,
     Time,
 } from '../components/page.js';
-import { useMe } from '../components/shell.js';
+import { Nav, NavLink, useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
 import { AuditPage } from './audit.js';
 import { ResourceTable } from './resources.js';
@@ -59,24 +66,24 @@ function GroupPage({
                             changed.
                         </Notice>
                     )}
-                    <nav className="tabs" aria-label="Group">
-                        <Link
+                    <Nav label="Group">
+                        <NavLink
                             to="/groups/$groupId"
                             params={params}
                             activeOptions={{ exact: true }}
                         >
                             Translations
-                        </Link>
-                        <Link to="/groups/$groupId/members" params={params}>
+                        </NavLink>
+                        <NavLink to="/groups/$groupId/members" params={params}>
                             Members
-                        </Link>
-                        <Link to="/groups/$groupId/audit" params={params}>
+                        </NavLink>
+                        <NavLink to="/groups/$groupId/audit" params={params}>
                             Activity
-                        </Link>
-                        <Link to="/groups/$groupId/settings" params={params}>
+                        </NavLink>
+                        <NavLink to="/groups/$groupId/settings" params={params}>
                             Settings
-                        </Link>
-                    </nav>
+                        </NavLink>
+                    </Nav>
                     {children(group)}
                 </>
             )}
@@ -92,13 +99,13 @@ export function GroupResourcesPage({ groupId }: { groupId: string }) {
         <GroupPage
             groupId={groupId}
             actions={
-                <Link
-                    className="button main"
+                <ButtonLink
+                    look="main"
                     to="/resources/new"
                     search={{ group: groupId }}
                 >
                     New translation
-                </Link>
+                </ButtonLink>
             }
         >
             {(group) => (
@@ -165,7 +172,7 @@ export function GroupMembersPage({ groupId }: { groupId: string }) {
                 }),
                 memberColumns.display({
                     id: 'actions',
-                    header: () => <span className="hidden">Actions</span>,
+                    header: () => <span className="sr-only">Actions</span>,
                     cell: ({ row }) => (
                         <MemberActions
                             groupId={groupId}
@@ -226,7 +233,7 @@ function MemberActions({
     const isMe = member.userId === me.userId;
     const newRole = member.role === 'owner' ? 'editor' : 'owner';
     return (
-        <div className="buttons">
+        <Buttons>
             {can('member.update_role', { groupId }) && (
                 <ConfirmButton
                     look="link"
@@ -297,7 +304,7 @@ function MemberActions({
                     </p>
                 </ConfirmButton>
             )}
-        </div>
+        </Buttons>
     );
 }
 
@@ -340,7 +347,7 @@ function Invites({ groupId }: { groupId: string }) {
                 }),
                 inviteColumns.display({
                     id: 'actions',
-                    header: () => <span className="hidden">Actions</span>,
+                    header: () => <span className="sr-only">Actions</span>,
                     cell: ({ row }) => (
                         <RevokeInvite groupId={groupId} invite={row.original} />
                     ),
@@ -350,8 +357,7 @@ function Invites({ groupId }: { groupId: string }) {
     );
     const { data } = invite;
     return (
-        <section>
-            <h2>Invite someone</h2>
+        <Section title="Invite someone">
             <form.AppForm>
                 <form.Form label="Invite someone">
                     <form.AppField name="email">
@@ -388,7 +394,7 @@ function Invites({ groupId }: { groupId: string }) {
                     <CopyField label="Invite link" value={data.acceptUrl} />
                 </Notice>
             )}
-            <h2>Open invites</h2>
+            <h3>Open invites</h3>
             <Loaded query={invites}>
                 {({ invites }) => (
                     <DataTable
@@ -399,7 +405,7 @@ function Invites({ groupId }: { groupId: string }) {
                     />
                 )}
             </Loaded>
-        </section>
+        </Section>
     );
 }
 
@@ -441,18 +447,24 @@ export function GroupSettingsPage({ groupId }: { groupId: string }) {
                     {can('group.update', { groupId }) && !group.archivedAt ? (
                         <SettingsForm key={group.id} group={group} />
                     ) : (
-                        <dl>
-                            <dt>Short name</dt>
-                            <dd>{group.slug}</dd>
-                            <dt>New translations</dt>
-                            <dd>
-                                {group.requiresApproval ? (
-                                    <Badge>An admin has to approve them</Badge>
-                                ) : (
-                                    <Badge>Published without approval</Badge>
-                                )}
-                            </dd>
-                        </dl>
+                        <Section>
+                            <dl className="grid gap-1 [&_dd:not(:last-child)]:mb-3 [&_dt]:font-medium">
+                                <dt>Short name</dt>
+                                <dd>{group.slug}</dd>
+                                <dt>New translations</dt>
+                                <dd>
+                                    {group.requiresApproval ? (
+                                        <Badge>
+                                            An admin has to approve them
+                                        </Badge>
+                                    ) : (
+                                        <Badge>
+                                            Published without approval
+                                        </Badge>
+                                    )}
+                                </dd>
+                            </dl>
+                        </Section>
                     )}
                     {can('group.archive', { groupId }) && (
                         <Archive group={group} />
@@ -496,39 +508,41 @@ function SettingsForm({ group }: { group: Group }) {
         },
     });
     return (
-        <form.AppForm>
-            <form.Form>
-                <form.AppField name="name">
-                    {(field) => <field.TextField label="Name" />}
-                </form.AppField>
-                <form.AppField name="slug">
-                    {(field) => (
-                        <field.TextField
-                            label="Short name"
-                            hint="Lowercase letters, digits and dashes"
-                        />
-                    )}
-                </form.AppField>
-                <form.AppField name="description">
-                    {(field) => (
-                        <field.TextField label="Description" multiline />
-                    )}
-                </form.AppField>
-                {canSetApproval && (
-                    <form.AppField name="requiresApproval">
+        <Section>
+            <form.AppForm>
+                <form.Form>
+                    <form.AppField name="name">
+                        {(field) => <field.TextField label="Name" />}
+                    </form.AppField>
+                    <form.AppField name="slug">
                         {(field) => (
-                            <field.CheckboxField
-                                label="An admin has to approve new translations"
-                                hint="Only the first time that each of them is published"
+                            <field.TextField
+                                label="Short name"
+                                hint="Lowercase letters, digits and dashes"
                             />
                         )}
                     </form.AppField>
-                )}
-                <ErrorNotice error={update.error} />
-                {update.isSuccess && <Notice tone="good">Saved.</Notice>}
-                <form.SubmitButton>Save</form.SubmitButton>
-            </form.Form>
-        </form.AppForm>
+                    <form.AppField name="description">
+                        {(field) => (
+                            <field.TextField label="Description" multiline />
+                        )}
+                    </form.AppField>
+                    {canSetApproval && (
+                        <form.AppField name="requiresApproval">
+                            {(field) => (
+                                <field.CheckboxField
+                                    label="An admin has to approve new translations"
+                                    hint="Only the first time that each of them is published"
+                                />
+                            )}
+                        </form.AppField>
+                    )}
+                    <ErrorNotice error={update.error} />
+                    {update.isSuccess && <Notice tone="good">Saved.</Notice>}
+                    <form.SubmitButton>Save</form.SubmitButton>
+                </form.Form>
+            </form.AppForm>
+        </Section>
     );
 }
 
@@ -536,8 +550,7 @@ function Archive({ group }: { group: Group }) {
     const update = api.useMutation('patch', '/v1/groups/{groupId}');
     const archived = group.archivedAt === null;
     return (
-        <section>
-            <h2>{archived ? 'Archive the group' : 'Use the group again'}</h2>
+        <Section title={archived ? 'Archive the group' : 'Use the group again'}>
             <ConfirmButton
                 look={archived ? 'danger' : undefined}
                 label={archived ? 'Archive' : 'Restore'}
@@ -560,6 +573,6 @@ function Archive({ group }: { group: Group }) {
                         : 'Its members can change its translations again.'}
                 </p>
             </ConfirmButton>
-        </section>
+        </Section>
     );
 }

@@ -1,598 +1,168 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* The colors follow the setting of the device. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* What the components in components/ui need of "shadcn/tailwind.css". */
+@custom-variant data-open {
+    &:where([data-open]:not([data-open='false'])) {
+        @slot;
+    }
+}
+@custom-variant data-closed {
+    &:where([data-closed]:not([data-closed='false'])) {
+        @slot;
+    }
+}
+@custom-variant data-checked {
+    &:where([data-checked]:not([data-checked='false'])) {
+        @slot;
+    }
+}
+@custom-variant data-horizontal {
+    &:where([data-orientation='horizontal']) {
+        @slot;
+    }
+}
+@custom-variant data-vertical {
+    &:where([data-orientation='vertical']) {
+        @slot;
+    }
+}
+
+@theme inline {
+    /* The fonts of the device, because translations can be in any script. */
+    --font-sans: system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * The neutral theme of shadcn/ui, with more contrast for quiet text, errors, the focus, and the borders of inputs
+ * (WCAG 2.2 AA). --success and --warning are our own.
+ */
 :root {
     color-scheme: light dark;
-    --background: light-dark(#fff, #16181c);
-    --raised: light-dark(#f5f6f8, #20242a);
-    --text: light-dark(#1d2126, #e8eaed);
-    --quiet: light-dark(#565d66, #a9b1bb);
-    --line: light-dark(#d5d9de, #3a4048);
-    --edge: light-dark(#7a828c, #87909b);
-    --accent: light-dark(#1a5fb4, #86b7f5);
-    --on-accent: light-dark(#fff, #10151c);
-    --good: light-dark(#186a3b, #7fd6a2);
-    --good-background: light-dark(#e6f5ec, #17301f);
-    --warning: light-dark(#7a4d00, #f0c674);
-    --warning-background: light-dark(#fdf3dc, #33290f);
-    --bad: light-dark(#b3261e, #ff9b93);
-    --bad-background: light-dark(#fdeceb, #3a1a18);
-    font:
-        1rem/1.5 system-ui,
-        sans-serif;
-    color: var(--text);
-    background: var(--background);
-}
-
-*,
-::before,
-::after {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-}
-
-main {
-    max-width: 60rem;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 4rem;
-    overflow-wrap: anywhere;
-}
-
-main.narrow {
-    max-width: 28rem;
-}
-
-h1,
-h2,
-h3 {
-    line-height: 1.25;
-}
-
-h1 {
-    margin: 0;
-    font-size: 1.75rem;
-}
-
-h1:focus {
-    outline: none;
-}
-
-h2 {
-    margin: 2rem 0 0.75rem;
-    font-size: 1.25rem;
-}
-
-h3 {
-    margin: 1.5rem 0 0.5rem;
-    font-size: 1rem;
-}
-
-a {
-    color: var(--accent);
-}
-
-:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-.hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-
-.skip {
-    position: absolute;
-    top: -10rem;
-    left: 1rem;
-    padding: 0.5rem 1rem;
-    background: var(--background);
-}
-
-.skip:focus {
-    top: 0.5rem;
-}
-
-/* The bar at the top */
-
-header.site {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.5rem;
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--line);
-    background: var(--raised);
-}
-
-header.site .name {
-    font-weight: 600;
-    color: inherit;
-    text-decoration: none;
-}
-
-header.site .name span {
-    font-weight: 400;
-}
-
-header.site nav {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-}
-
-nav a {
-    padding: 0.25rem 0;
-    color: inherit;
-    text-decoration: none;
-    border-bottom: 2px solid transparent;
-}
-
-nav a:hover {
-    border-color: var(--line);
-}
-
-nav a.active {
-    font-weight: 600;
-    border-color: var(--accent);
-}
-
-.tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.25rem;
-    margin: 1rem 0 1.5rem;
-    border-bottom: 1px solid var(--line);
-}
-
-.page-heading {
-    margin-bottom: 1rem;
-}
-
-.row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.crumbs {
-    margin: 0 0 0.25rem;
-    color: var(--quiet);
-}
-
-/* Buttons */
-
-button,
-.button {
-    display: inline-block;
-    padding: 0.5rem 1rem;
-    font: inherit;
-    color: var(--text);
-    text-decoration: none;
-    background: var(--background);
-    border: 1px solid var(--edge);
-    border-radius: 0.375rem;
-    cursor: pointer;
-}
-
-button:hover,
-.button:hover {
-    background: var(--raised);
-}
-
-.main:is(button, .button) {
-    color: var(--on-accent);
-    background: var(--accent);
-    border-color: var(--accent);
-}
-
-.main:is(button, .button):hover {
-    filter: brightness(1.1);
-}
-
-button.danger {
-    color: var(--bad);
-    border-color: var(--bad);
-}
-
-button.link {
-    padding: 0;
-    color: var(--accent);
-    text-align: start;
-    text-decoration: underline;
-    background: none;
-    border: 0;
-}
-
-button[aria-disabled='true'] {
-    cursor: progress;
-}
-
-button[aria-disabled='true']:not(.link) {
-    border-style: dashed;
-}
-
-.buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
-    margin: 1rem 0;
-}
-
-td .buttons {
-    margin: 0;
-}
-
-/* Forms */
-
-form {
-    max-width: 36rem;
-}
-
-form:has(.filters) {
-    max-width: none;
-}
-
-.field {
-    margin: 1rem 0;
-}
-
-label,
-legend {
-    font-weight: 600;
-}
-
-.field > label {
-    display: block;
-}
-
-input:not([type='checkbox'], [type='file']),
-select,
-textarea {
-    width: 100%;
-    margin-top: 0.25rem;
-    padding: 0.5rem;
-    font: inherit;
-    color: inherit;
-    background: var(--background);
-    border: 1px solid var(--edge);
-    border-radius: 0.375rem;
-}
-
-[aria-invalid='true'] {
-    border-color: var(--bad) !important;
-}
-
-.hint {
-    margin: 0.25rem 0 0;
-    font-size: 0.875rem;
-    color: var(--quiet);
-}
-
-.field-error {
-    margin: 0.25rem 0 0;
-    color: var(--bad);
-}
-
-.check {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    gap: 0 0.5rem;
-}
-
-.check input {
-    width: 1.125rem;
-    height: 1.125rem;
-    margin: 0;
-}
-
-.check label {
-    font-weight: 400;
-}
-
-.check p {
-    grid-column: 2;
-    margin: 0;
-}
-
-fieldset {
-    margin: 1rem 0;
-    padding: 0;
-    border: 0;
-}
-
-fieldset .field {
-    margin: 0.5rem 0;
-}
-
-.filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 0 1rem;
-    margin-bottom: 1rem;
-}
-
-.filters .field {
-    flex: 1 1 10rem;
-    max-width: 18rem;
-}
-
-.filters button {
-    margin: 1rem 0;
-}
-
-.copy {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.copy input {
-    flex: 1 1 14rem;
-    margin: 0 !important;
-    font-family: ui-monospace, monospace !important;
-}
-
-.drop {
-    padding: 1rem;
-    background: var(--raised);
-    border: 1px dashed var(--edge);
-    border-radius: 0.375rem;
-}
-
-.drop input {
-    max-width: 100%;
-    margin-top: 0.5rem;
-    font: inherit;
-}
-
-summary {
-    cursor: pointer;
-}
-
-/* Messages */
-
-.notice {
-    margin: 1rem 0;
-    padding: 0.75rem 1rem;
-    white-space: pre-line;
-    background: var(--raised);
-    border-inline-start: 4px solid var(--edge);
-    border-radius: 0.25rem;
-}
-
-.notice p {
-    margin: 0;
-}
-
-.notice p + *,
-.notice > .field {
-    margin-top: 0.5rem;
-}
-
-.notice.good {
-    background: var(--good-background);
-    border-color: var(--good);
-}
-
-.notice.warning {
-    background: var(--warning-background);
-    border-color: var(--warning);
-}
-
-.notice.bad {
-    background: var(--bad-background);
-    border-color: var(--bad);
-}
-
-.badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.badge {
-    display: inline-block;
-    padding: 0 0.5rem;
-    font-size: 0.875rem;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-}
-
-.badge.good {
-    color: var(--good);
-    background: var(--good-background);
-    border-color: currentColor;
-}
-
-.badge.warning {
-    color: var(--warning);
-    background: var(--warning-background);
-    border-color: currentColor;
-}
-
-.badge.bad {
-    color: var(--bad);
-    background: var(--bad-background);
-    border-color: currentColor;
-}
-
-.spinner {
-    display: inline-block;
-    width: 1em;
-    height: 1em;
-    margin-inline-end: 0.5rem;
-    vertical-align: -0.125em;
-    border: 2px solid var(--line);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-    to {
-        rotate: 360deg;
+    --radius: 0.625rem;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.5 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.505 0.213 27.518);
+    --success: oklch(0.448 0.119 151.328);
+    --warning: oklch(0.473 0.137 46.201);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.65 0 0);
+    --ring: oklch(0.5 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --background: oklch(0.145 0 0);
+        --foreground: oklch(0.985 0 0);
+        --card: oklch(0.205 0 0);
+        --card-foreground: oklch(0.985 0 0);
+        --popover: oklch(0.205 0 0);
+        --popover-foreground: oklch(0.985 0 0);
+        --primary: oklch(0.922 0 0);
+        --primary-foreground: oklch(0.205 0 0);
+        --secondary: oklch(0.269 0 0);
+        --secondary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.269 0 0);
+        --muted-foreground: oklch(0.75 0 0);
+        --accent: oklch(0.269 0 0);
+        --accent-foreground: oklch(0.985 0 0);
+        --destructive: oklch(0.77 0.14 22);
+        --success: oklch(0.8 0.15 152);
+        --warning: oklch(0.83 0.14 84);
+        --border: oklch(1 0 0 / 15%);
+        --input: oklch(1 0 0 / 40%);
+        --ring: oklch(0.75 0 0);
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .spinner {
-        animation-duration: 6s;
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
     }
-}
 
-.loading,
-.empty {
-    color: var(--quiet);
-}
+    body {
+        @apply bg-background font-sans text-sm text-foreground;
+    }
 
-dialog {
-    width: min(32rem, calc(100vw - 2rem));
-    padding: 1.5rem;
-    color: inherit;
-    background: var(--background);
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-}
+    h1 {
+        @apply text-2xl font-semibold tracking-tight;
+    }
 
-dialog::backdrop {
-    background: rgb(0 0 0 / 50%);
-}
+    h2 {
+        @apply text-base font-semibold;
+    }
 
-dialog h2 {
-    margin-top: 0;
-}
+    h3 {
+        @apply text-sm font-semibold;
+    }
 
-dialog .buttons {
-    margin-bottom: 0;
-}
+    a:not([data-slot]) {
+        @apply font-medium underline underline-offset-4;
+    }
 
-/* Lists and tables */
+    a:focus-visible,
+    summary:focus-visible,
+    [role='region']:focus-visible {
+        @apply rounded-sm ring-3 ring-ring outline-none;
+    }
 
-.cards,
-.links,
-.footnotes {
-    padding: 0;
-    list-style: none;
-}
+    button:not([aria-disabled='true']),
+    summary {
+        cursor: pointer;
+    }
 
-.cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
-    gap: 1rem;
-}
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            animation-duration: 1ms !important;
+            transition-property: none !important;
+        }
 
-.cards li {
-    padding: 1rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-}
-
-.cards h2 {
-    margin: 0;
-}
-
-.cards p {
-    margin: 0.5rem 0 0;
-}
-
-/* What is hidden in it would make the page wider otherwise. */
-.table {
-    position: relative;
-    overflow-x: auto;
-}
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-th,
-td {
-    padding: 0.5rem 1rem 0.5rem 0;
-    text-align: start;
-    vertical-align: top;
-    border-bottom: 1px solid var(--line);
-    overflow-wrap: normal;
-}
-
-thead th {
-    font-size: 0.875rem;
-    color: var(--quiet);
-    white-space: nowrap;
-}
-
-tbody th {
-    font-weight: 400;
-}
-
-.problems small {
-    display: block;
-    color: var(--quiet);
-}
-
-dt {
-    font-weight: 600;
-}
-
-dd {
-    margin: 0 0 0.75rem;
-}
-
-/* The preview */
-
-.chapter {
-    max-width: 40rem;
-    font-size: 1.125rem;
-    line-height: 1.7;
-}
-
-.chapter sup {
-    font-size: 0.7em;
-    line-height: 0;
-    color: var(--quiet);
-}
-
-.chapter .heading {
-    display: block;
-    margin: 1rem 0 0.25rem;
-}
-
-.chapter .subtitle {
-    font-style: italic;
-}
-
-.poem {
-    display: block;
-}
-
-.poem-2 {
-    padding-inline-start: 1.5rem;
-}
-
-.poem-3 {
-    padding-inline-start: 3rem;
-}
-
-.poem-4 {
-    padding-inline-start: 4.5rem;
-}
-
-.jesus {
-    color: var(--bad);
-}
-
-.footnotes {
-    font-size: 0.875rem;
+        /* It still has to show that something is going on. */
+        .animate-spin {
+            animation-duration: 6s !important;
+        }
+    }
 }

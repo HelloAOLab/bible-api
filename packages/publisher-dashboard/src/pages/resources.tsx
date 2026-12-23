@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { api, client, queryClient, type Schemas } from '../api/client.js';
 import { unwrap } from '../api/errors.js';
+import { ButtonLink } from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import {
     Badge,
@@ -10,6 +11,7 @@ import {
     Loaded,
     Notice,
     PageHeading,
+    Section,
     Time,
     type Tone,
 } from '../components/page.js';
@@ -108,57 +110,53 @@ export function ResourcesPage({ search }: { search: ResourceSearch }) {
                 title="Translations"
                 actions={
                     me.groups.length > 0 && (
-                        <Link className="button main" to="/resources/new">
+                        <ButtonLink look="main" to="/resources/new">
                             New translation
-                        </Link>
+                        </ButtonLink>
                     )
                 }
             />
             <form.AppForm>
-                <form.Form label="Search">
-                    <div className="filters">
-                        <form.AppField name="q">
-                            {(field) => (
-                                <field.TextField label="Part of the ID" />
-                            )}
-                        </form.AppField>
-                        <form.AppField name="kind">
-                            {(field) => (
-                                <field.SelectField
-                                    label="Kind"
-                                    options={[
-                                        ANY,
-                                        {
-                                            value: 'translation',
-                                            label: 'Translations',
-                                        },
-                                        {
-                                            value: 'commentary',
-                                            label: 'Commentaries',
-                                        },
-                                        { value: 'dataset', label: 'Datasets' },
-                                    ]}
-                                />
-                            )}
-                        </form.AppField>
-                        <form.AppField name="status">
-                            {(field) => (
-                                <field.SelectField
-                                    label="Status"
-                                    options={[
-                                        ANY,
-                                        ...Object.entries(STATUS).map(
-                                            ([value, [label]]) => ({
-                                                value,
-                                                label,
-                                            })
-                                        ),
-                                    ]}
-                                />
-                            )}
-                        </form.AppField>
-                        <form.SubmitButton>Search</form.SubmitButton>
-                    </div>
+                <form.Form label="Search" inline>
+                    <form.AppField name="q">
+                        {(field) => <field.TextField label="Part of the ID" />}
+                    </form.AppField>
+                    <form.AppField name="kind">
+                        {(field) => (
+                            <field.SelectField
+                                label="Kind"
+                                options={[
+                                    ANY,
+                                    {
+                                        value: 'translation',
+                                        label: 'Translations',
+                                    },
+                                    {
+                                        value: 'commentary',
+                                        label: 'Commentaries',
+                                    },
+                                    { value: 'dataset', label: 'Datasets' },
+                                ]}
+                            />
+                        )}
+                    </form.AppField>
+                    <form.AppField name="status">
+                        {(field) => (
+                            <field.SelectField
+                                label="Status"
+                                options={[
+                                    ANY,
+                                    ...Object.entries(STATUS).map(
+                                        ([value, [label]]) => ({
+                                            value,
+                                            label,
+                                        })
+                                    ),
+                                ]}
+                            />
+                        )}
+                    </form.AppField>
+                    <form.SubmitButton>Search</form.SubmitButton>
                 </form.Form>
             </form.AppForm>
             <Loaded query={query}>
@@ -169,13 +167,12 @@ export function ResourcesPage({ search }: { search: ResourceSearch }) {
                             empty="Nothing was found."
                         />
                         {next && (
-                            <Link
-                                className="button"
+                            <ButtonLink
                                 to="/resources"
                                 search={{ ...search, cursor: next }}
                             >
                                 Next page
-                            </Link>
+                            </ButtonLink>
                         )}
                     </>
                 )}
@@ -247,36 +244,38 @@ export function NewResourcePage({ group }: { group: string | undefined }) {
             </Notice>
             <Loaded query={groups}>
                 {({ groups }) => (
-                    <form.AppForm>
-                        <form.Form>
-                            <form.AppField name="id">
-                                {(field) => (
-                                    <field.TextField
-                                        label="ID"
-                                        hint="It becomes part of the address in the API, and can’t be changed after publishing. Use the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”."
-                                    />
-                                )}
-                            </form.AppField>
-                            <form.AppField name="groupId">
-                                {(field) => (
-                                    <field.SelectField
-                                        label="Group"
-                                        hint="Everyone in the group can change it"
-                                        options={groups
-                                            .filter((g) => !g.archivedAt)
-                                            .map((g) => ({
-                                                value: g.id,
-                                                label: g.name,
-                                            }))}
-                                    />
-                                )}
-                            </form.AppField>
-                            <ErrorNotice error={error} />
-                            <form.SubmitButton>
-                                Create translation
-                            </form.SubmitButton>
-                        </form.Form>
-                    </form.AppForm>
+                    <Section>
+                        <form.AppForm>
+                            <form.Form>
+                                <form.AppField name="id">
+                                    {(field) => (
+                                        <field.TextField
+                                            label="ID"
+                                            hint="It becomes part of the address in the API, and can’t be changed after publishing. Use the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”."
+                                        />
+                                    )}
+                                </form.AppField>
+                                <form.AppField name="groupId">
+                                    {(field) => (
+                                        <field.SelectField
+                                            label="Group"
+                                            hint="Everyone in the group can change it"
+                                            options={groups
+                                                .filter((g) => !g.archivedAt)
+                                                .map((g) => ({
+                                                    value: g.id,
+                                                    label: g.name,
+                                                }))}
+                                        />
+                                    )}
+                                </form.AppField>
+                                <ErrorNotice error={error} />
+                                <form.SubmitButton>
+                                    Create translation
+                                </form.SubmitButton>
+                            </form.Form>
+                        </form.AppForm>
+                    </Section>
                 )}
             </Loaded>
         </>

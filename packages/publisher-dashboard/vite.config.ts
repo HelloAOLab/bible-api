@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -35,9 +36,10 @@ const headersFile: Plugin = {
 const publisher = 'http://localhost:8787';
 
 export default defineConfig({
-    plugins: [react(), headersFile],
+    plugins: [react(), tailwindcss(), headersFile],
     resolve: {
         alias: {
+            '@': path.resolve(import.meta.dirname, 'src'),
             '@helloao/tools': path.resolve(
                 import.meta.dirname,
                 '../helloao-tools'

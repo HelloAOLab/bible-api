@@ -3,15 +3,17 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { api, type Job, type Schemas } from '../api/client.js';
-import { ConfirmButton } from '../components/action.js';
+import { ButtonLink, Buttons, ConfirmButton } from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import { JobProgress } from '../components/job.js';
 import {
     Badge,
+    Badges,
     ErrorNotice,
     Loaded,
     Notice,
     PageHeading,
+    Section,
     Time,
     type Tone,
 } from '../components/page.js';
@@ -112,7 +114,7 @@ const COLUMNS = helper.columns([
     }),
     helper.display({
         id: 'actions',
-        header: () => <span className="hidden">Actions</span>,
+        header: () => <span className="sr-only">Actions</span>,
         cell: ({ row: { original } }) =>
             !original.isLive &&
             publishability(original.revision) && (
@@ -173,24 +175,23 @@ export function ResourcePage({ kind, id }: Key) {
                         title={id}
                         actions={
                             isMember && (
-                                <Link
-                                    className="button"
+                                <ButtonLink
                                     to="/resources/$kind/$id/settings"
                                     params={{ kind, id }}
                                 >
                                     Settings
-                                </Link>
+                                </ButtonLink>
                             )
                         }
                     >
                         <Belongs groupId={resource.groupId} />
                     </PageHeading>
-                    <p className="badges">
+                    <Badges>
                         <StatusBadge status={resource.status} />
                         {resource.origin === 'cli' && (
                             <Badge>Managed by AO Lab’s tools</Badge>
                         )}
-                    </p>
+                    </Badges>
                     {resource.origin === 'cli' && isMember && (
                         <Notice>
                             An admin has to hand this over before it can be
@@ -273,13 +274,14 @@ function Versions({
                             yet.
                         </Notice>
                     )}
-                    <h2>Versions</h2>
-                    <DataTable
-                        caption="Versions"
-                        columns={COLUMNS}
-                        data={versions}
-                        empty="Nothing has been uploaded yet."
-                    />
+                    <Section title="Versions">
+                        <DataTable
+                            caption="Versions"
+                            columns={COLUMNS}
+                            data={versions}
+                            empty="Nothing has been uploaded yet."
+                        />
+                    </Section>
                 </>
             )}
         </Loaded>
@@ -329,8 +331,7 @@ function NewVersion({
         },
     });
     return (
-        <section>
-            <h2>New version</h2>
+        <Section title="New version">
             {open && (
                 <Notice tone="warning">
                     <p>
@@ -365,7 +366,7 @@ function NewVersion({
                     <form.SubmitButton>Start a new version</form.SubmitButton>
                 </form.Form>
             </form.AppForm>
-        </section>
+        </Section>
     );
 }
 
@@ -450,31 +451,33 @@ function SettingsForm({ resource }: { resource: Resource }) {
         },
     });
     return (
-        <form.AppForm>
-            <form.Form>
-                {canRename && (
-                    <form.AppField name="id">
+        <Section>
+            <form.AppForm>
+                <form.Form>
+                    {canRename && (
+                        <form.AppField name="id">
+                            {(field) => (
+                                <field.TextField
+                                    label="ID"
+                                    hint="Versions that were checked before have to be uploaded again after a change, because the ID is part of them."
+                                />
+                            )}
+                        </form.AppField>
+                    )}
+                    <form.AppField name="isPublic">
                         {(field) => (
-                            <field.TextField
-                                label="ID"
-                                hint="Versions that were checked before have to be uploaded again after a change, because the ID is part of them."
+                            <field.CheckboxField
+                                label="Everyone can download the uploaded files"
+                                hint="Otherwise only the group can. This includes every version."
                             />
                         )}
                     </form.AppField>
-                )}
-                <form.AppField name="isPublic">
-                    {(field) => (
-                        <field.CheckboxField
-                            label="Everyone can download the uploaded files"
-                            hint="Otherwise only the group can. This includes every version."
-                        />
-                    )}
-                </form.AppField>
-                <ErrorNotice error={update.error} />
-                {update.isSuccess && <Notice tone="good">Saved.</Notice>}
-                <form.SubmitButton>Save</form.SubmitButton>
-            </form.Form>
-        </form.AppForm>
+                    <ErrorNotice error={update.error} />
+                    {update.isSuccess && <Notice tone="good">Saved.</Notice>}
+                    <form.SubmitButton>Save</form.SubmitButton>
+                </form.Form>
+            </form.AppForm>
+        </Section>
     );
 }
 
@@ -503,8 +506,7 @@ function ChangeGroup({
     const title =
         type === 'move' ? 'Move to another group' : 'Hand over to a group';
     return (
-        <section>
-            <h2>{title}</h2>
+        <Section title={title}>
             {type === 'adopt' && (
                 <p>
                     From then on, the group publishes it, and AO Lab’s tools
@@ -532,7 +534,7 @@ function ChangeGroup({
                     </form.SubmitButton>
                 </form.Form>
             </form.AppForm>
-        </section>
+        </Section>
     );
 }
 
@@ -542,8 +544,7 @@ function Restore({ resource }: { resource: Resource }) {
         '/v1/resources/{kind}/{id}/restore'
     );
     return (
-        <section>
-            <h2>Bring it back</h2>
+        <Section title="Bring it back">
             <ConfirmButton
                 label="Restore"
                 title={`Restore ${resource.id}?`}
@@ -561,7 +562,7 @@ function Restore({ resource }: { resource: Resource }) {
             >
                 <p>It isn’t published again by itself.</p>
             </ConfirmButton>
-        </section>
+        </Section>
     );
 }
 
@@ -578,10 +579,9 @@ function Remove({ resource }: { resource: Resource }) {
     const job: Job | null | undefined = remove.data ?? unpublish.data;
     const isPublished = resource.status === 'published';
     return (
-        <section>
-            <h2>Remove</h2>
+        <Section title="Remove">
             {job && <JobProgress jobId={job.id} />}
-            <div className="buttons">
+            <Buttons>
                 {isPublished && can('resource.publish', resource) && (
                     <ConfirmButton
                         label="Take out of the API"
@@ -635,7 +635,7 @@ function Remove({ resource }: { resource: Resource }) {
                             </p>
                         </ConfirmButton>
                     )}
-            </div>
-        </section>
+            </Buttons>
+        </Section>
     );
 }

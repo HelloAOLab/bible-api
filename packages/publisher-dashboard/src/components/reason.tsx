@@ -1,5 +1,7 @@
 import { reason as reasonSchema } from '@helloao/publisher/inputs.js';
 import { useId, useState, type ComponentProps } from 'react';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
 import { ConfirmButton } from './action.js';
 
 type Props = Omit<
@@ -27,9 +29,9 @@ export function ReasonButton({ onConfirm, children, ...props }: Props) {
             }}
         >
             {children}
-            <div className="field">
-                <label htmlFor={id}>Reason</label>
-                <textarea
+            <Field data-invalid={error !== null}>
+                <FieldLabel htmlFor={id}>Reason</FieldLabel>
+                <Textarea
                     id={id}
                     rows={3}
                     value={reason}
@@ -40,11 +42,11 @@ export function ReasonButton({ onConfirm, children, ...props }: Props) {
                     }}
                 />
                 {error && (
-                    <p className="field-error" id={`${id}-error`}>
+                    <FieldError role={undefined} id={`${id}-error`}>
                         {error}
-                    </p>
+                    </FieldError>
                 )}
-            </div>
+            </Field>
         </ConfirmButton>
     );
 }

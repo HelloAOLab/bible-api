@@ -1,9 +1,70 @@
 import { useRouterState } from '@tanstack/react-router';
 import type { UseQueryResult } from '@tanstack/react-query';
+import { cn } from 'cn';
+import {
+    CircleAlertIcon,
+    CircleCheckIcon,
+    InfoIcon,
+    TriangleAlertIcon,
+} from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge as BaseBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
 import { errorMessage } from '../api/errors.js';
 
 const SITE = 'Free Use Bible API publisher';
+
+/** Things below each other. Buttons are only as wide as they need to be. */
+const STACK = 'flex flex-col [&>[data-slot=button]]:self-start';
+
+/** What is on a page. */
+export function Main({
+    narrow = false,
+    children,
+}: {
+    narrow?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <main
+            id="content"
+            className={cn(
+                STACK,
+                'mx-auto w-full gap-6 px-4 pt-8 pb-16 wrap-anywhere',
+                narrow ? 'max-w-md' : 'max-w-5xl'
+            )}
+        >
+            {children}
+        </main>
+    );
+}
+
+/** A part of a page. */
+export function Section({
+    title,
+    children,
+}: {
+    title?: string;
+    children: ReactNode;
+}) {
+    return (
+        <section>
+            <Card>
+                {title && (
+                    <CardHeader>
+                        <h2>{title}</h2>
+                    </CardHeader>
+                )}
+                <CardContent className={cn(STACK, 'gap-4')}>
+                    {children}
+                </CardContent>
+            </Card>
+        </section>
+    );
+}
 
 /** The heading of a page, which is also its title. It gets the focus, so that screen readers read the new page. */
 export function PageHeading({
@@ -30,13 +91,13 @@ export function PageHeading({
         }
     }, []);
     return (
-        <header className="page-heading">
-            {children && <p className="crumbs">{children}</p>}
-            <div className="row">
-                <h1 ref={heading} tabIndex={-1}>
+        <header className="flex flex-col gap-1">
+            {children && <p className="text-muted-foreground">{children}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 ref={heading} tabIndex={-1} className="outline-none">
                     {title}
                 </h1>
-                {actions && <div className="actions">{actions}</div>}
+                {actions}
             </div>
         </header>
     );
@@ -44,21 +105,49 @@ export function PageHeading({
 
 export type Tone = 'info' | 'good' | 'warning' | 'bad';
 
+const NOTICES = {
+    info: { icon: <InfoIcon />, look: '' },
+    good: {
+        icon: <CircleCheckIcon className="text-success!" />,
+        look: 'border-success/40 bg-success/5',
+    },
+    warning: {
+        icon: <TriangleAlertIcon className="text-warning!" />,
+        look: 'border-warning/40 bg-warning/5',
+    },
+    bad: {
+        icon: <CircleAlertIcon />,
+        look: 'border-destructive/40 bg-destructive/5',
+    },
+} as const satisfies Record<Tone, { icon: ReactNode; look: string }>;
+
 /** A message. Screen readers read it when it appears, and errors at once. */
 export function Notice({
     tone = 'info',
+    icon = NOTICES[tone].icon,
     children,
 }: {
     tone?: Tone;
+    icon?: ReactNode;
     children: ReactNode;
 }) {
     return (
-        <div
-            className={`notice ${tone}`}
+        <Alert
+            variant={tone === 'bad' ? 'destructive' : 'default'}
+            className={NOTICES[tone].look}
             role={tone === 'bad' ? 'alert' : 'status'}
         >
-            {children}
-        </div>
+            {icon}
+            <AlertDescription
+                className={cn(
+                    STACK,
+                    'min-w-0 gap-2 text-pretty whitespace-pre-line [&_p:not(:last-child)]:mb-0',
+                    tone !== 'bad' && 'text-foreground'
+                )}
+            >
+                {children}
+            </AlertDescription>
+        </Alert>
     );
 }
 
@@ -82,15 +171,30 @@ export function Loaded<T>({
     return query.error ? (
         <Notice tone="bad">
             <p>{errorMessage(query.error)}</p>
-            <button type="button" onClick={() => query.refetch()}>
+            <Button variant="outline" onClick={() => query.refetch()}>
                 Try again
-            </button>
+            </Button>
         </Notice>
     ) : (
-        <p className="loading" role="status">
+        <p
+            className="flex items-center gap-2 text-muted-foreground"
+            role="status"
+        >
+            <Spinner role={undefined} aria-hidden="true" />
             Loading…
         </p>
     );
+}
+
+const BADGES = {
+    info: 'bg-secondary text-secondary-foreground',
+    good: 'bg-success/10 text-success',
+    warning: 'bg-warning/10 text-warning',
+    bad: 'bg-destructive/10 text-destructive',
+} as const satisfies Record<Tone, string>;
+
+export function Badges({ children }: { children: ReactNode }) {
+    return <p className="flex flex-wrap gap-2">{children}</p>;
 }
 
 export function Badge({
@@ -100,7 +204,7 @@ export function Badge({
     tone?: Tone;
     children: ReactNode;
 }) {
-    return <span className={`badge ${tone}`}>{children}</span>;
+    return <BaseBadge className={BADGES[tone]}>{children}</BaseBadge>;
 }
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });

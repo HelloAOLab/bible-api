@@ -9,7 +9,7 @@ import {
 import { z } from 'zod';
 import type { Config } from './auth/session.js';
 import { isSignedIn } from './auth/session.js';
-import { ErrorNotice, PageHeading } from './components/page.js';
+import { ErrorNotice, PageHeading, Main } from './components/page.js';
 import { Shell } from './components/shell.js';
 import { AccountPage, PasswordPage } from './pages/account.js';
 import { AdminsPage } from './pages/admins.js';
@@ -50,21 +50,21 @@ const kind = z.enum(['translation', 'commentary', 'dataset']);
 const rootRoute = createRootRouteWithContext<RouterContext>()({
     component: Outlet,
     errorComponent: ({ error }) => (
-        <main>
+        <Main>
             <h1>Something went wrong</h1>
             <ErrorNotice error={error} />
             <p>
                 <a href="/">Start again</a>
             </p>
-        </main>
+        </Main>
     ),
     notFoundComponent: () => (
-        <main>
+        <Main>
             <h1>There is no such page</h1>
             <p>
                 <Link to="/">Go to your groups</Link>
             </p>
-        </main>
+        </Main>
     ),
 });
 

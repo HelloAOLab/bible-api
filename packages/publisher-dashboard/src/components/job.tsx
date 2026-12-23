@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { queryClient, useJob, type Job } from '../api/client.js';
+import { Spinner } from '@/components/ui/spinner';
 import { Loaded, Notice } from './page.js';
 
 const DOING = {
@@ -46,8 +47,9 @@ export function JobProgress({
                 ) : job.state === 'succeeded' ? (
                     <Notice tone="good">{children ?? 'Done.'}</Notice>
                 ) : (
-                    <Notice>
-                        <span className="spinner" aria-hidden="true" />
+                    <Notice
+                        icon={<Spinner role={undefined} aria-hidden="true" />}
+                    >
                         {DOING[job.type]}
                     </Notice>
                 )

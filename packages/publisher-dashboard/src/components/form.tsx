@@ -3,7 +3,25 @@ import {
     createFormHookContexts,
     revalidateLogic,
 } from '@tanstack/react-form';
+import { cn } from 'cn';
 import { useId, type ReactNode } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+} from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+    NativeSelect,
+    NativeSelectOption,
+} from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from './action.js';
 
 const { fieldContext, formContext, useFieldContext, useFormContext } =
@@ -45,14 +63,15 @@ function useField<T>(hint: ReactNode) {
         notes: (
             <>
                 {hint && (
-                    <p className="hint" id={`${id}-hint`}>
+                    <FieldDescription id={`${id}-hint`}>
                         {hint}
-                    </p>
+                    </FieldDescription>
                 )}
+                {/* The input gets the focus and has this as its description, so it doesn't have to be an alert too. */}
                 {invalid && (
-                    <p className="field-error" id={`${id}-error`}>
+                    <FieldError role={undefined} id={`${id}-error`}>
                         {messages.join(' ')}
-                    </p>
+                    </FieldError>
                 )}
             </>
         ),
@@ -83,15 +102,15 @@ function TextField({
         },
     };
     return (
-        <div className="field">
-            <label htmlFor={props.id}>{label}</label>
+        <Field data-invalid={props['aria-invalid']}>
+            <FieldLabel htmlFor={props.id}>{label}</FieldLabel>
             {multiline ? (
-                <textarea {...props} rows={3} />
+                <Textarea {...props} rows={3} />
             ) : (
-                <input {...props} type={type} />
+                <Input {...props} type={type} />
             )}
             {notes}
-        </div>
+        </Field>
     );
 }
 
@@ -107,41 +126,43 @@ function SelectField({
 }: FieldProps & { options: readonly Option[] }) {
     const { field, inputProps, notes } = useField<string>(hint);
     return (
-        <div className="field">
-            <label htmlFor={inputProps.id}>{label}</label>
-            <select
+        <Field data-invalid={inputProps['aria-invalid']}>
+            <FieldLabel htmlFor={inputProps.id}>{label}</FieldLabel>
+            <NativeSelect
                 {...inputProps}
+                className="w-full"
                 value={field.state.value}
                 onChange={(e) => {
                     field.handleChange(e.target.value);
                 }}
             >
                 {options.map(({ value, label }) => (
-                    <option key={value} value={value}>
+                    <NativeSelectOption key={value} value={value}>
                         {label}
-                    </option>
+                    </NativeSelectOption>
                 ))}
-            </select>
+            </NativeSelect>
             {notes}
-        </div>
+        </Field>
     );
 }
 
 function CheckboxField({ label, hint }: FieldProps) {
     const { field, inputProps, notes } = useField<boolean>(hint);
     return (
-        <div className="field check">
-            <input
+        <Field orientation="horizontal">
+            <Checkbox
                 {...inputProps}
-                type="checkbox"
                 checked={field.state.value}
-                onChange={(e) => {
-                    field.handleChange(e.target.checked);
+                onCheckedChange={(checked) => {
+                    field.handleChange(checked);
                 }}
             />
-            <label htmlFor={inputProps.id}>{label}</label>
-            {notes}
-        </div>
+            <FieldContent>
+                <FieldLabel htmlFor={inputProps.id}>{label}</FieldLabel>
+                {notes}
+            </FieldContent>
+        </Field>
     );
 }
 
@@ -154,28 +175,41 @@ function CheckboxesField({
     const { field, inputProps, notes } = useField<string[]>(hint);
     const { value: ticked } = field.state;
     return (
-        <fieldset aria-describedby={inputProps['aria-describedby']}>
-            <legend>{label}</legend>
-            {options.map(({ value, label, hint }) => (
-                <div className="field check" key={value}>
-                    <input
-                        id={`${inputProps.id}-${value}`}
-                        type="checkbox"
-                        checked={ticked.includes(value)}
-                        onChange={(e) => {
-                            field.handleChange(
-                                e.target.checked
-                                    ? [...ticked, value]
-                                    : ticked.filter((v) => v !== value)
-                            );
-                        }}
-                    />
-                    <label htmlFor={`${inputProps.id}-${value}`}>{label}</label>
-                    {hint && <p className="hint">{hint}</p>}
-                </div>
-            ))}
+        <FieldSet aria-describedby={inputProps['aria-describedby']}>
+            <FieldLegend variant="label">{label}</FieldLegend>
+            <FieldGroup className="gap-3">
+                {options.map(({ value, label, hint }) => {
+                    const id = `${inputProps.id}-${value}`;
+                    return (
+                        <Field orientation="horizontal" key={value}>
+                            <Checkbox
+                                id={id}
+                                aria-describedby={
+                                    hint ? `${id}-hint` : undefined
+                                }
+                                checked={ticked.includes(value)}
+                                onCheckedChange={(checked) => {
+                                    field.handleChange(
+                                        checked
+                                            ? [...ticked, value]
+                                            : ticked.filter((v) => v !== value)
+                                    );
+                                }}
+                            />
+                            <FieldContent>
+                                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                                {hint && (
+                                    <FieldDescription id={`${id}-hint`}>
+                                        {hint}
+                                    </FieldDescription>
+                                )}
+                            </FieldContent>
+                        </Field>
+                    );
+                })}
+            </FieldGroup>
             {notes}
-        </fieldset>
+        </FieldSet>
     );
 }
 
@@ -193,11 +227,21 @@ function SubmitButton({ children }: { children: ReactNode }) {
 }
 
 /** The `<form>`. After a failed check, the first field that is wrong gets the focus. */
-function Form({ children, label }: { children: ReactNode; label?: string }) {
+function Form({
+    children,
+    label,
+    inline = false,
+}: {
+    children: ReactNode;
+    label?: string;
+    /** The fields are next to each other, such as for a search. */
+    inline?: boolean;
+}) {
     const form = useFormContext();
     return (
         <form
             noValidate
+            className={inline ? undefined : 'max-w-xl'}
             aria-label={label}
             onSubmit={async (event) => {
                 event.preventDefault();
@@ -213,7 +257,15 @@ function Form({ children, label }: { children: ReactNode; label?: string }) {
                 }
             }}
         >
-            {children}
+            <FieldGroup
+                className={cn(
+                    '[&>[data-slot=button]]:self-start',
+                    inline &&
+                        'flex-row flex-wrap items-end gap-3 *:data-[slot=field]:max-w-60 *:data-[slot=field]:flex-[1_1_10rem] [&>[data-slot=button]]:self-end'
+                )}
+            >
+                {children}
+            </FieldGroup>
         </form>
     );
 }

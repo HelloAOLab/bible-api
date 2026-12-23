@@ -165,7 +165,8 @@ export const bsbFiles = () =>
 /** Looks for problems for people with disabilities, in the light and the dark colors. */
 export async function checkAccessibility(page: Page) {
     for (const colorScheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme });
+        // Without animations, because colors that are still changing can have too little contrast.
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         const { violations } = await new AxeBuilder({ page }).analyze();
         expect(
             violations

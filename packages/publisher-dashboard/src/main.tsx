@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { z } from 'zod';
 import { queryClient } from './api/client.js';
 import { loadConfig } from './api/config.js';
-import { ErrorNotice } from './components/page.js';
+import { ErrorNotice, Main } from './components/page.js';
 import { startAuth } from './auth/session.js';
 import { router } from './router.js';
 import './styles.css';
@@ -33,9 +33,9 @@ try {
     );
 } catch (error) {
     root.render(
-        <main>
+        <Main>
             <h1>Free Use Bible API publisher</h1>
             <ErrorNotice error={error} />
-        </main>
+        </Main>
     );
 }

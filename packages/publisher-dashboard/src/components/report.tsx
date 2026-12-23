@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client.js';
-import { count, formatNumber, Notice } from './page.js';
+import { count, formatNumber, Notice, Section } from './page.js';
 import { columnsFor, DataTable } from './table.js';
 
 type Report = Schemas['Report'];
@@ -22,8 +22,7 @@ const COLUMNS = helper.columns([
 /** What was found when the files were checked. */
 export function ReportView({ report }: { report: Report }) {
     return (
-        <>
-            <h2>Report</h2>
+        <Section title="Report">
             <Notice tone={report.errorCount > 0 ? 'bad' : 'good'}>
                 {report.errorCount > 0
                     ? `${count(report.errorCount, 'error')} to fix before it can be published.`
@@ -51,7 +50,7 @@ export function ReportView({ report }: { report: Report }) {
                     />
                 </>
             )}
-        </>
+        </Section>
     );
 }
 
@@ -73,7 +72,7 @@ function Problems({
                     {title} ({formatNumber(total)})
                 </h3>
                 {hint && <p>{hint}</p>}
-                <ul className="problems">
+                <ul className="flex list-disc flex-col gap-2 pl-5">
                     {problems.map((problem, i) => (
                         <li key={i}>
                             {problem.message}
@@ -96,5 +95,11 @@ function Where({ path, line, column, book, chapter }: Problem) {
             `line ${line}${column === undefined ? '' : `, column ${column}`}`,
         book && `${book}${chapter === undefined ? '' : ` ${chapter}`}`,
     ].filter(Boolean);
-    return place.length > 0 && <small>{place.join(' · ')}</small>;
+    return (
+        place.length > 0 && (
+            <small className="block text-xs text-muted-foreground">
+                {place.join(' · ')}
+            </small>
+        )
+    );
 }

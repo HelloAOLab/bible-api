@@ -1,6 +1,17 @@
+import { FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+    Progress,
+    ProgressLabel,
+    ProgressValue,
+} from '@/components/ui/progress';
 import { importUrl } from '@helloao/publisher/inputs.js';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useMutation } from '@tanstack/react-query';
+import {
+    matchMutation,
+    useIsMutating,
+    useMutation,
+} from '@tanstack/react-query';
 import { useId, useMemo, useState } from 'react';
 import { z } from 'zod';
 import {
@@ -11,18 +22,20 @@ import {
     type Schemas,
 } from '../api/client.js';
 import { putMetadata, uploadFiles, useMetadata } from '../api/files.js';
-import { Button } from '../components/action.js';
+import { Button, ButtonLink, Buttons } from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import { JobProgress } from '../components/job.js';
 import { MetadataForm } from '../components/metadata-form.js';
 import {
     Badge,
+    Badges,
     count,
     ErrorNotice,
     formatSize,
     Loaded,
     Notice,
     PageHeading,
+    Section,
 } from '../components/page.js';
 import { ReportView } from '../components/report.js';
 import { columnsFor, DataTable } from '../components/table.js';
@@ -49,12 +62,12 @@ export function RevisionPage({ revisionId }: { revisionId: string }) {
                                 {id}
                             </Link>
                         </PageHeading>
-                        <p className="badges">
+                        <Badges>
                             <Badge tone={tone}>{text}</Badge>
                             {revision.unchanged && (
                                 <Badge>The same text as before</Badge>
                             )}
-                        </p>
+                        </Badges>
                         {revision.message && <p>{revision.message}</p>}
                         {state === 'open' ? (
                             <Editor details={details} />
@@ -94,20 +107,25 @@ function Editor({ details: { revision, files } }: { details: Details }) {
     const submit = api.useMutation('post', '/v1/revisions/{revisionId}/submit');
     const hasMetadata = files.some((f) => f.path === METADATA);
 
+    // It would be checked without the files that are still on their way.
+    const isChanging =
+        useIsMutating({
+            predicate: (mutation) =>
+                FILE_CHANGES.some((mutationKey) =>
+                    matchMutation({ mutationKey }, mutation)
+                ),
+        }) > 0;
+    const problem = isChanging
+        ? 'Wait until the files have been added.'
+        : unsaved
+          ? 'Save the details first.'
+          : !hasMetadata
+            ? 'Fill in and save the details first.'
+            : !files.some((f) => isSource(f.path))
+              ? 'Add the files of the books first.'
+              : null;
+
     const check = () => {
-        // It would be checked without the files that are still on their way.
-        const isChanging = FILE_CHANGES.some(
-            (mutationKey) => queryClient.isMutating({ mutationKey }) > 0
-        );
-        const problem = isChanging
-            ? 'Wait until the files have been added.'
-            : unsaved
-              ? 'Save the details first.'
-              : !hasMetadata
-                ? 'Fill in and save the details first.'
-                : !files.some((f) => isSource(f.path))
-                  ? 'Add the files of the books first.'
-                  : null;
         setMissing(problem);
         if (!problem) {
             submit.mutate({ params: { path: { revisionId } } });
@@ -115,8 +133,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
     };
     return (
         <>
-            <section>
-                <h2>1. Files</h2>
+            <Section title="1. Files">
                 <Files
                     revisionId={revisionId}
                     files={files}
@@ -126,9 +143,8 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                         }
                     }}
                 />
-            </section>
-            <section>
-                <h2>2. Details</h2>
+            </Section>
+            <Section title="2. Details">
                 <Metadata
                     key={metadataUploads}
                     revisionId={revisionId}
@@ -136,20 +152,22 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                     exists={hasMetadata}
                     onUnsaved={setUnsaved}
                 />
-            </section>
-            <section>
-                <h2>3. Check</h2>
+            </Section>
+            <Section title="3. Check">
                 <p>
                     The files are checked, and you can look at the result before
                     anything is published. They can’t be changed after this, but
                     you can start another version.
                 </p>
-                {missing && <Notice tone="bad">{missing}</Notice>}
+                {/* It goes away when it's solved. */}
+                {missing && missing === problem && (
+                    <Notice tone="bad">{missing}</Notice>
+                )}
                 <ErrorNotice error={submit.error} />
                 <Button look="main" busy={submit.isPending} onClick={check}>
                     Check the files
                 </Button>
-            </section>
+            </Section>
         </>
     );
 }
@@ -241,7 +259,7 @@ function Files({
                 }),
                 fileColumns.display({
                     id: 'actions',
-                    header: () => <span className="hidden">Actions</span>,
+                    header: () => <span className="sr-only">Actions</span>,
                     cell: ({ row }) => (
                         <RemoveFile
                             revisionId={revisionId}
@@ -261,7 +279,7 @@ function Files({
     return (
         <>
             <div
-                className="drop field"
+                className="flex flex-col gap-2 rounded-lg border border-dashed border-input bg-muted/50 p-4"
                 onDragOver={(e) => {
                     e.preventDefault();
                 }}
@@ -270,9 +288,12 @@ function Files({
                     add(e.dataTransfer.files);
                 }}
             >
-                <label htmlFor={id}>Add files, or drop them here</label>
-                <input
+                <FieldLabel htmlFor={id}>
+                    Add files, or drop them here
+                </FieldLabel>
+                <Input
                     id={id}
+                    className="bg-background"
                     type="file"
                     multiple
                     accept=".usfm,.sfm,.usx,.codex,.json,.zip"
@@ -283,22 +304,22 @@ function Files({
                         e.target.value = '';
                     }}
                 />
-                <p className="hint" id={`${id}-hint`}>
+                <FieldDescription id={`${id}-hint`}>
                     USFM, USX or Codex files, or a zip of them. Files with the
                     same name are replaced.
-                </p>
+                </FieldDescription>
             </div>
             {upload.isPending && (
                 <div role="status">
-                    <label>
-                        {progress ? 'Uploading…' : 'Reading the files…'}{' '}
-                        <progress
-                            {...(progress && {
-                                value: progress.sent,
-                                max: progress.total,
-                            })}
-                        />
-                    </label>
+                    <Progress
+                        value={progress?.sent ?? null}
+                        max={progress?.total ?? 100}
+                    >
+                        <ProgressLabel>
+                            {progress ? 'Uploading…' : 'Reading the files…'}
+                        </ProgressLabel>
+                        <ProgressValue />
+                    </Progress>
                 </div>
             )}
             <ErrorNotice error={upload.error} />
@@ -339,7 +360,7 @@ function RemoveFile({
                     remove.mutate({ params: { path: { revisionId, path } } });
                 }}
             >
-                Remove <span className="hidden">{path}</span>
+                Remove <span className="sr-only">{path}</span>
             </Button>
             <ErrorNotice error={remove.error} />
         </>
@@ -377,7 +398,9 @@ function ImportUrl({
     });
     return (
         <details>
-            <summary>Or get them from a website</summary>
+            <summary className="mb-3 font-medium">
+                Or get them from a website
+            </summary>
             <form.AppForm>
                 <form.Form label="Get files from a website">
                     <form.AppField name="url">
@@ -416,23 +439,22 @@ function Result({ revision }: { revision: Revision }) {
     return (
         <>
             {hasFiles && (
-                <div className="buttons">
+                <Buttons>
                     {publishable && (
                         <>
-                            <Link
-                                className="button main"
+                            <ButtonLink
+                                look="main"
                                 to="/revisions/$revisionId/publish"
                                 params={{ revisionId }}
                             >
                                 Publish…
-                            </Link>
-                            <Link
-                                className="button"
+                            </ButtonLink>
+                            <ButtonLink
                                 to="/revisions/$revisionId/preview"
                                 params={{ revisionId }}
                             >
                                 Preview
-                            </Link>
+                            </ButtonLink>
                         </>
                     )}
                     <Button
@@ -449,7 +471,7 @@ function Result({ revision }: { revision: Revision }) {
                             ? 'New version from this one'
                             : 'Fix it in a new version'}
                     </Button>
-                </div>
+                </Buttons>
             )}
             <ErrorNotice error={again.error} />
             {report && <ReportView report={report} />}

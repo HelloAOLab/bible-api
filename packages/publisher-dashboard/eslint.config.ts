@@ -50,6 +50,11 @@ export default defineConfig(
         },
     },
     {
+        // Made by the command line tool of shadcn/ui, which has another style.
+        files: ['src/components/ui/**'],
+        extends: [tseslint.configs.disableTypeChecked],
+    },
+    {
         // Every request goes through src/api, so that a change of the API can't be missed here.
         files: ['src/**'],
         ignores: ['src/api/**'],

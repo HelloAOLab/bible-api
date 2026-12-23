@@ -4,14 +4,23 @@ Where people manage their translations in a browser. It's a React app that only 
 
 ## Layout
 
-| Path             | What it does                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| `src/router.tsx` | Every address, with the types of its parameters                                                     |
-| `src/pages`      | The pages                                                                                           |
-| `src/components` | What the pages share: forms, tables, dialogs and messages                                           |
-| `src/api`        | Every request. ESLint doesn't allow requests anywhere else, except for the sign-in library          |
-| `src/auth`       | Signing in with Supabase, and what somebody can do (by the rules in the publisher's `policy.ts`)    |
-| `e2e`            | Tests in a real browser, against a real Worker and database. Only Supabase, S3 and SES are replaced |
+| Path                | What it does                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/router.tsx`    | Every address, with the types of its parameters                                                     |
+| `src/pages`         | The pages                                                                                           |
+| `src/components`    | What the pages share: forms, tables, dialogs and messages                                           |
+| `src/components/ui` | Components of [shadcn/ui](https://ui.shadcn.com/), which are copied into the project                |
+| `src/api`           | Every request. ESLint doesn't allow requests anywhere else, except for the sign-in library          |
+| `src/auth`          | Signing in with Supabase, and what somebody can do (by the rules in the publisher's `policy.ts`)    |
+| `e2e`               | Tests in a real browser, against a real Worker and database. Only Supabase, S3 and SES are replaced |
+
+The components are from shadcn/ui (the "Nova" style with Base UI), and the styles are Tailwind classes. The colors are in `src/styles.css`, and follow the setting of the device. Add another component with this, and then format it with Prettier:
+
+```bash
+pnpm dlx shadcn@latest add tooltip
+```
+
+Pages use the wrappers in `src/components` instead of the ones in `ui` where there is one, such as for buttons, fields, tables and messages. `ui/table.tsx` was changed, so that wide tables can be scrolled with the keyboard. Don't overwrite it.
 
 Forms are checked with the publisher's own zod schemas, so the messages are the same as in the API. `vite.config.ts` has the Content-Security-Policy. Add a host there before the dashboard sends requests to it.
 

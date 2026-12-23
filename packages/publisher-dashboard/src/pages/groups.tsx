@@ -1,4 +1,10 @@
 import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+} from '@/components/ui/card';
+import {
     groupDescription,
     groupName,
     slug,
@@ -6,13 +12,16 @@ import {
 import { Link, useNavigate } from '@tanstack/react-router';
 import { z } from 'zod';
 import { api, type Schemas } from '../api/client.js';
+import { ButtonLink } from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import {
     Badge,
+    Badges,
     ErrorNotice,
     Loaded,
     Notice,
     PageHeading,
+    Section,
 } from '../components/page.js';
 import { useMe } from '../components/shell.js';
 
@@ -25,9 +34,7 @@ export function GroupsPage() {
                 title={me.isAdmin ? 'Groups' : 'Your groups'}
                 actions={
                     can('group.create') && (
-                        <Link className="button" to="/groups/new">
-                            New group
-                        </Link>
+                        <ButtonLink to="/groups/new">New group</ButtonLink>
                     )
                 }
             />
@@ -37,7 +44,7 @@ export function GroupsPage() {
                     groups.length === 0 ? (
                         <NoGroups />
                     ) : (
-                        <ul className="cards">
+                        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-4">
                             {groups.map((group) => (
                                 <GroupCard key={group.id} group={group} />
                             ))}
@@ -54,16 +61,30 @@ function GroupCard({ group }: { group: Schemas['Group'] }) {
     const role = me.groups.find((g) => g.id === group.id)?.role;
     return (
         <li>
-            <h2>
-                <Link to="/groups/$groupId" params={{ groupId: group.id }}>
-                    {group.name}
-                </Link>
-            </h2>
-            {group.description && <p>{group.description}</p>}
-            <p className="badges">
-                {role && <Badge>You are an {role}</Badge>}
-                {group.archivedAt && <Badge tone="warning">Archived</Badge>}
-            </p>
+            <Card className="h-full">
+                <CardHeader>
+                    {' '}
+                    <h2>
+                        <Link
+                            to="/groups/$groupId"
+                            params={{ groupId: group.id }}
+                        >
+                            {group.name}
+                        </Link>
+                    </h2>
+                    {group.description && (
+                        <CardDescription>{group.description}</CardDescription>
+                    )}
+                </CardHeader>
+                <CardContent>
+                    <Badges>
+                        {role && <Badge>You are an {role}</Badge>}
+                        {group.archivedAt && (
+                            <Badge tone="warning">Archived</Badge>
+                        )}
+                    </Badges>
+                </CardContent>
+            </Card>
         </li>
     );
 }
@@ -136,39 +157,41 @@ export function NewGroupPage() {
             <PageHeading title="New group">
                 <Link to="/">Groups</Link>
             </PageHeading>
-            <form.AppForm>
-                <form.Form>
-                    <form.AppField name="name">
-                        {(field) => <field.TextField label="Name" />}
-                    </form.AppField>
-                    <form.AppField name="slug">
-                        {(field) => (
-                            <field.TextField
-                                label="Short name"
-                                hint="Lowercase letters, digits and dashes, such as “berean-bible”"
-                            />
-                        )}
-                    </form.AppField>
-                    <form.AppField name="description">
-                        {(field) => (
-                            <field.TextField
-                                label="Description (optional)"
-                                multiline
-                            />
-                        )}
-                    </form.AppField>
-                    <form.AppField name="requiresApproval">
-                        {(field) => (
-                            <field.CheckboxField
-                                label="An admin has to approve new translations"
-                                hint="Only the first time that each of them is published"
-                            />
-                        )}
-                    </form.AppField>
-                    <ErrorNotice error={create.error} />
-                    <form.SubmitButton>Create group</form.SubmitButton>
-                </form.Form>
-            </form.AppForm>
+            <Section>
+                <form.AppForm>
+                    <form.Form>
+                        <form.AppField name="name">
+                            {(field) => <field.TextField label="Name" />}
+                        </form.AppField>
+                        <form.AppField name="slug">
+                            {(field) => (
+                                <field.TextField
+                                    label="Short name"
+                                    hint="Lowercase letters, digits and dashes, such as “berean-bible”"
+                                />
+                            )}
+                        </form.AppField>
+                        <form.AppField name="description">
+                            {(field) => (
+                                <field.TextField
+                                    label="Description (optional)"
+                                    multiline
+                                />
+                            )}
+                        </form.AppField>
+                        <form.AppField name="requiresApproval">
+                            {(field) => (
+                                <field.CheckboxField
+                                    label="An admin has to approve new translations"
+                                    hint="Only the first time that each of them is published"
+                                />
+                            )}
+                        </form.AppField>
+                        <ErrorNotice error={create.error} />
+                        <form.SubmitButton>Create group</form.SubmitButton>
+                    </form.Form>
+                </form.AppForm>
+            </Section>
         </>
     );
 }

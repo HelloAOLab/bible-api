@@ -1,6 +1,6 @@
-import { Link } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { api, type Schemas } from '../api/client.js';
+import { ButtonLink } from '../components/action.js';
 import { Loaded, Time } from '../components/page.js';
 import { useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
@@ -86,22 +86,20 @@ export function AuditPage({
                     />
                     {next !== null &&
                         (groupId === undefined ? (
-                            <Link
-                                className="button"
+                            <ButtonLink
                                 to="/audit"
                                 search={{ ...search, before: next }}
                             >
                                 Older
-                            </Link>
+                            </ButtonLink>
                         ) : (
-                            <Link
-                                className="button"
+                            <ButtonLink
                                 to="/groups/$groupId/audit"
                                 params={{ groupId }}
                                 search={{ ...search, before: next }}
                             >
                                 Older
-                            </Link>
+                            </ButtonLink>
                         ))}
                 </>
             )}
