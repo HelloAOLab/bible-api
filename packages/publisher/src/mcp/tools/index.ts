@@ -39,5 +39,8 @@ export const REST_ONLY: Readonly<Record<string, string>> = {
     listAdmins: ADMINS,
     grantAdmin: ADMINS,
     revokeAdmin: ADMINS,
+    getConfig: 'It says how to sign in, which has happened already.',
+    getRevisionFile:
+        'Agents have just sent these files themselves. get_source_file has the ones of a submitted revision.',
     getHealth: "It's for monitoring, and says nothing about anyone's data.",
 };

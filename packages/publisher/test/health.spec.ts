@@ -25,3 +25,13 @@ it('leaves no database connections open after the requests', async () => {
     }
     await expect.poll(countConnections, { timeout: 5000 }).toBeLessThan(5);
 });
+
+it('tells everyone how to sign in', async () => {
+    const { status, body } = await api(null, 'GET', '/v1/config');
+    expect(status).toBe(200);
+    expect(body).toEqual({
+        supabaseUrl: 'https://project.supabase.test',
+        supabasePublishableKey: 'sb_publishable_test',
+        mcpUrl: 'https://publisher.test/mcp',
+    });
+});

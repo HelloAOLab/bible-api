@@ -26,11 +26,13 @@ import {
     importFromUrl,
     listRevisions,
     putRevisionFile,
+    readRevisionFile,
     submitRevision,
 } from '../services/revisions.js';
 import {
     body,
     CONFLICT,
+    downloadHeaders,
     ERRORS,
     file,
     GONE,
@@ -202,6 +204,40 @@ export function registerRevisionRoutes(app: App) {
         }
     );
 
+    app.openapi(
+        createRoute({
+            method: 'get',
+            path: '/v1/revisions/{revisionId}/files/{path}',
+            operationId: 'getRevisionFile',
+            summary: 'Read a file of a revision that was not submitted yet',
+            description:
+                'The files of a submitted revision are the ones of the source version with the same number.',
+            security,
+            request: { params: fileParams },
+            responses: {
+                200: file('The file', 'application/octet-stream'),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+            },
+        }),
+        async (c) => {
+            const { revisionId, path } = c.req.valid('param');
+            const { file, body } = await readRevisionFile(
+                c.var.service,
+                revisionId,
+                path
+            );
+            return c.body(body, 200, {
+                ...downloadHeaders(
+                    path.split('/').at(-1) ?? path,
+                    'application/octet-stream'
+                ),
+                'Content-Length': String(file.size),
+                'Cache-Control': 'private, no-store',
+            });
+        }
+    );
     app.openapi(
         createRoute({
             method: 'delete',

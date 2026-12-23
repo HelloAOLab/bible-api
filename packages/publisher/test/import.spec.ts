@@ -13,6 +13,7 @@ import {
     usfm,
     type Files,
 } from './helpers/sources.js';
+import { METADATA_CASES } from './metadata-cases.js';
 
 useFakeServices();
 
@@ -206,6 +207,20 @@ it.each(Object.entries(FAILURES))(
         // They are the files of the source version now.
         expect(details.files.map((f) => f.path).sort()).toEqual(
             Object.keys(files).sort()
+        );
+    }
+);
+
+it.each(Object.entries(METADATA_CASES))(
+    'says what is wrong with %s in the metadata',
+    async (_, { values, issues }) => {
+        const translation = await createTranslation();
+        const { revision } = await importFiles(translation, {
+            'metadata.json': metadataFile(translation.id, values),
+            'GEN.usfm': usfm('GEN'),
+        });
+        expect(revision.report?.errors.map((e) => e.message)).toEqual(
+            issues.map((i) => `${i.path}: ${i.message}`)
         );
     }
 );

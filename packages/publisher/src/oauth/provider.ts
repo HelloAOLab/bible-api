@@ -9,10 +9,10 @@ import { connect } from '../db/client.js';
 import { tokenScope } from '../db/schema.js';
 import { HTTP_STATUS, PublisherError } from '../errors.js';
 import { handleMcp, type McpProps } from '../mcp/handler.js';
+import { MCP_PATH } from '../mcp/path.js';
 import type { RequestEnv } from '../routes/common.js';
 
 export const AUTHORIZE_PATH = '/oauth/authorize';
-export const MCP_PATH = '/mcp';
 
 const DAY_S = 24 * 60 * 60;
 

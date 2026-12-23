@@ -1,6 +1,7 @@
 name: Deploy Publisher (staging)
 
-# Applies the database migrations of the publisher (packages/publisher) and deploys it to Cloudflare Workers.
+# Applies the database migrations of the publisher (packages/publisher), and deploys it with its dashboard
+# (packages/publisher-dashboard) to Cloudflare Workers.
 # See packages/publisher/README.md for the setup. Until that is done, nothing is deployed.
 #
 # Requires these repository secrets:
@@ -14,6 +15,8 @@ on:
         branches: [main, claude/great-mayer-b6rd21]
         paths:
             - 'packages/publisher/**'
+            - 'packages/publisher-client/**'
+            - 'packages/publisher-dashboard/**'
             - 'packages/helloao-tools/**'
             - 'pnpm-lock.yaml'
             - 'tools/code-hashes.ts'

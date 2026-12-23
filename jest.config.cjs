@@ -40,6 +40,7 @@ module.exports = {
         '/node_modules/',
         '/build/',
         '/packages/publisher/',
+        '/packages/publisher-dashboard/',
     ],
     roots: ['<rootDir>/packages', '<rootDir>/docs'],
 };

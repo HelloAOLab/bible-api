@@ -1,5 +1,5 @@
-import { exports } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { env, exports } from 'cloudflare:workers';
+import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import type {
     AuditEntrySchema,
@@ -414,6 +414,9 @@ describe('permissions', () => {
     }
 
     it('are the same as for the REST API', async () => {
+        // The owner makes about as many changes here as are allowed in a minute. rate-limit.spec.ts tests the limits.
+        const limit = vi.fn(() => Promise.resolve({ success: true }));
+        Object.assign(env, { WRITE_LIMITER: { limit } });
         const f = await fixture();
         const other = await createTestGroup();
         const users: [
@@ -450,6 +453,7 @@ describe('permissions', () => {
                 codes.add(viaRest.code);
             }
         }
+        expect(limit).toHaveBeenCalled();
         // Makes sure that the cases are worth something.
         expect([...codes]).toEqual(
             expect.arrayContaining([

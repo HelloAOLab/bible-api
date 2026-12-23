@@ -7,6 +7,21 @@
     "compatibility_date": "2026-08-01",
     // The second one is needed to look up MCP clients by the URL that is their ID.
     "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+    // The dashboard. Every other path leads to it, so list each path that the Worker responds to.
+    "assets": {
+        "directory": "../publisher-dashboard/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": [
+            "/v1/*",
+            "/mcp",
+            "/mcp/*",
+            "/oauth/*",
+            "/.well-known/*",
+            "/preview/*",
+            "/downloads/*",
+            "/healthz",
+        ],
+    },
     "observability": {
         "enabled": true,
     },

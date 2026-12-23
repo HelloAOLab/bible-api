@@ -171,16 +171,16 @@ Every phase also has to meet the **standing criteria**:
 **Goal:** a person with no CLI or API knowledge can manage their group's translations in the browser, and the docs explain the dashboard and the MCP route.
 **Depends on:** phase 3. Can run in parallel with phase 4.
 
--   [ ] 5.1 `packages/publisher-dashboard`: a React SPA with TanStack Router (zod-validated search params), TanStack Query via `openapi-react-query`, TanStack Form (validated with the API's zod schemas) and TanStack Table, served from the Worker's static assets
--   [ ] 5.2 Screens: Supabase sign-in, groups and members, resources, revision upload (presigned, with progress), the validation report, preview browser, source versions, publish/rollback with the diff, approvals (admins), tokens, the audit log
--   [ ] 5.3 Docs: `docs/ha/guide/publishing.md` (groups, formats, licensing, the flow) and `docs/ha/guide/publishing-mcp.md` (connecting Claude or another MCP client, and PAT setup)
+-   [x] 5.1 `packages/publisher-dashboard`: a React SPA with TanStack Router (zod-validated search params), TanStack Query via `openapi-react-query`, TanStack Form (validated with the API's zod schemas) and TanStack Table, served from the Worker's static assets
+-   [x] 5.2 Screens: Supabase sign-in, groups and members, resources, revision upload (presigned, with progress), the validation report, preview browser, source versions, publish/rollback with the diff, approvals (admins), tokens, the audit log
+-   [x] 5.3 Docs: `docs/guide/publishing.md` (groups, formats, licensing, the flow) and `docs/guide/publishing-mcp.md` (connecting Claude or another MCP client, and PAT setup)
 
 **Acceptance criteria**
 
--   [ ] AC5.1 Playwright e2e on staging: sign in, create a resource, upload the BSB fixture, read the report, open a preview chapter, publish, roll back, and create and revoke a token. All of it passes in the browser.
--   [ ] AC5.2 The dashboard's API calls all go through the generated client and query hooks. A lint rule bans direct `fetch` outside that wrapper, and a typed test shows that a renamed API field breaks the dashboard build.
--   [ ] AC5.3 Forms reject invalid metadata with the same messages the API returns, checked by a shared test case list.
--   [ ] AC5.4 axe finds no serious or critical violations on any screen, and the publish flow can be completed with the keyboard alone.
+-   [ ] AC5.1 Playwright e2e on staging: sign in, create a resource, upload the BSB fixture, read the report, open a preview chapter, publish, roll back, and create and revoke a token. All of it passes in the browser. _Passes against a local publisher with fake Supabase, S3 and SES. Not run on staging yet._
+-   [x] AC5.2 The dashboard's API calls all go through the generated client and query hooks. A lint rule bans direct `fetch` outside that wrapper, and a typed test shows that a renamed API field breaks the dashboard build.
+-   [x] AC5.3 Forms reject invalid metadata with the same messages the API returns, checked by a shared test case list.
+-   [x] AC5.4 axe finds no serious or critical violations on any screen, and the publish flow can be completed with the keyboard alone.
 -   [ ] AC5.5 Usability check: someone outside the team follows `publishing.md` and publishes a translation to staging without help, and someone else connects an MCP client by following `publishing-mcp.md`. Any gaps they hit are fixed in the docs.
 
 ---

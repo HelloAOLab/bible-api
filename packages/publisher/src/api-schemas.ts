@@ -34,6 +34,16 @@ import {
     UserIdSchema,
 } from './ids.js';
 import { ReportSchema } from './imports/report.js';
+import {
+    groupDescription,
+    groupName,
+    importUrl,
+    inviteEmail,
+    reason,
+    revisionMessage,
+    slug,
+    tokenName,
+} from './inputs.js';
 import { LIMITS, type LimitName } from './limits.js';
 
 // The bodies of the requests and responses. The columns come from the database schema,
@@ -42,6 +52,9 @@ import { LIMITS, type LimitName } from './limits.js';
 const { createSelectSchema } = createSchemaFactory({ zodInstance: z });
 
 const timestamp = z.iso.datetime();
+
+/** A named schema, or null. The OpenAPI document gets the wrong type for `nullable()` on one of those. */
+const orNull = <T extends z.ZodType>(schema: T) => z.union([schema, z.null()]);
 
 export const ErrorSchema = z
     .object({
@@ -70,6 +83,18 @@ export const ErrorSchema = z
     })
     .openapi('Error');
 
+export const ConfigSchema = z
+    .object({
+        supabaseUrl: z.url(),
+        supabasePublishableKey: z.string().openapi({
+            description: 'Empty if signing in is not set up',
+        }),
+        mcpUrl: z.url().openapi({
+            description: 'What people enter in an MCP client',
+        }),
+    })
+    .openapi('Config');
+
 export const GroupRoleSchema = z
     .enum(groupRole.enumValues)
     .openapi('GroupRole');
@@ -88,20 +113,11 @@ export const GroupSchema = createSelectSchema(groups, {
     archivedAt: timestamp.nullable(),
 }).openapi('Group');
 
-const slug = z
-    .string()
-    .regex(
-        /^[a-z0-9][a-z0-9-]{1,63}$/,
-        'Use lowercase letters, digits and dashes'
-    );
-const groupName = z.string().trim().min(1).max(200);
-const description = z.string().max(2000);
-
 export const CreateGroupSchema = z
     .strictObject({
         slug,
         name: groupName,
-        description: description.optional(),
+        description: groupDescription.optional(),
         requiresApproval: z.boolean().optional(),
     })
     .openapi('CreateGroup');
@@ -110,7 +126,7 @@ export const UpdateGroupSchema = z
     .strictObject({
         slug: slug.optional(),
         name: groupName.optional(),
-        description: description.optional(),
+        description: groupDescription.optional(),
         requiresApproval: z.boolean().optional().openapi({
             description:
                 'Whether an admin has to approve the first publish of each new resource. Admins only',
@@ -153,7 +169,7 @@ export const InviteSchema = createSelectSchema(groupInvites, {
     .openapi('Invite');
 
 export const CreateInviteSchema = z
-    .strictObject({ email: z.email().max(320), role: GroupRoleSchema })
+    .strictObject({ email: inviteEmail, role: GroupRoleSchema })
     .openapi('CreateInvite');
 
 export const CreatedInviteSchema = z
@@ -185,7 +201,7 @@ export const TokenSchema = createSelectSchema(apiTokens, {
 
 export const CreateTokenSchema = z
     .strictObject({
-        name: z.string().trim().min(1).max(100),
+        name: tokenName,
         scopes: z.array(ScopeSchema).min(1),
         groupIds: z.array(GroupIdSchema).min(1).max(100).optional().openapi({
             description: 'Limits the token to these groups',
@@ -272,8 +288,8 @@ export const ApprovalSchema = createSelectSchema(approvals, {
 
 export const PublishResultSchema = z
     .object({
-        job: JobSchema.nullable(),
-        approval: ApprovalSchema.nullable().openapi({
+        job: orNull(JobSchema),
+        approval: orNull(ApprovalSchema).openapi({
             description:
                 'If an admin has to approve it first. It is published as soon as they do',
         }),
@@ -285,7 +301,7 @@ export const ApprovedSchema = z
     .openapi('Approved');
 
 export const RejectApprovalSchema = z
-    .strictObject({ reason: z.string().trim().min(1).max(2000) })
+    .strictObject({ reason })
     .openapi('RejectApproval');
 
 export const AdoptResourceSchema = z
@@ -336,7 +352,7 @@ export const RevisionSchema = createSelectSchema(revisions, {
     id: RevisionIdSchema,
     resourceId: ResourceIdSchema,
     contentSha256: Sha256Schema.nullable(),
-    report: ReportSchema.nullable(),
+    report: orNull(ReportSchema),
     createdBy: UserIdSchema,
     createdAt: timestamp,
     submittedAt: timestamp.nullable(),
@@ -360,7 +376,7 @@ export const RevisionDetailsSchema = z
     .object({
         revision: RevisionSchema,
         files: z.array(RevisionFileSchema),
-        job: JobSchema.nullable().openapi({
+        job: orNull(JobSchema).openapi({
             description: 'The latest job of the revision',
         }),
     })
@@ -423,7 +439,7 @@ export const CreateRevisionSchema = z
             description:
                 'Start with the files of this source version, so that only the changed ones have to be uploaded',
         }),
-        message: z.string().trim().max(2000).optional().openapi({
+        message: revisionMessage.optional().openapi({
             description: 'What changed',
         }),
     })
@@ -455,7 +471,7 @@ export const UploadUrlsSchema = z
 
 export const ImportUrlSchema = z
     .strictObject({
-        url: z.url().max(2000).openapi({
+        url: importUrl.openapi({
             description: 'A zip, or a single file. It has to be https',
         }),
         path: z.string().optional().openapi({
@@ -484,7 +500,7 @@ export const SourceDetailsSchema = z
     .openapi('SourceDetails');
 
 export const PurgeSourceSchema = z
-    .strictObject({ reason: z.string().trim().min(1).max(2000) })
+    .strictObject({ reason })
     .openapi('PurgeSource');
 
 export const AuditEntrySchema = createSelectSchema(auditLog, {

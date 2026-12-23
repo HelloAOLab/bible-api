@@ -5,6 +5,7 @@ import { connect } from './db/client.js';
 import { errorBody, toPublisherError } from './error-body.js';
 import { HTTP_STATUS, PublisherError } from './errors.js';
 import { limitRate } from './limit-rate.js';
+import { registerConfigRoute } from './routes/config.js';
 import { registerDownloadRoute } from './routes/downloads.js';
 import type { AppEnv } from './routes/common.js';
 import { registerGroupRoutes } from './routes/groups.js';
@@ -111,6 +112,7 @@ export function createApp() {
     });
     app.doc31(OPENAPI_PATH, OPENAPI_INFO);
 
+    registerConfigRoute(app);
     registerDownloadRoute(app);
 
     // Everything after this needs a credential.

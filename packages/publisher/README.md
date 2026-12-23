@@ -3,26 +3,27 @@
 The self-service publishing service for the Free Use Bible API. It runs on Cloudflare Workers, with Supabase for sign-in and the database.
 The design is in [`openspec/changes/add-publishing-service`](../../openspec/changes/add-publishing-service/design.md).
 
-It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Commentaries and datasets can't be uploaded yet.
+It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Commentaries and datasets can't be uploaded yet.
 
 ## Layout
 
-| Path                  | What it does                                                                            |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| `src/db/schema.ts`    | The tables. The migrations are generated from it                                        |
-| `src/policy.ts`       | Who can do what. Every permission check is in this file                                 |
-| `src/auth`            | Checks Supabase access tokens and personal access tokens (`fubp_…`)                     |
-| `src/services`        | The operations. Every change goes through `mutate()`, which also writes the audit entry |
-| `src/routes`          | The REST API: a thin layer over the services, with zod schemas                          |
-| `src/mcp`             | The MCP server: a tool for each operation, also a thin layer over the services          |
-| `src/oauth`           | Lets people connect MCP clients: the sign-in and consent pages                          |
-| `src/storage`         | The R2 buckets: uploads, and the repository of all source versions                      |
-| `src/imports`         | Reads archives and URLs, checks and parses the files, and writes the report             |
-| `src/publishing`      | Makes the API files of a revision, uploads them, and builds the merged files            |
-| `src/workflows`       | The Cloudflare Workflows that import and publish a revision                             |
-| `src/maintenance`     | The scheduled jobs, and the export and restore of the source repository                 |
-| `src/limits.ts`       | How much can be uploaded                                                                |
-| `../publisher-client` | A typed client, generated from the API's OpenAPI document (`/v1/openapi.json`)          |
+| Path                     | What it does                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `src/db/schema.ts`       | The tables. The migrations are generated from it                                        |
+| `src/policy.ts`          | Who can do what. Every permission check is in this file                                 |
+| `src/auth`               | Checks Supabase access tokens and personal access tokens (`fubp_…`)                     |
+| `src/services`           | The operations. Every change goes through `mutate()`, which also writes the audit entry |
+| `src/routes`             | The REST API: a thin layer over the services, with zod schemas                          |
+| `src/mcp`                | The MCP server: a tool for each operation, also a thin layer over the services          |
+| `src/oauth`              | Lets people connect MCP clients: the sign-in and consent pages                          |
+| `src/storage`            | The R2 buckets: uploads, and the repository of all source versions                      |
+| `src/imports`            | Reads archives and URLs, checks and parses the files, and writes the report             |
+| `src/publishing`         | Makes the API files of a revision, uploads them, and builds the merged files            |
+| `src/workflows`          | The Cloudflare Workflows that import and publish a revision                             |
+| `src/maintenance`        | The scheduled jobs, and the export and restore of the source repository                 |
+| `src/limits.ts`          | How much can be uploaded                                                                |
+| `../publisher-dashboard` | The [dashboard](../publisher-dashboard/README.md), which this Worker serves             |
+| `../publisher-client`    | A typed client, generated from the API's OpenAPI document (`/v1/openapi.json`)          |
 
 ## Uploading a translation
 
@@ -91,6 +92,8 @@ docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
 pnpm test
 ```
 
+`pnpm dev` and `pnpm build` build the dashboard first, because the Worker serves it.
+
 Set `TEST_DATABASE_URL` to use another server. CI also runs these:
 
 | Command              | Checks                                               | To fix it          |
@@ -117,6 +120,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     - keep passwords turned on for email sign-in, because the page that connects MCP clients asks for one,
     - keep "Confirm email" on, because invites rely on verified addresses,
     - turn anonymous sign-ins off,
+    - under "URL Configuration", set the site URL to `DASHBOARD_URL`, and add `<DASHBOARD_URL>/**` to the redirect URLs. Otherwise the links in emails don't lead back to the right page of the dashboard,
     - switch JWT signing to an asymmetric key (ES256). The publisher refuses tokens that are signed with the legacy shared secret.
 2. **Migrations.** `DATABASE_URL` is the connection string of the `postgres` user. Use the one of the **session pooler** (port 5432), because the direct connection only works with IPv6.
 
@@ -168,9 +172,13 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     pnpm exec wrangler secret put R2_SECRET_ACCESS_KEY
     ```
 
-    Browsers can only use the upload URLs once the bucket has a CORS policy that allows `PUT` from the dashboard's address. That's for phase 5, which adds the dashboard.
+    Browsers can only use the upload URLs if the bucket allows it for the dashboard's address. The addresses are in `r2-cors.json`.
 
-6. **Settings.** In `wrangler.jsonc`, fill in the Hyperdrive ID, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`, which is public), `PUBLISHER_URL` (the address of this Worker), `DASHBOARD_URL` and `R2_ACCOUNT_ID`, then run `pnpm types`. The KV namespace doesn't need an ID, because the first deploy creates it. Without the publishable key, MCP clients can only connect with personal access tokens.
+    ```bash
+    pnpm exec wrangler r2 bucket cors set fubapi-publisher-staging --file r2-cors.json
+    ```
+
+6. **Settings.** In `wrangler.jsonc`, fill in the Hyperdrive ID, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`, which is public), `PUBLISHER_URL` (the address of this Worker), `DASHBOARD_URL` and `R2_ACCOUNT_ID`, then run `pnpm types`. The KV namespace doesn't need an ID, because the first deploy creates it. `DASHBOARD_URL` has to lead to this Worker too: add it to the Worker as a custom domain, or use the same address as `PUBLISHER_URL`. Without the publishable key, nobody can sign in to the dashboard, and MCP clients can only connect with personal access tokens.
 7. **Deploy.** Merge to `main`. `.github/workflows/deploy-publisher.yml` applies new migrations and deploys. It needs these GitHub secrets, and skips the deploy while `wrangler.jsonc` still has placeholders:
     - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the same as for the docs. The token also needs access to Hyperdrive and R2, and to edit Workers KV.
     - `PUBLISHER_STAGING_DATABASE_URL`, the connection string from step 2. It has to be the session pooler's, because GitHub Actions doesn't have IPv6.

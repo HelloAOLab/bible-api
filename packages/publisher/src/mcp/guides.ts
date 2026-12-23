@@ -2,7 +2,14 @@ import {
     apocryphaBooks,
     bookChapterCountMap,
 } from '@helloao/tools/generation/book-order.js';
-import { TranslationMetadataSchema } from '../imports/metadata.js';
+import {
+    LicenseSchema,
+    type License,
+} from '@helloao/tools/generation/common-types.js';
+import {
+    COMMON_LICENSES,
+    TranslationMetadataSchema,
+} from '../imports/metadata-schema.js';
 import { LIMITS } from '../limits.js';
 import { toCompactJson } from './tool.js';
 
@@ -68,6 +75,18 @@ Errors stop a revision from being published. Common ones are a missing or invali
 Warnings don't stop it. They say what may be wrong, such as missing chapters or verses. Some translations leave out verses on purpose, so ask the user.
 `;
 
+const LICENSE_FIELDS = Object.keys(LicenseSchema.shape) as (keyof License)[];
+const LICENSE_TABLE = [
+    ['License', ...LICENSE_FIELDS],
+    ['---', ...LICENSE_FIELDS.map(() => '---')],
+    ...Object.entries(COMMON_LICENSES).map(([name, license]) => [
+        name,
+        ...LICENSE_FIELDS.map((field) => String(license[field])),
+    ]),
+]
+    .map((row) => `| ${row.join(' | ')} |`)
+    .join('\n');
+
 const LICENSES = `# Licenses
 
 Everything in the API can be used by anyone, so the user has to be allowed to publish the text. Never guess a license. If the user hasn't told you what it is, ask them.
@@ -79,15 +98,7 @@ In \`metadata.json\`:
 - \`licenseNotice\` is text that has to be shown along with the translation, such as an attribution. Copy it exactly.
 - \`license\` says the same for programs. Leave it out if you aren't sure about any of its fields.
 
-| License | attribution | commercialUse | derivatives | copyleft | publicDomain |
-| --- | --- | --- | --- | --- | --- |
-| Public domain, CC0 | not-required | allowed | allowed | false | true |
-| CC BY | required | allowed | allowed | false | false |
-| CC BY-SA | required | allowed | allowed | true | false |
-| CC BY-ND | required | allowed | not-allowed | false | false |
-| CC BY-NC | required | not-allowed | allowed | false | false |
-| CC BY-NC-SA | required | not-allowed | allowed | true | false |
-| CC BY-NC-ND | required | not-allowed | not-allowed | false | false |
+${LICENSE_TABLE}
 
 An admin looks at the license before a new translation is published for the first time.
 `;

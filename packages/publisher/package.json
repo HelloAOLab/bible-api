@@ -5,10 +5,18 @@
     "description": "The self-service publishing service for the Free Use Bible API. Runs on Cloudflare Workers.",
     "license": "MIT",
     "type": "module",
+    "exports": {
+        "./inputs.js": "./src/inputs.ts",
+        "./limits.js": "./src/limits.ts",
+        "./metadata-schema.js": "./src/imports/metadata-schema.ts",
+        "./paths.js": "./src/imports/paths.ts",
+        "./policy.js": "./src/policy.ts"
+    },
     "scripts": {
-        "dev": "tsx ../../tools/publisher-wrangler.ts dev",
-        "deploy:staging": "tsx ../../tools/publisher-wrangler.ts deploy",
-        "build": "tsx ../../tools/publisher-wrangler.ts deploy --dry-run --outdir dist",
+        "build:dashboard": "pnpm --dir ../publisher-dashboard build",
+        "dev": "pnpm build:dashboard && tsx ../../tools/publisher-wrangler.ts dev",
+        "deploy:staging": "pnpm build:dashboard && tsx ../../tools/publisher-wrangler.ts deploy",
+        "build": "pnpm build:dashboard && tsx ../../tools/publisher-wrangler.ts deploy --dry-run --outdir dist",
         "types": "wrangler types --env-file .dev.vars.example",
         "types:check": "wrangler types --env-file .dev.vars.example --check",
         "build:tools": "tsc --build ../helloao-tools",

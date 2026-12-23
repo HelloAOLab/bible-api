@@ -121,6 +121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/config': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get how to sign in, and where the MCP server is */
+        get: operations['getConfig'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/connections': {
         parameters: {
             query?: never;
@@ -567,7 +584,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a file of a revision that was not submitted yet
+         * @description The files of a submitted revision are the ones of the source version with the same number.
+         */
+        get: operations['getRevisionFile'];
         /**
          * Add or replace a file of a revision
          * @description The body is the file. It can have at most 5242880 bytes. Use upload URLs for larger ones.
@@ -779,7 +800,6 @@ export interface components {
             /** Format: uuid */
             groupId: string;
         };
-        /** @description If an admin has to approve it first. It is published as soon as they do */
         Approval: {
             /** Format: date-time */
             decidedAt: string | null;
@@ -799,7 +819,7 @@ export interface components {
             revisionId: string;
             /** @enum {string} */
             state: 'pending' | 'approved' | 'rejected' | 'withdrawn';
-        } | null;
+        };
         /**
          * @default pending
          * @enum {string}
@@ -842,6 +862,17 @@ export interface components {
                 [key: string]: unknown;
             };
             sha256: string;
+        };
+        Config: {
+            /**
+             * Format: uri
+             * @description What people enter in an MCP client
+             */
+            mcpUrl: string;
+            /** @description Empty if signing in is not set up */
+            supabasePublishableKey: string;
+            /** Format: uri */
+            supabaseUrl: string;
         };
         Connection: {
             clientName: string;
@@ -1114,8 +1145,9 @@ export interface components {
             sha256: string;
         };
         PublishResult: {
-            approval: components['schemas']['Approval'];
-            job: components['schemas']['Job'] & (Record<string, never> | null);
+            /** @description If an admin has to approve it first. It is published as soon as they do */
+            approval: components['schemas']['Approval'] | null;
+            job: components['schemas']['Job'] | null;
         };
         PurgeSource: {
             reason: string;
@@ -1133,7 +1165,7 @@ export interface components {
             warningCount: number;
             /** @description The first warnings. `warningCount` has the total */
             warnings: components['schemas']['ReportWarning'][];
-        } | null;
+        };
         ReportBook: {
             chapters: number;
             id: string;
@@ -1235,7 +1267,7 @@ export interface components {
             kind: 'translation' | 'commentary' | 'dataset';
             message: string;
             number: number;
-            report: components['schemas']['Report'];
+            report: components['schemas']['Report'] | null;
             resourceId: string;
             /** @enum {string} */
             state:
@@ -1253,7 +1285,8 @@ export interface components {
         };
         RevisionDetails: {
             files: components['schemas']['RevisionFile'][];
-            job: components['schemas']['Job'] & (Record<string, never> | null);
+            /** @description The latest job of the revision */
+            job: components['schemas']['Job'] | null;
             revision: components['schemas']['Revision'];
         };
         RevisionDiff: {
@@ -1937,6 +1970,26 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Config'];
                 };
             };
         };
@@ -4321,6 +4374,84 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['RevisionDiff'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    getRevisionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The path of the file. Encode slashes as %2F */
+                path: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/octet-stream': string;
                 };
             };
             /** @description The credential is missing, expired, revoked or not valid */

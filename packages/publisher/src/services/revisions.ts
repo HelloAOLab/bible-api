@@ -299,6 +299,37 @@ export async function putRevisionFile(
     return file;
 }
 
+/** Reads a file of a revision that hasn't been submitted yet. Afterwards, its files are the ones of the source version. */
+export async function readRevisionFile(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    path: string
+): Promise<{ file: RevisionFile; body: ReadableStream }> {
+    const { revision, resource } = await findRevision(ctx.db, revisionId);
+    authorizeFor(ctx.principal, 'resource.read_draft', resource);
+    assertOpen(revision);
+    const [file] = await ctx.db
+        .select()
+        .from(revisionFiles)
+        .where(
+            and(
+                eq(revisionFiles.revisionId, revisionId),
+                eq(revisionFiles.path, path)
+            )
+        );
+    if (!file) {
+        throw new PublisherError({ code: 'not_found', what: 'file' });
+    }
+    // It comes from an earlier version, or was uploaded.
+    const object = file.sha256
+        ? await ctx.sources.readBlob(file.sha256)
+        : file.uploadKey && (await ctx.staging.get(file.uploadKey));
+    if (!object) {
+        throw new PublisherError({ code: 'upload_missing', paths: [path] });
+    }
+    return { file: { path, size: object.size }, body: object.body };
+}
+
 export interface UploadUrl {
     path: string;
     url: string;

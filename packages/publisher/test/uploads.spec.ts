@@ -312,6 +312,62 @@ describe('new versions', () => {
     });
 });
 
+describe('reading files before they are submitted', () => {
+    const url = (id: string, path: string) =>
+        `/v1/revisions/${id}/files/${encodeURIComponent(path)}`;
+
+    it('has the uploaded files, and the ones of the earlier version', async () => {
+        const translation = await createTranslation();
+        const { editor, path, id } = translation;
+        const old = usfm('GEN');
+        await importFiles(translation, {
+            'metadata.json': metadataFile(id),
+            'GEN.usfm': old,
+        });
+        const revision = await newRevision(editor, path, { fromVersion: 1 });
+        const added = metadataFile(id, { name: 'Changed' });
+        await putFiles(editor, revision.id, { 'metadata.json': added });
+
+        for (const [file, bytes] of [
+            ['metadata.json', added],
+            ['GEN.usfm', old],
+        ] as const) {
+            const response = await send(editor, 'GET', url(revision.id, file));
+            expect(response.status).toBe(200);
+            expect(response.headers.get('Content-Disposition')).toContain(
+                'attachment'
+            );
+            expect(await response.bytes()).toEqual(bytes);
+        }
+        await importRevision(editor, revision.id);
+        expect(
+            (await api(editor, 'GET', url(revision.id, 'GEN.usfm'))).code
+        ).toBe('revision_not_open');
+    });
+
+    it('refuses strangers, and files that are not there', async () => {
+        const { editor, path } = await createTranslation();
+        const { id } = await newRevision(editor, path);
+        await putFiles(editor, id, { 'GEN.usfm': usfm('GEN') });
+        const { uploads } = await expectOk(
+            api<{ uploads: unknown[] }>(
+                editor,
+                'POST',
+                `/v1/revisions/${id}/upload-urls`,
+                { files: [{ path: 'EXO.usfm', size: 10 }] }
+            )
+        );
+        expect(uploads).toHaveLength(1);
+
+        const stranger = await createUser();
+        const codeFor = async (user: typeof editor, file: string) =>
+            (await api(user, 'GET', url(id, file))).code;
+        expect(await codeFor(stranger, 'GEN.usfm')).toBe('forbidden');
+        expect(await codeFor(editor, 'LEV.usfm')).toBe('not_found');
+        expect(await codeFor(editor, 'EXO.usfm')).toBe('upload_missing');
+    });
+});
+
 describe('submitting', () => {
     it('freezes the files', async () => {
         const { id, path, editor } = await createTranslation();

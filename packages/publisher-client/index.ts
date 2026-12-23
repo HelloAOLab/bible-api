@@ -10,9 +10,9 @@ export interface PublisherClientOptions {
     baseUrl: string;
     /**
      * A personal access token, or a function that gets the current Supabase access token.
-     * It's called for every request, because access tokens expire.
+     * It's called for every request, because access tokens expire. Null sends the request without one.
      */
-    token: string | (() => string | Promise<string>);
+    token: string | (() => string | null | Promise<string | null>);
     fetch?: typeof globalThis.fetch;
 }
 
@@ -32,7 +32,9 @@ export function createPublisherClient({
     const authorize: Middleware = {
         async onRequest({ request }) {
             const value = typeof token === 'string' ? token : await token();
-            request.headers.set('Authorization', `Bearer ${value}`);
+            if (value !== null) {
+                request.headers.set('Authorization', `Bearer ${value}`);
+            }
             return request;
         },
     };

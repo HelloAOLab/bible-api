@@ -316,6 +316,10 @@ const sidebar = (prefix: string, labels: Labels): SidebarOptions => ({
                 'making-requests',
                 'downloads',
                 'a-biblical-model-for-licensing-the-bible',
+                // Not translated yet.
+                ...['publishing', 'publishing-mcp'].filter((page) =>
+                    existsSync(path.join(docsDir, prefix, `guide/${page}.md`))
+                ),
             ],
         },
     ],
