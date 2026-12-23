@@ -64,6 +64,9 @@
         // The bucket that the API is served from. In the CLI's sync config, it's the destination `s3://{bucket}`.
         "S3_BUCKET": "ao-bible-api-staging",
         "S3_REGION": "us-east-1",
+        // Where people get the published files. Here it's the bucket itself, because staging has no CDN.
+        // The bucket only answers if its policy lets everyone read it.
+        "API_URL": "https://ao-bible-api-staging.s3.us-east-1.amazonaws.com",
         // The CloudFront distribution in front of that bucket. Its cache is cleared after publishing. Empty if there is none.
         "CLOUDFRONT_DISTRIBUTION_ID": "",
         // For upload URLs. The account that has the buckets.

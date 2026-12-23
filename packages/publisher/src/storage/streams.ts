@@ -100,3 +100,27 @@ export async function mapConcurrently<T, R>(
     );
     return results;
 }
+
+/** Replaces a text wherever it is in a file, which can be too large to have in memory. */
+export function replaceText(
+    from: string,
+    to: string
+): ReadableWritablePair<Uint8Array, Uint8Array> {
+    const decoder = new TextDecoder();
+    const encoder = new TextEncoder();
+    let rest = '';
+    return new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+            const text = (
+                rest + decoder.decode(chunk, { stream: true })
+            ).replaceAll(from, to);
+            // The next chunk may complete what the end of this one starts with.
+            const end = Math.max(0, text.length - from.length + 1);
+            rest = text.slice(end);
+            controller.enqueue(encoder.encode(text.slice(0, end)));
+        },
+        flush(controller) {
+            controller.enqueue(encoder.encode(rest + decoder.decode()));
+        },
+    });
+}

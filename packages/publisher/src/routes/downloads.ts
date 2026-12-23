@@ -1,6 +1,7 @@
 import { connect } from '../db/client.js';
 import { limitRate } from '../limit-rate.js';
-import { openDownloadUrl } from '../services/downloads.js';
+import { DOWNLOAD_LINK } from '../services/downloads.js';
+import { openLinkToken } from '../services/links.js';
 import { getSourceFile, getSourceZip } from '../services/sources.js';
 import { SourceRepository } from '../storage/source-repository.js';
 import { downloadHeaders, type App } from './common.js';
@@ -12,9 +13,10 @@ export function registerDownloadRoute(app: App) {
         const address = c.req.header('CF-Connecting-IP') ?? 'unknown';
         await limitRate(env.READ_LIMITER, `ip:${address}`);
         const db = connect(env.HYPERDRIVE.connectionString);
-        const { principal, target } = await openDownloadUrl(
+        const { principal, target } = await openLinkToken(
             db,
             env.OAUTH_KV,
+            DOWNLOAD_LINK,
             c.req.param('token')
         );
         const { number, path, ...key } = target;

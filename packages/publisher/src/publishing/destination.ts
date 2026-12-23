@@ -1,6 +1,5 @@
 import type { GenerateApiOptions } from '@helloao/tools/generation/api.js';
 import { S3FetchUploader } from '@helloao/tools/publishing/s3-fetch-uploader.js';
-import type { ResourceKind } from '../db/schema.js';
 import { createCloudFront, type Cdn } from './cdn.js';
 
 /** The options that the CLI's sync has by default. With others, the publisher and the CLI would publish different files. */
@@ -21,16 +20,6 @@ export interface Destination {
 
 /** The merged files, for clearing the cache. */
 export const MERGED_FILES = '/api/available_*';
-
-const FOLDERS = {
-    translation: '/api/',
-    commentary: '/api/c/',
-    dataset: '/api/d/',
-} as const satisfies Record<ResourceKind, string>;
-
-/** The folder that all files of a resource are in. */
-export const folderOf = (kind: ResourceKind, id: string) =>
-    `${FOLDERS[kind]}${id}/`;
 
 /**
  * The lists say what there is, so people should get the new ones soon. Clearing the cache of the CDN doesn't reach

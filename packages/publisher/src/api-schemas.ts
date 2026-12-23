@@ -92,6 +92,10 @@ export const ConfigSchema = z
         mcpUrl: z.url().openapi({
             description: 'What people enter in an MCP client',
         }),
+        apiUrl: z.url().openapi({
+            description:
+                'Where the public API is. Published files are at this address, followed by their path, such as /api/eng_kjv/books.json',
+        }),
     })
     .openapi('Config');
 
@@ -300,6 +304,20 @@ export const ApprovedSchema = z
     .object({ approval: ApprovalSchema, job: JobSchema })
     .openapi('Approved');
 
+export const RevokedSchema = z
+    .object({
+        approval: ApprovalSchema,
+        job: orNull(JobSchema).openapi({
+            description:
+                'Takes the resource out of the API. Null if it is not published',
+        }),
+    })
+    .openapi('Revoked');
+
+export const RevokeApprovalSchema = z
+    .strictObject({ reason })
+    .openapi('RevokeApproval');
+
 export const RejectApprovalSchema = z
     .strictObject({ reason })
     .openapi('RejectApproval');
@@ -381,6 +399,19 @@ export const RevisionDetailsSchema = z
         }),
     })
     .openapi('RevisionDetails');
+
+export const PreviewLinkSchema = z
+    .object({
+        booksUrl: z.url().openapi({
+            description:
+                'The books.json of the preview. Its links lead to the other files, and none of them need a credential',
+        }),
+        seedBibleUrl: z.url().openapi({
+            description: 'Opens the preview in Seed Bible',
+        }),
+        expiresAt: timestamp,
+    })
+    .openapi('PreviewLink');
 
 const change = z.enum(['added', 'changed', 'removed']);
 const counts = z.object({ added: size, changed: size, removed: size });

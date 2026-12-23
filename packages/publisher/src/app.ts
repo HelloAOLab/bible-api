@@ -10,7 +10,10 @@ import { registerDownloadRoute } from './routes/downloads.js';
 import type { AppEnv } from './routes/common.js';
 import { registerGroupRoutes } from './routes/groups.js';
 import { registerHealthRoute } from './routes/health.js';
-import { registerPreviewRoute } from './routes/previews.js';
+import {
+    registerPreviewLinkRoute,
+    registerPreviewRoute,
+} from './routes/previews.js';
 import { registerPublishingRoutes } from './routes/publishing.js';
 import { registerResourceRoutes } from './routes/resources.js';
 import { registerRevisionRoutes } from './routes/revisions.js';
@@ -114,6 +117,7 @@ export function createApp() {
 
     registerConfigRoute(app);
     registerDownloadRoute(app);
+    registerPreviewLinkRoute(app);
 
     // Everything after this needs a credential.
     app.use('/v1/*', withService);

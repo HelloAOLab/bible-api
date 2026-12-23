@@ -39,6 +39,7 @@ function page(title: string, content: Html | Promise<Html>) {
                 />
                 <meta name="robots" content="noindex" />
                 <title>${title} – Free Use Bible API</title>
+                <link rel="icon" href="/favicon.png" />
                 <link rel="stylesheet" href="/oauth/style.css" />
             </head>
             <body>

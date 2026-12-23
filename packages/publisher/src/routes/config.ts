@@ -11,7 +11,8 @@ export function registerConfigRoute(app: App) {
             method: 'get',
             path: '/v1/config',
             operationId: 'getConfig',
-            summary: 'Get how to sign in, and where the MCP server is',
+            summary:
+                'Get how to sign in, and where the MCP server and the API are',
             responses: { 200: json(ConfigSchema, 'The settings') },
         }),
         (c) =>
@@ -20,6 +21,7 @@ export function registerConfigRoute(app: App) {
                     supabaseUrl: c.env.SUPABASE_URL,
                     supabasePublishableKey: c.env.SUPABASE_PUBLISHABLE_KEY,
                     mcpUrl: `${publisherUrlFor(c.env, c.req.url)}${MCP_PATH}`,
+                    apiUrl: c.env.API_URL,
                 },
                 200
             )

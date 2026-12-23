@@ -75,13 +75,19 @@ Choose **Check the files**. For a whole Bible, this takes a minute or two. Then 
 - **Errors** have to be fixed first, such as a file that doesn't say which book it is. Each error says in which file it is. Choose **Fix it in a new version**, replace the files that are wrong, and check again.
 - **Warnings** don't stop you. They point out what may be a mistake, such as a missing verse. Some translations leave out verses on purpose.
 
-Compare the number of books, chapters and verses with what you expect. Then choose **Preview** and read a few chapters. Look at headings, poetry and footnotes too. Introductions, cross references and pictures aren't part of the API, so they are left out.
+Compare the number of books, chapters and verses with what you expect. Then choose **Preview** to read it in Seed Bible, as it will look once it's published. Read a few chapters. Look at headings, poetry and footnotes too. Introductions, cross references and pictures aren't part of the API, so they are left out.
+
+To have others check it, send them the link below the preview. It works for a week, and they don't need an account. Everyone who has the link can read this version, so only send it to people you trust with it.
 
 ## 5. Publish
 
 Choose **Publish…** to see what would change in the API, and then **Publish**.
 
 An admin of AO Lab usually looks at a new translation before it's published for the first time, mostly to check its license. It's published as soon as they approve it. If they refuse, you can read the reason under **Approvals**. Later versions don't need an approval.
+
+An admin can revoke an approval later, for example if the license turns out to be wrong. The translation is then taken out of the API, and needs a new approval. The reason is under **Approvals** too.
+
+The page of your translation shows its address in the API, which is what apps use.
 
 It can take a few minutes until everyone gets the new version.
 

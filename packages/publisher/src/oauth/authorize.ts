@@ -114,7 +114,7 @@ function showMessage(
     return c.html(messagePage(title, message), status as 400);
 }
 
-/** Nothing can be loaded into the page, and it can't be shown inside of another one. */
+/** Only the publisher's own styles and icon can be loaded into the page, and it can't be shown inside of another one. */
 function setSecurityHeaders(c: PageContext, redirectUri: string | null) {
     // Browsers also check where a form's response redirects to, which is the app.
     const target = redirectUri && new URL(redirectUri);
@@ -125,7 +125,7 @@ function setSecurityHeaders(c: PageContext, redirectUri: string | null) {
         : '';
     c.header(
         'Content-Security-Policy',
-        `default-src 'none'; style-src 'self'; form-action 'self' ${app}; base-uri 'none'; frame-ancestors 'none'`
+        `default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' ${app}; base-uri 'none'; frame-ancestors 'none'`
     );
     c.header('X-Frame-Options', 'DENY');
     // Other websites aren't told the address. With `no-referrer`, browsers don't say where the forms are sent from either.

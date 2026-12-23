@@ -1,5 +1,6 @@
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { folderOf } from '../api-paths.js';
 import type { Database, Transaction } from '../db/client.js';
 import {
     jobs,
@@ -21,7 +22,7 @@ import { isActive } from '../services/jobs.js';
 import type { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
 import { Build, type BuildSource } from './build.js';
-import { folderOf, type Destination } from './destination.js';
+import type { Destination } from './destination.js';
 import {
     deleteStaleFiles,
     ensureDestination,

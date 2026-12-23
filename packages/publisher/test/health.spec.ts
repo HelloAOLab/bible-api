@@ -33,5 +33,6 @@ it('tells everyone how to sign in', async () => {
         supabaseUrl: 'https://project.supabase.test',
         supabasePublishableKey: 'sb_publishable_test',
         mcpUrl: 'https://publisher.test/mcp',
+        apiUrl: 'https://api.test',
     });
 });

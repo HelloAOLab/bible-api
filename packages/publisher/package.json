@@ -6,6 +6,7 @@
     "license": "MIT",
     "type": "module",
     "exports": {
+        "./api-paths.js": "./src/api-paths.ts",
         "./inputs.js": "./src/inputs.ts",
         "./limits.js": "./src/limits.ts",
         "./metadata-schema.js": "./src/imports/metadata-schema.ts",

@@ -105,6 +105,8 @@ export const approvalState = pgEnum('approval_state', [
     'rejected',
     /** Someone asked to publish another revision instead, or the resource was renamed or deleted. */
     'withdrawn',
+    /** An admin took an approval back. */
+    'revoked',
 ]);
 export const jobState = pgEnum('job_state', [
     'queued',
@@ -236,7 +238,10 @@ export const resources = pgTable(
         approvedBy: uuid('approved_by')
             .$type<UserId>()
             .references(() => profiles.userId),
-        /** When the ID was approved, or first published. From then on it's locked, and publishing needs no approval. */
+        /**
+         * When it was approved, or first published. From then on the ID is locked, and publishing needs no approval.
+         * Null again if the approval is revoked.
+         */
         approvedAt: timestamp('approved_at', { withTimezone: true }),
         deletedAt: timestamp('deleted_at', { withTimezone: true }),
         createdBy: uuid('created_by')
@@ -462,7 +467,7 @@ export const approvals = pgTable(
             .$type<UserId>()
             .references(() => profiles.userId),
         decidedAt: timestamp('decided_at', { withTimezone: true }),
-        /** Why it was rejected. */
+        /** Why it was rejected or revoked. */
         reason: text('reason'),
     },
     (t) => [

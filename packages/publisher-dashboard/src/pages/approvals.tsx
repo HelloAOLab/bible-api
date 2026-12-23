@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { api, type Schemas } from '../api/client.js';
 import { Buttons, ConfirmButton } from '../components/action.js';
 import { JobProgress } from '../components/job.js';
@@ -38,6 +38,7 @@ const STATES = {
     approved: 'Approved',
     rejected: 'Refused',
     withdrawn: 'Withdrawn',
+    revoked: 'Revoked',
 } as const satisfies Record<Approval['state'], string>;
 
 export function ApprovalsPage({ state }: { state: Approval['state'] }) {
@@ -49,7 +50,7 @@ export function ApprovalsPage({ state }: { state: Approval['state'] }) {
             <PageHeading title="Approvals" />
             <p>
                 An admin looks at each new translation before it is published
-                for the first time.
+                for the first time, and again if its approval is revoked.
             </p>
             <Nav label="Approvals">
                 {(Object.keys(STATES) as Approval['state'][]).map((s) => (
@@ -90,6 +91,16 @@ function Decision({ approval }: { approval: Approval }) {
         '/v1/approvals/{approvalId}/approve'
     );
     const reject = api.useMutation('post', '/v1/approvals/{approvalId}/reject');
+    const navigate = useNavigate();
+    const revoke = api.useMutation(
+        'post',
+        '/v1/approvals/{approvalId}/revoke',
+        {
+            // It isn't in this list any more.
+            onSuccess: () =>
+                navigate({ to: '/approvals', search: { state: 'revoked' } }),
+        }
+    );
     if (approve.data) {
         return <JobProgress jobId={approve.data.job.id} />;
     }
@@ -104,6 +115,27 @@ function Decision({ approval }: { approval: Approval }) {
                     </>
                 )}
                 {approval.reason && `: ${approval.reason}`}
+                {state === 'approved' && me.isAdmin && (
+                    <Buttons>
+                        <ReasonButton
+                            look="link"
+                            label={`Revoke approval of ${resourceId}`}
+                            title={`Revoke the approval of ${resourceId}?`}
+                            confirmLabel="Revoke"
+                            action={revoke}
+                            onConfirm={(reason) => {
+                                revoke.mutate({ params, body: { reason } });
+                            }}
+                        >
+                            <p>
+                                If it’s in the API, it is taken out, so apps
+                                that use it stop working with it. It needs a new
+                                approval before it can be published again. The
+                                group can read why.
+                            </p>
+                        </ReasonButton>
+                    </Buttons>
+                )}
             </>
         );
     }
@@ -126,7 +158,7 @@ function Decision({ approval }: { approval: Approval }) {
                     >
                         <p>
                             It is published right away. Later versions don’t
-                            need an approval.
+                            need an approval, unless you revoke this one.
                         </p>
                     </ConfirmButton>
                     <ReasonButton

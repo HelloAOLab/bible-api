@@ -226,7 +226,7 @@ export async function unpublishResource(
     return job;
 }
 
-async function insertUnpublishJob(
+export async function insertUnpublishJob(
     ctx: ServiceContext,
     tx: Transaction,
     resource: Resource,
@@ -304,12 +304,31 @@ export async function restoreResource(
         await lockActiveGroup(tx, resource.groupId, 'share');
         return {
             values: {
-                status: resource.approvedAt ? 'unpublished' : 'draft',
+                status:
+                    resource.approvedAt || (await wasRevoked(tx, key))
+                        ? 'unpublished'
+                        : 'draft',
                 deletedAt: null,
             },
             audit: { action: 'resource.restore', groupId: resource.groupId },
         };
     });
+}
+
+/** Whether it was approved once. Then it may have been published, so its ID has to stay the same. */
+async function wasRevoked(tx: Transaction, { kind, id }: ResourceKey) {
+    const [revoked] = await tx
+        .select({ id: approvals.id })
+        .from(approvals)
+        .where(
+            and(
+                eq(approvals.kind, kind),
+                eq(approvals.resourceId, id),
+                eq(approvals.state, 'revoked')
+            )
+        )
+        .limit(1);
+    return revoked !== undefined;
 }
 
 /** Lets a group manage a resource that the CLI has published so far. The CLI skips it from then on. */

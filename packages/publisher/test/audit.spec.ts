@@ -320,6 +320,17 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             target: `translation/${translation.id}`,
         };
     },
+    async createPreviewLink() {
+        const t = await createTranslation();
+        const { revision } = await importFiles(t, filesOf(t.id));
+        return {
+            user: t.editor,
+            path: `/v1/revisions/${revision.id}/preview-link`,
+            action: 'revision.share_preview',
+            groupId: t.groupId,
+            target: `translation/${t.id}`,
+        };
+    },
     async publishRevision() {
         const t = await createTranslation();
         const { revision } = await importFiles(t, filesOf(t.id));
@@ -347,6 +358,16 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             path: `/v1/approvals/${approvalId}/reject`,
             body: { reason: 'x' },
             action: 'approval.reject',
+        };
+    },
+    async revokeApproval() {
+        const { change, approvalId } = await createApproval();
+        await client`update approvals set state = 'approved' where id = ${approvalId}`;
+        return {
+            ...change,
+            path: `/v1/approvals/${approvalId}/revoke`,
+            body: { reason: 'x' },
+            action: 'approval.revoke',
         };
     },
     async unpublishResource() {

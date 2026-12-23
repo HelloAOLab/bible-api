@@ -13,6 +13,7 @@ export default defineConfig({
                     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
                     PUBLISHER_URL: 'https://publisher.test',
                     DASHBOARD_URL: 'https://dashboard.test',
+                    API_URL: 'https://api.test',
                     SES_REGION: 'eu-west-1',
                     SES_ACCESS_KEY_ID: 'ses-key-id',
                     SES_SECRET_ACCESS_KEY: 'ses-secret',

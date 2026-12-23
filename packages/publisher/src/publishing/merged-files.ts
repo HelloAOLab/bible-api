@@ -5,8 +5,9 @@ import {
 import { serializeJsonFile } from '@helloao/tools/publishing/serialize.js';
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
+import { folderOf } from '../api-paths.js';
 import { destinations, pendingDeletes, publications } from '../db/schema.js';
-import { folderOf, MERGED_FILES, type Destination } from './destination.js';
+import { MERGED_FILES, type Destination } from './destination.js';
 
 // The merged files, such as available_translations.json, list what every publication adds to them. Every change of a
 // publication counts up `destinations.requested`. A rebuild remembers that number before it reads the publications,

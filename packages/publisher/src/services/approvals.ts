@@ -11,13 +11,19 @@ import type { ApprovalId, ResourceId } from '../ids.js';
 import { authorize, authorizeFor, readableGroups } from '../policy.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
-import { insertJob, startNewJob, type Job } from './jobs.js';
+import {
+    assertNoActivePublish,
+    insertJob,
+    startNewJob,
+    type Job,
+} from './jobs.js';
 import {
     approveResource,
     assertDestinationReady,
+    insertUnpublishJob,
     lockPublishable,
 } from './publishing.js';
-import { assertNotDeleted, lockResource } from './resources.js';
+import { assertNotDeleted, lockResource, type Resource } from './resources.js';
 
 export type Approval = typeof approvals.$inferSelect;
 
@@ -72,10 +78,37 @@ export async function listApprovals(
     return rows.map((r) => r.approval);
 }
 
+/** Gets an approval that the principal can revoke, to show what that would do. */
+export async function getRevocable(
+    ctx: ServiceContext,
+    approvalId: ApprovalId
+): Promise<{ approval: Approval; resource: Resource }> {
+    const [row] = await ctx.db
+        .select({ approval: approvals, resource: resources })
+        .from(approvals)
+        .innerJoin(
+            resources,
+            and(
+                eq(resources.kind, approvals.kind),
+                eq(resources.id, approvals.resourceId)
+            )
+        )
+        .where(eq(approvals.id, approvalId));
+    if (!row) {
+        throw new PublisherError({ code: 'not_found', what: 'request' });
+    }
+    authorizeFor(ctx.principal, 'resource.approve', row.resource);
+    if (row.approval.state !== 'approved') {
+        throw new PublisherError({ code: 'not_approved' });
+    }
+    return row;
+}
+
 async function lockApproval(
     ctx: ServiceContext,
     tx: Transaction,
-    approvalId: ApprovalId
+    approvalId: ApprovalId,
+    state: 'pending' | 'approved' = 'pending'
 ) {
     const find = tx
         .select()
@@ -93,8 +126,10 @@ async function lockApproval(
         .select()
         .from(approvals)
         .where(eq(approvals.id, approvalId));
-    if (approval?.state !== 'pending') {
-        throw new PublisherError({ code: 'approval_decided' });
+    if (approval?.state !== state) {
+        throw new PublisherError({
+            code: state === 'pending' ? 'approval_decided' : 'not_approved',
+        });
     }
     return { key, resource, approval };
 }
@@ -103,7 +138,7 @@ async function decide(
     ctx: ServiceContext,
     tx: Transaction,
     approvalId: ApprovalId,
-    values: { state: 'approved' | 'rejected'; reason?: string }
+    values: { state: 'approved' | 'rejected' | 'revoked'; reason?: string }
 ) {
     const [decided] = await tx
         .update(approvals)
@@ -120,7 +155,7 @@ async function decide(
     return decided;
 }
 
-/** Approves a request, and publishes its revision. The resource never needs approval again. */
+/** Approves a request, and publishes its revision. The resource needs no other approval, unless this one is revoked. */
 export async function approve(
     ctx: ServiceContext,
     approvalId: ApprovalId
@@ -190,4 +225,56 @@ export async function reject(
             },
         };
     });
+}
+
+/**
+ * Takes back an approval. The resource is taken out of the API, and needs a new approval before it can be published
+ * again. Its ID stays locked if it was published, because people may link to it.
+ */
+export async function revoke(
+    ctx: ServiceContext,
+    approvalId: ApprovalId,
+    reason: string
+): Promise<{ approval: Approval; job: Job | null }> {
+    const result = await mutate(ctx, async (tx) => {
+        const { key, resource } = await lockApproval(
+            ctx,
+            tx,
+            approvalId,
+            'approved'
+        );
+        // A publish that is running right now would approve it again.
+        await assertNoActivePublish(tx, key);
+        const job =
+            resource.status === 'published'
+                ? await insertUnpublishJob(ctx, tx, resource, 'unpublish')
+                : null;
+        await tx
+            .update(resources)
+            .set({ approvedAt: null, approvedBy: null, updatedAt: new Date() })
+            .where(and(eq(resources.kind, key.kind), eq(resources.id, key.id)));
+        return {
+            result: {
+                approval: await decide(ctx, tx, approvalId, {
+                    state: 'revoked',
+                    reason,
+                }),
+                job,
+            },
+            audit: {
+                action: 'approval.revoke',
+                target: resourceTarget(key.kind, key.id),
+                groupId: resource.groupId,
+                details: {
+                    approvalId,
+                    reason,
+                    ...(job && { jobId: job.id }),
+                },
+            },
+        };
+    });
+    if (result.job) {
+        await startNewJob(ctx, result.job);
+    }
+    return result;
 }

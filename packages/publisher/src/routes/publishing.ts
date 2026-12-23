@@ -8,10 +8,17 @@ import {
     PublishResultSchema,
     RejectApprovalSchema,
     ResourceSchema,
+    RevokeApprovalSchema,
+    RevokedSchema,
     toJson,
 } from '../api-schemas.js';
 import { ApprovalIdSchema, RevisionIdSchema } from '../ids.js';
-import { approve, listApprovals, reject } from '../services/approvals.js';
+import {
+    approve,
+    listApprovals,
+    reject,
+    revoke,
+} from '../services/approvals.js';
 import {
     adoptResource,
     publishRevision,
@@ -235,5 +242,40 @@ export function registerPublishingRoutes(app: App) {
                 ),
                 200
             )
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'post',
+            path: '/v1/approvals/{approvalId}/revoke',
+            operationId: 'revokeApproval',
+            summary:
+                'Take back an approval, and take the resource out of the API (admins only)',
+            description:
+                'The resource needs a new approval before it can be published again.',
+            security,
+            request: {
+                params: approvalParams,
+                body: body(RevokeApprovalSchema),
+            },
+            responses: {
+                202: json(RevokedSchema, 'The request, and the job'),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+                ...UNAVAILABLE,
+            },
+        }),
+        async (c) => {
+            const { approval, job } = await revoke(
+                c.var.service,
+                c.req.valid('param').approvalId,
+                c.req.valid('json').reason
+            );
+            return c.json(
+                { approval: toJson(approval), job: job && toJson(job) },
+                202
+            );
+        }
     );
 }

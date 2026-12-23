@@ -234,7 +234,10 @@ test('someone who is invited signs up and joins the group', async ({
     await context.close();
 });
 
-test('an admin approves a new translation', async ({ page, local }) => {
+test('an admin approves a new translation, and revokes it later', async ({
+    page,
+    local,
+}) => {
     const admin = await createAdmin(local, `admin-${newId()}@example.org`);
     const name = `Approval ${newId()}`.replace('_', ' ');
     const member = await local.signUp(`member-${newId()}@example.org`);
@@ -250,7 +253,7 @@ test('an admin approves a new translation', async ({ page, local }) => {
         .getByRole('button', { name: 'Publish' })
         .click();
     await expect(
-        page.getByText('An admin has to approve it first')
+        page.getByText(`An admin has to approve ${id} first`)
     ).toBeVisible();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, admin);
@@ -262,6 +265,29 @@ test('an admin approves a new translation', async ({ page, local }) => {
     await expect(page.getByText('In the API now')).toBeVisible({
         timeout: 60_000,
     });
+    await expect(page.getByLabel('List of books')).toHaveValue(
+        `https://api.test/api/${id}/books.json`
+    );
+
+    await page.goto('/approvals');
+    await page.getByRole('link', { name: 'Approved' }).click();
+    await page
+        .getByRole('button', { name: `Revoke approval of ${id}` })
+        .click();
+    await page.getByLabel('Reason').fill('The license has changed');
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Revoked' })).toHaveAttribute(
+        'data-status',
+        'active'
+    );
+    await expect(page.getByRole('row', { name: id })).toContainText(
+        'The license has changed'
+    );
+    await page.goto(`/resources/translation/${id}`);
+    await expect(
+        page.getByText('Once it’s published, it will be at')
+    ).toBeVisible({ timeout: 60_000 });
 });
 
 test('mistakes are explained, and can be fixed in a new version', async ({

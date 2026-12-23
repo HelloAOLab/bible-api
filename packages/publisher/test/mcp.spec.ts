@@ -409,6 +409,23 @@ describe('permissions', () => {
                 rest: ['POST', `/v1/approvals/${other}/approve`],
                 tool: ['approve_publish', { approvalId: other }],
             },
+            {
+                name: 'revoke an approval that does not exist',
+                rest: [
+                    'POST',
+                    `/v1/approvals/${other}/revoke`,
+                    { reason: 'x' },
+                ],
+                tool: [
+                    'revoke_approval',
+                    { approvalId: other, reason: 'x', confirm: true },
+                ],
+            },
+            {
+                name: 'link to the preview of a revision that does not exist',
+                rest: ['POST', `/v1/revisions/${other}/preview-link`],
+                tool: ['get_preview_link', { revisionId: other }],
+            },
         ];
         return { groupId, owner, editor, outsider, admin, cases };
     }
@@ -564,6 +581,14 @@ describe('an agent', () => {
             ).code
         ).toBe('not_found');
 
+        const link = await expectTool<{ booksUrl: string }>(
+            client,
+            'get_preview_link',
+            { revisionId }
+        );
+        const { pathname } = new URL(link.booksUrl);
+        expect((await send(null, 'GET', pathname)).status).toBe(200);
+
         // Nothing happens without a confirmation.
         const asked = await callTool(client, 'publish_revision', {
             revisionId,
@@ -650,6 +675,7 @@ describe('an agent', () => {
             'revision.update',
             'revision.update',
             'revision.submit',
+            'revision.share_preview',
             'resource.publish',
             'revision.create',
             'revision.update',

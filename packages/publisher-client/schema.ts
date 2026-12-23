@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/approvals/{approvalId}/revoke': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back an approval, and take the resource out of the API (admins only)
+         * @description The resource needs a new approval before it can be published again.
+         */
+        post: operations['revokeApproval'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/audit': {
         parameters: {
             query?: never;
@@ -128,7 +148,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get how to sign in, and where the MCP server is */
+        /** Get how to sign in, and where the MCP server and the API are */
         get: operations['getConfig'];
         put?: never;
         post?: never;
@@ -619,6 +639,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/revisions/{revisionId}/preview-link': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a link to the preview that works without signing in, for a week
+         * @description Everyone who has the link can read the revision until it expires, or until the user who made it can no longer read it.
+         */
+        post: operations['createPreviewLink'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/revisions/{revisionId}/publish': {
         parameters: {
             query?: never;
@@ -818,13 +858,15 @@ export interface components {
             /** Format: uuid */
             revisionId: string;
             /** @enum {string} */
-            state: 'pending' | 'approved' | 'rejected' | 'withdrawn';
+            state:
+                'pending' | 'approved' | 'rejected' | 'withdrawn' | 'revoked';
         };
         /**
          * @default pending
          * @enum {string}
          */
-        ApprovalState: 'pending' | 'approved' | 'rejected' | 'withdrawn';
+        ApprovalState:
+            'pending' | 'approved' | 'rejected' | 'withdrawn' | 'revoked';
         Approved: {
             approval: components['schemas']['Approval'];
             job: components['schemas']['Job'];
@@ -864,6 +906,11 @@ export interface components {
             sha256: string;
         };
         Config: {
+            /**
+             * Format: uri
+             * @description Where the public API is. Published files are at this address, followed by their path, such as /api/eng_kjv/books.json
+             */
+            apiUrl: string;
             /**
              * Format: uri
              * @description What people enter in an MCP client
@@ -973,6 +1020,7 @@ export interface components {
                     | 'not_cli_managed'
                     | 'publisher_managed'
                     | 'approval_decided'
+                    | 'not_approved'
                     | 'invite_expired'
                     | 'source_purged'
                     | 'limit_exceeded'
@@ -1130,6 +1178,20 @@ export interface components {
         MoveResource: {
             /** Format: uuid */
             groupId: string;
+        };
+        PreviewLink: {
+            /**
+             * Format: uri
+             * @description The books.json of the preview. Its links lead to the other files, and none of them need a credential
+             */
+            booksUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * Format: uri
+             * @description Opens the preview in Seed Bible
+             */
+            seedBibleUrl: string;
         };
         Publication: components['schemas']['PublicationSummary'] & {
             files: string[];
@@ -1367,6 +1429,14 @@ export interface components {
             /** Format: date-time */
             submittedAt: string | null;
             unchanged: boolean;
+        };
+        RevokeApproval: {
+            reason: string;
+        };
+        Revoked: {
+            approval: components['schemas']['Approval'];
+            /** @description Takes the resource out of the API. Null if it is not published */
+            job: components['schemas']['Job'] | null;
         };
         /** @enum {string} */
         Scope: 'read' | 'write' | 'publish' | 'members' | 'admin';
@@ -1899,6 +1969,95 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    revokeApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approvalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['RevokeApproval'];
+            };
+        };
+        responses: {
+            /** @description The request, and the job */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Revoked'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description A service that it needs is not set up, or is busy */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4741,6 +4900,82 @@ export interface operations {
             };
             /** @description It exceeds a limit, which the response names */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    createPreviewLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['PreviewLink'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

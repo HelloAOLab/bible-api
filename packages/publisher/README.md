@@ -39,9 +39,9 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 
 ## Publishing a translation
 
-1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API.
+1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one.
 2. `POST /v1/revisions/{revision}/publish` publishes a revision whose import succeeded. It returns a job. An earlier revision can be published again to roll back.
-3. The first publish of a translation needs an admin's approval, unless its group has `requiresApproval` turned off. Then the response has a request instead of a job. Admins see the open ones at `GET /v1/approvals`, and publish with `POST /v1/approvals/{request}/approve`.
+3. The first publish of a translation needs an admin's approval, unless its group has `requiresApproval` turned off. Then the response has a request instead of a job. Admins see the open ones at `GET /v1/approvals`, and publish with `POST /v1/approvals/{request}/approve`. `POST /v1/approvals/{request}/revoke` takes an approval back, and the translation out of the API.
 
 `POST /v1/resources/translation/{id}/unpublish` takes it out of the API. `DELETE /v1/resources/translation/{id}` does that too, and hides it. An admin can bring it back with `…/restore`.
 
@@ -194,7 +194,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     pnpm exec wrangler secret put SES_SECRET_ACCESS_KEY
     ```
 
-9. **The S3 bucket.** The API's files go to `S3_BUCKET` in `S3_REGION` (see `wrangler.jsonc`). Without this step, everything else works, and publishing returns `publishing_unavailable`.
+9. **The S3 bucket.** The API's files go to `S3_BUCKET` in `S3_REGION` (see `wrangler.jsonc`). Without this step, everything else works, and publishing returns `publishing_unavailable`. `API_URL` is where people get the files, which is what the dashboard shows. If that's the bucket itself, its policy has to let everyone read it.
     - Create the bucket. For staging, never use the production one.
     - Create an IAM user for this only, called `fubapi-publisher`, with this policy and nothing else:
 

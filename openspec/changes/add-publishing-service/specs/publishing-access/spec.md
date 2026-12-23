@@ -31,7 +31,7 @@ Every resource SHALL belong to exactly one group. A group member SHALL have the 
 - **THEN** the request is rejected with `409` and the code `last_owner`
 
 ### Requirement: Admins
-A user whose `profiles.is_admin` is true SHALL be allowed every action on every group and resource. Only admins SHALL create or archive groups, move resources between groups, adopt resources from the CLI, approve first publishes, and grant or revoke admin.
+A user whose `profiles.is_admin` is true SHALL be allowed every action on every group and resource. Only admins SHALL create or archive groups, move resources between groups, adopt resources from the CLI, approve first publishes, revoke approvals, and grant or revoke admin.
 
 #### Scenario: Admin fixes another group's translation
 - **WHEN** an admin who belongs to no group publishes a revision of a resource in group A

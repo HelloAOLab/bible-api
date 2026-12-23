@@ -1,12 +1,7 @@
-import type {
-    ApiTranslationBookChapter,
-    ApiTranslationBooks,
-} from '@helloao/tools/generation/api.js';
 import { LIMITS } from '@helloao/publisher/limits.js';
 import { useQuery } from '@tanstack/react-query';
-import { getAccessToken } from '../auth/session.js';
 import { client } from './client.js';
-import { errorCode, RequestError, unwrap } from './errors.js';
+import { errorCode, unwrap } from './errors.js';
 
 // Requests that aren't JSON, or aren't in the OpenAPI document.
 
@@ -195,42 +190,3 @@ export async function downloadSource(version: Version, path?: string) {
         URL.revokeObjectURL(url);
     }, 60_000);
 }
-
-/** Gets a file of the preview. They are the same as in the public API, so the types are too. */
-function usePreview<T>(revisionId: string, path: string | null) {
-    return useQuery({
-        queryKey: ['preview', revisionId, path],
-        enabled: path !== null,
-        staleTime: Infinity,
-        queryFn: async ({ signal }) => {
-            const response = await fetch(
-                `/preview/${revisionId}/api/${path ?? ''}`,
-                {
-                    signal,
-                    headers: {
-                        Authorization: `Bearer ${(await getAccessToken()) ?? ''}`,
-                    },
-                }
-            );
-            const body: unknown = await response.json();
-            if (!response.ok) {
-                throw new RequestError(body);
-            }
-            return body as T;
-        },
-    });
-}
-
-export const usePreviewBooks = (revisionId: string, id: string) =>
-    usePreview<ApiTranslationBooks>(revisionId, `${id}/books.json`);
-
-export const usePreviewChapter = (
-    revisionId: string,
-    id: string,
-    book: string | undefined,
-    chapter: number
-) =>
-    usePreview<ApiTranslationBookChapter>(
-        revisionId,
-        book === undefined ? null : `${id}/${book}/${chapter}.json`
-    );

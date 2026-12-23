@@ -81,9 +81,8 @@ function Publish({
                 </JobProgress>
             ) : isWaiting ? (
                 <Notice>
-                    An admin has to approve it first, because it’s the first
-                    time that {id} is published. It is published as soon as they
-                    do.
+                    An admin has to approve {id} first. This version is
+                    published as soon as they do.
                 </Notice>
             ) : isLive ? (
                 <Notice tone="good">This version is in the API now.</Notice>

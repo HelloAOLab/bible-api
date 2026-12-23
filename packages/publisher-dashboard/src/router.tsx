@@ -207,7 +207,13 @@ const resourceRoute = createRoute({
     path: '/resources/$kind/$id',
     params: resourceParams,
     component: function Resource() {
-        return <ResourcePage {...resourceRoute.useParams()} />;
+        const { config } = resourceRoute.useRouteContext();
+        return (
+            <ResourcePage
+                {...resourceRoute.useParams()}
+                apiUrl={config.apiUrl}
+            />
+        );
     },
 });
 
@@ -262,17 +268,8 @@ const revisionRoute = createRoute({
 const previewRoute = createRoute({
     ...page,
     path: '/revisions/$revisionId/preview',
-    validateSearch: z.object({
-        book: z.string().max(10).optional().catch(undefined),
-        chapter: z.number().int().min(0).optional().catch(undefined),
-    }),
     component: function Preview() {
-        return (
-            <PreviewPage
-                {...previewRoute.useParams()}
-                {...previewRoute.useSearch()}
-            />
-        );
+        return <PreviewPage {...previewRoute.useParams()} />;
     },
 });
 
@@ -290,7 +287,7 @@ const approvalsRoute = createRoute({
     path: '/approvals',
     validateSearch: z.object({
         state: z
-            .enum(['approved', 'rejected', 'withdrawn'])
+            .enum(['approved', 'rejected', 'withdrawn', 'revoked'])
             .optional()
             .catch(undefined),
     }),

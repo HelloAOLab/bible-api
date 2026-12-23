@@ -99,6 +99,7 @@ export async function startLocalSite() {
                     SES_REGION: 'us-east-1',
                     S3_BUCKET: 'e2e-api',
                     S3_REGION: 'us-east-1',
+                    API_URL: 'https://api.test',
                     CLOUDFRONT_DISTRIBUTION_ID: '',
                     R2_ACCOUNT_ID: 'e2e',
                     R2_STAGING_BUCKET_NAME: 'staging',
@@ -128,6 +129,22 @@ export async function startLocalSite() {
 
         /** Lets a page use the replaced services too. */
         async connect(page: Page) {
+            await page.route('https://seedbible.org/**', (route) =>
+                route.fulfill({
+                    contentType: 'text/html; charset=utf-8',
+                    body: SEED_BIBLE,
+                })
+            );
+            // Links to previews have the public address of the publisher.
+            await page.route(`${address}/preview/**`, async (route) => {
+                const path = route.request().url().slice(address.length);
+                const response = await realFetch(`${url.origin}${path}`);
+                await route.fulfill({
+                    status: response.status,
+                    headers: Object.fromEntries(response.headers),
+                    body: await response.text(),
+                });
+            });
             await page.route(`${SUPABASE_URL}/**`, async (route) => {
                 const request = route.request();
                 const response = await supabase.respond(
@@ -181,6 +198,26 @@ export async function startLocalSite() {
         },
     };
 }
+
+/** Reads a translation from the address in the link, like Seed Bible. Its files come from another website. */
+const SEED_BIBLE = `<!doctype html>
+<html lang="en">
+    <title>Seed Bible</title>
+    <main><h1>Seed Bible</h1><article></article></main>
+    <script type="module">
+        const params = new URL(location.href).searchParams;
+        const books = params.get('translation');
+        const read = async (path) => (await fetch(new URL(path, books))).json();
+        const { translation, books: [first] } = await read(books);
+        const { book, chapter } = await read(first.firstChapterApiLink);
+        document.querySelector('h1').textContent = translation.name + ', ' + book.name + ' ' + chapter.number;
+        document.querySelector('article').textContent = chapter.content
+            .flatMap((c) => c.content ?? [])
+            .map((c) => c.text ?? c)
+            .filter((c) => typeof c === 'string')
+            .join(' ');
+    </script>
+</html>`;
 
 interface TestBucket {
     put(key: string, value: Uint8Array): Promise<unknown>;

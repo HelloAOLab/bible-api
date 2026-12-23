@@ -140,6 +140,13 @@ A member SHALL be able to view the generated API files of any ready revision bef
 -   **WHEN** a member requests `/preview/{rev}/api/{id}/GEN/1.json` for a ready translation revision
 -   **THEN** they receive Genesis 1 as the API would serve it, with `nextChapterApiLink` starting `/preview/{rev}/api/`
 
+A member SHALL be able to make a link to a preview that works without a credential, also from other websites, for 7 days. It SHALL stop working when its maker can no longer read the revision. The dashboard SHALL show previews in Seed Bible with such a link.
+
+#### Scenario: Open a preview in Seed Bible
+
+-   **WHEN** a member makes a preview link, and Seed Bible opens it
+-   **THEN** Seed Bible can read `books.json` and every chapter it links to, and the links inside the files have the link's token instead of the revision's ID
+
 ### Requirement: Publish output matches the CLI
 
 Publishing SHALL write to the configured S3 destination exactly the files that `import-translations` followed by `upload-api-files` produce for the same sources and generation options.
@@ -199,6 +206,13 @@ When a group has `requires_approval` set, its first publish of a resource SHALL 
 
 -   **WHEN** an editor of a group that requires approval publishes their new translation for the first time
 -   **THEN** an approval request is created, nothing goes to S3, and the publish starts as soon as an admin approves it
+
+An admin SHALL be able to revoke an approval with a reason. That SHALL take the resource out of the API, and its next publish SHALL need a new approval.
+
+#### Scenario: Revoke an approval
+
+-   **WHEN** an admin revokes the approval of a published translation
+-   **THEN** its files are removed from the API, its ID stays the same, and publishing it again creates an approval request
 
 ### Requirement: Rollback, unpublish and delete
 

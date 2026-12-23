@@ -11,12 +11,20 @@ import {
     ResourceKindSchema,
     ResourceSchema,
     ResourceStatusSchema,
+    RevokeApprovalSchema,
+    RevokedSchema,
     toJson,
     UpdateResourceSchema,
 } from '../../api-schemas.js';
 import { ApprovalIdSchema, GroupIdSchema } from '../../ids.js';
 import { authorizeFor, type GroupAction } from '../../policy.js';
-import { approve, listApprovals, reject } from '../../services/approvals.js';
+import {
+    approve,
+    getRevocable,
+    listApprovals,
+    reject,
+    revoke,
+} from '../../services/approvals.js';
 import { resourceTarget, type ServiceContext } from '../../services/context.js';
 import {
     adoptResource,
@@ -234,5 +242,32 @@ export const resourceTools = [
         output: ApprovalSchema,
         run: async (service, { approvalId, reason }) =>
             toJson(await reject(service, approvalId, reason)),
+    }),
+    defineTool({
+        name: 'revoke_approval',
+        title: 'Revoke an approval',
+        description:
+            'Take back an approval. The resource is taken out of the public API, and needs a new approval before it can be published again. The group can see the reason. Admins only. Needs `confirm`.',
+        kind: 'destructive',
+        operations: ['revokeApproval'],
+        input: RevokeApprovalSchema.extend({
+            approvalId: ApprovalIdSchema,
+            confirm,
+        }),
+        output: RevokedSchema,
+        run: async (service, { approvalId, reason, confirm }) => {
+            if (!confirm) {
+                const { approval, resource } = await getRevocable(
+                    service,
+                    approvalId
+                );
+                throw new ConfirmationRequired(
+                    `This would take back the approval of ${resourceTarget(resource.kind, resource.id)}, and take it out of the public API if it's published. Apps that use it would stop working with it. Ask the user first, then call this again with confirm: true.`,
+                    { approval: toJson(approval), resource: toJson(resource) }
+                );
+            }
+            const { approval, job } = await revoke(service, approvalId, reason);
+            return { approval: toJson(approval), job: job && toJson(job) };
+        },
     }),
 ];

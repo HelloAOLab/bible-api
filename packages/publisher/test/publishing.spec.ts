@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { z } from 'zod';
+import type { PreviewLinkSchema } from '../src/api-schemas.js';
 import type { JobId } from '../src/ids.js';
 import { cleanUpDeleted } from '../src/maintenance/deleted.js';
 import { SCHEDULES } from '../src/maintenance/scheduled.js';
@@ -573,6 +575,66 @@ describe('approvals', () => {
         }
     });
 
+    it('can be revoked, which takes the translation out of the API', async () => {
+        const { t, revision, approval, admin } = await requestApproval();
+        const path = `/v1/approvals/${approval.id}`;
+        const reason = 'The licence has changed';
+        expect(
+            await api(admin, 'POST', `${path}/revoke`, { reason })
+        ).toMatchObject({ status: 409, code: 'not_approved' });
+        const { job } = await expectOk(
+            api<{ job: JobBody }>(admin, 'POST', `${path}/approve`)
+        );
+        // It would be approved again once the job is done.
+        expect(
+            await api(admin, 'POST', `${path}/revoke`, { reason })
+        ).toMatchObject({ status: 409, code: 'job_in_progress' });
+        await finishJob(t.editor, job.id);
+
+        expect(
+            (await api(t.owner, 'POST', `${path}/revoke`, { reason })).status
+        ).toBe(403);
+        const revoked = await expectOk(
+            api<{ approval: ApprovalBody; job: JobBody | null }>(
+                admin,
+                'POST',
+                `${path}/revoke`,
+                { reason }
+            )
+        );
+        expect(revoked.approval).toMatchObject({ state: 'revoked', reason });
+        await finishJob(t.editor, revoked.job?.id ?? '');
+        expect(listedIds()).not.toContain(t.id);
+        expect((await api(t.editor, 'GET', t.path)).body).toMatchObject({
+            status: 'unpublished',
+            approvedAt: null,
+            approvedBy: null,
+        });
+        expect(
+            await api(admin, 'POST', `${path}/revoke`, { reason })
+        ).toMatchObject({ status: 409, code: 'not_approved' });
+
+        // It needs a new approval.
+        const again = await expectOk(
+            api<PublishResult>(
+                t.editor,
+                'POST',
+                `/v1/revisions/${revision.id}/publish`
+            )
+        );
+        expect(again).toMatchObject({
+            job: null,
+            approval: { state: 'pending' },
+        });
+
+        // People may link to its ID, so it stays locked even if it's deleted and restored.
+        await expectOk(api(t.editor, 'DELETE', t.path));
+        await expectOk(api(admin, 'POST', `${t.path}/restore`));
+        expect(
+            await api(t.editor, 'PATCH', t.path, { id: newTranslationId() })
+        ).toMatchObject({ code: 'id_locked' });
+    });
+
     it('is not needed when an admin publishes', async () => {
         const t = await createTranslation();
         const { revision } = await importFiles(t, booksOf(t.id));
@@ -669,5 +731,62 @@ describe('previews', () => {
         const books = `${root}${folderOf(t.id)}books.json`;
         expect((await send(null, 'GET', books)).status).toBe(401);
         expect((await send(await createUser(), 'GET', books)).status).toBe(403);
+    });
+
+    it('can be opened by apps on other websites with a link', async () => {
+        const t = await createFreeTranslation();
+        const { revision } = await importFiles(t, booksOf(t.id));
+        const path = `/v1/revisions/${revision.id}/preview-link`;
+        expect((await api(await createUser(), 'POST', path)).status).toBe(403);
+        const { booksUrl, seedBibleUrl } = await expectOk(
+            api<z.infer<typeof PreviewLinkSchema>>(t.editor, 'POST', path)
+        );
+        const seedBible = new URL(seedBibleUrl);
+        expect(seedBible.origin).toBe('https://seedbible.org');
+        expect(Object.fromEntries(seedBible.searchParams)).toEqual({
+            translation: booksUrl,
+            book: 'GEN',
+            chapter: '1',
+        });
+
+        // Seed Bible reads the list of translations at the part of the address that is before /api/.
+        const [root = ''] = new URL(booksUrl).pathname.split('/api/');
+        const queue = [`${root}${LIST}`];
+        const seen = new Set(queue);
+        for (const path of queue) {
+            const response = await send(null, 'GET', path);
+            expect({ path, status: response.status }).toEqual({
+                path,
+                status: 200,
+            });
+            expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+                '*'
+            );
+            const text = await response.text();
+            expect(text).not.toContain(revision.id);
+            for (const [, link = ''] of text.matchAll(/"(\/[^"]*\.json)"/g)) {
+                expect(link.startsWith(`${root}/api/`)).toBe(true);
+                if (!seen.has(link)) {
+                    seen.add(link);
+                    queue.push(link);
+                }
+            }
+        }
+        expect(seen.size).toBe(12);
+        expect(seen).toContain(new URL(booksUrl).pathname);
+
+        const wrong = `/preview/fubv_x${LIST}`;
+        expect((await send(null, 'GET', wrong)).status).toBe(404);
+        // It stops working once the person who made it is removed from the group.
+        await expectOk(
+            api(
+                t.owner,
+                'DELETE',
+                `/v1/groups/${t.groupId}/members/${t.editor.userId}`
+            )
+        );
+        expect(
+            (await send(null, 'GET', new URL(booksUrl).pathname)).status
+        ).toBe(403);
     });
 });

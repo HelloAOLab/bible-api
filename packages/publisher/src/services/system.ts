@@ -16,7 +16,7 @@ import {
     rebuildMergedFiles,
     requestRebuild,
 } from '../publishing/merged-files.js';
-import { folderOf } from '../publishing/destination.js';
+import { folderOf } from '../api-paths.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { requireDestination } from './publishing.js';
 import type { ResourceKey } from './resources.js';

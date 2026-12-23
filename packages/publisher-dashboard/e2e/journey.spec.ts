@@ -57,16 +57,16 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         ).toBeVisible();
     });
 
-    await test.step('open a chapter in the preview', async () => {
+    await test.step('open the preview in Seed Bible', async () => {
         await page.getByRole('link', { name: 'Preview' }).click();
-        await page.getByLabel('Book').selectOption('John');
-        await page.getByLabel('Chapter').selectOption('3');
         await expect(
-            page.getByRole('heading', { name: 'John 3' })
-        ).toBeVisible();
-        await expect(page.getByRole('article')).toContainText(
-            'For God so loved the world'
-        );
+            page
+                .frameLocator('iframe[title="The preview in Seed Bible"]')
+                .getByText('In the beginning God created')
+        ).toBeVisible(LONG);
+        await expect(
+            page.getByRole('link', { name: 'Open in Seed Bible' })
+        ).toHaveAttribute('href', /^https:\/\/seedbible\.org\/\?translation=/);
         await page.getByRole('link', { name: 'Version 1' }).click();
     });
 
@@ -74,10 +74,13 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         await page.getByRole('link', { name: 'Publish…' }).click();
         await expect(page.getByText('It isn’t in the API yet')).toBeVisible();
         await publish(page, 'Publish');
+        await page.getByRole('link', { name: id, exact: true }).click();
+        await expect(page.getByLabel('List of books')).toHaveValue(
+            new RegExp(`^https://.+/api/${id}/books\\.json$`)
+        );
     });
 
     await test.step('publish a second version', async () => {
-        await page.getByRole('link', { name: id, exact: true }).click();
         await page.getByLabel('What changes?').fill('A test');
         await page.getByRole('button', { name: 'Start a new version' }).click();
         await expect(

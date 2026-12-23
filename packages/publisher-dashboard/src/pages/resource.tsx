@@ -1,9 +1,15 @@
+import { folderOf } from '@helloao/publisher/api-paths.js';
 import { revisionMessage } from '@helloao/publisher/inputs.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { api, type Job, type Schemas } from '../api/client.js';
-import { ButtonLink, Buttons, ConfirmButton } from '../components/action.js';
+import {
+    ButtonLink,
+    Buttons,
+    ConfirmButton,
+    CopyField,
+} from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import { JobProgress } from '../components/job.js';
 import {
@@ -152,7 +158,7 @@ function mergeVersions(
         .sort((a, b) => b.number - a.number);
 }
 
-export function ResourcePage({ kind, id }: Key) {
+export function ResourcePage({ kind, id, apiUrl }: Key & { apiUrl: string }) {
     const { can } = useMe();
     const query = api.useQuery(
         'get',
@@ -198,6 +204,7 @@ export function ResourcePage({ kind, id }: Key) {
                             changed here.
                         </Notice>
                     )}
+                    <Address resource={resource} apiUrl={apiUrl} />
                     {isMember ? (
                         <Versions resource={resource} canChange={canChange} />
                     ) : (
@@ -206,6 +213,34 @@ export function ResourcePage({ kind, id }: Key) {
                 </>
             )}
         </Loaded>
+    );
+}
+
+/** Where apps get it from. */
+function Address({ resource, apiUrl }: { resource: Resource; apiUrl: string }) {
+    const { kind, id, status } = resource;
+    if (status === 'deleted') {
+        return null;
+    }
+    const url = `${apiUrl}${folderOf(kind, id)}books.json`;
+    return (
+        <Section title="Address in the API">
+            {status === 'published' ? (
+                <>
+                    <CopyField label="List of books" value={url} />
+                    <p>
+                        <a href={url} target="_blank" rel="noreferrer">
+                            Open the list of books
+                        </a>
+                    </p>
+                </>
+            ) : (
+                <p>
+                    Once it’s published, it will be at{' '}
+                    <code className="wrap-anywhere">{url}</code>
+                </p>
+            )}
+        </Section>
     );
 }
 
@@ -413,7 +448,8 @@ export function ResourceSettingsPage({ kind, id }: Key) {
 function SettingsForm({ resource }: { resource: Resource }) {
     const navigate = useNavigate();
     // It can't be changed once people use it.
-    const canRename = resource.approvedAt === null;
+    const canRename =
+        resource.status === 'draft' && resource.approvedAt === null;
     const update = api.useMutation('patch', '/v1/resources/{kind}/{id}', {
         onSuccess: async ({ kind, id }) => {
             if (id !== resource.id) {

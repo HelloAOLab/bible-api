@@ -137,7 +137,7 @@ pending_deletes (destination, path, kind, resource_id,
 destinations    (url text pk, requested bigint, built bigint,         -- counts the changes, and how far the merged files are
                  empty_files json, lease_holder uuid, lease_expires_at timestamptz, built_at)
 approvals       (id uuid pk, kind, resource_id, revision_id,
-                 state text /* pending | approved | rejected | withdrawn */,
+                 state text /* pending | approved | rejected | withdrawn | revoked */,
                  requested_by, requested_at, decided_by, decided_at, reason)
                  -- partial unique index: one pending request per resource
 
@@ -201,7 +201,7 @@ Group membership has two roles. Product-wide there is one flag: `profiles.is_adm
 | Delete resource (unpublish, then hide)                  | ✓                              | own group       | own group       | –                      |
 | Invite/remove members, change roles, group settings     | ✓                              | own group       | –               | –                      |
 | Create/archive groups, move a resource to another group | ✓                              | –               | –               | –                      |
-| Approve a group's first publish of a new resource       | ✓                              | –               | –               | –                      |
+| Approve a group's first publish, or revoke an approval  | ✓                              | –               | –               | –                      |
 | Grant/revoke admin, read the full audit log             | ✓                              | own group's log | own group's log | –                      |
 | Modify `origin = 'cli'` resources                       | ✓ (by adopting it, decision 8) | –               | –               | –                      |
 
@@ -243,6 +243,8 @@ If a revision's `content_sha256` equals the live revision's, it is flagged `unch
 **Build and preview.** A build is made one book at a time, because the largest translations don't fit in a Worker's memory. The files of a book depend on the others in only a few ways: the totals, and the links to the next and previous chapter with its audio and words. The _outline_ has just those. `generateApiForDataset()` runs on the outline with the real chapters of one book, and only that book's files are kept. `complete.json` is then put together from the books as a stream. A test builds all 8 local translations this way and with the CLI, and requires the same bytes.
 
 Previews use the same code with `pathPrefix: '/preview/{rev}'`, so links inside the files work. They're made when someone asks for a file, one book at a time, and kept with the builds. The Worker serves them read-only at `/preview/{rev}/api/**` on its own host, behind the same auth, with headers that keep browsers from running anything in them. They can move to a domain of their own later (open question 3).
+
+People read previews in Seed Bible, which takes the address of a `books.json` instead of a translation's ID. It can't sign in, so `POST /v1/revisions/{r}/preview-link` makes a link with a random token: `/preview/fubv_…/api/**`. It has the same files, with the token in their links, and allows requests from other websites. Only the token's hash is stored, in KV, for 7 days. The link stops working earlier if its maker can no longer read the revision. Making one is in the audit log, because everyone who has the link can read the text.
 
 **PublishRevision workflow.** One workflow for publishing, unpublishing and deleting.
 
@@ -301,13 +303,15 @@ An admin can **adopt** a `cli` resource into a group: `origin` changes to `publi
 
 ### 9. Approval guardrail for new resource IDs
 
-Group members are trusted to update their own resources, but a new public ID shows up to every API consumer. Groups have `requires_approval` (default `true`). Under it, the **first** publish of a new resource creates an approval request. An admin approves it after a look at the preview and the license, and it's published right away. An admin who publishes it themselves needs no request. A request for another revision replaces the open one. Admins can turn the flag off for trusted groups. Later revisions of an approved resource never need approval.
+Group members are trusted to update their own resources, but a new public ID shows up to every API consumer. Groups have `requires_approval` (default `true`). Under it, the **first** publish of a new resource creates an approval request. An admin approves it after a look at the preview and the license, and it's published right away. An admin who publishes it themselves needs no request. A request for another revision replaces the open one. Admins can turn the flag off for trusted groups. Later revisions of an approved resource don't need approval.
+
+An admin can **revoke** an approval, with a reason. In one transaction, the request becomes `revoked`, the resource loses its `approved_at`, and an unpublish job is queued if it's published. The next publish needs a new approval. It's refused while a job of the resource is running, because a publish that finishes would count as approved again. The ID stays locked, because people may link to it.
 
 ### 10. The MCP server
 
 - Transport: Streamable HTTP at `/mcp`, stateless, through `createMcpHandler` of the MCP SDK (version 2), wrapped by `OAuthProvider`. The `agents` package isn't needed, because nothing is kept between requests. It also accepts `Authorization: Bearer fubp_…` PATs for headless agents.
 - Each tool calls the service layer with the caller's `Principal`, so the tools enforce exactly the REST permissions. The tool list is the same for every caller, and a call without permission returns a clear error.
-- Tool annotations: read tools are `readOnlyHint`. `publish_revision`, `unpublish_resource`, `delete_resource` and `purge_source_version` are `destructiveHint` and take `confirm: true`. Without it, they change nothing and return what would happen, with the code `confirmation_required`.
+- Tool annotations: read tools are `readOnlyHint`. `publish_revision`, `unpublish_resource`, `delete_resource`, `revoke_approval` and `purge_source_version` are `destructiveHint` and take `confirm: true`. Without it, they change nothing and return what would happen, with the code `confirmation_required`.
 - Long jobs return a job right away. Agents call `get_job` until the job finishes. Progress notifications are a later improvement.
 - Every call is audit-logged with `via='mcp'` and the client's name, which is the token's name for personal access tokens.
 - MCP resources give agents the documents they need to produce valid input: `fubapi://docs/metadata-schema` (the JSON Schema that the import checks against), `fubapi://docs/source-formats`, `fubapi://docs/licenses` and `fubapi://docs/book-ids`. The `get_guide` tool returns the same, because many clients don't show resources to the agent.
@@ -335,12 +339,12 @@ GET    /v1/revisions/{r}                PUT  /v1/revisions/{r}/files/{path}  (in
 POST   /v1/revisions/{r}/upload-urls    POST /v1/revisions/{r}/import-url
 DELETE /v1/revisions/{r}/files/{path}   POST /v1/revisions/{r}/submit
 POST   /v1/revisions/{r}/publish        POST /v1/resources/{kind}/{id}/unpublish
-GET    /v1/jobs/{j}                     GET  /v1/approvals  POST /v1/approvals/{a}/{approve|reject}
+GET    /v1/jobs/{j}                     GET  /v1/approvals  POST /v1/approvals/{a}/{approve|reject|revoke}
 GET    /v1/audit?group=&target=
 GET/POST/DELETE /v1/tokens
 PUT/DELETE /v1/system/publications/{kind}/{id}   POST /v1/system/destinations/{d}/rebuild
 GET    /v1/system/owned-ids                       GET  /v1/system/publications[/{kind}/{id}]
-GET    /preview/{rev}/api/**
+POST   /v1/revisions/{r}/preview-link   GET  /preview/{rev or token}/api/**
 ```
 
 Routes are declared with `@hono/zod-openapi` (decision 15). Each route's params, body and responses are zod schemas, validated at runtime and typed at compile time, and the OpenAPI document is generated from those same declarations.

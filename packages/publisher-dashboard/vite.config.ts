@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -12,12 +13,27 @@ const HEADERS = {
         "img-src 'self' data:",
         // The publisher, signing in, and uploads.
         "connect-src 'self' https://*.supabase.co https://*.r2.cloudflarestorage.com",
+        // The previews.
+        'frame-src https://seedbible.org',
         "form-action 'self'",
         "base-uri 'none'",
         "frame-ancestors 'none'",
     ].join('; '),
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
+};
+
+/** The one of the API's website. */
+const favicon: Plugin = {
+    name: 'favicon',
+    generateBundle() {
+        const file = '../../docs/.vuepress/public/favicon.png';
+        this.emitFile({
+            type: 'asset',
+            fileName: 'favicon.png',
+            source: readFileSync(path.resolve(import.meta.dirname, file)),
+        });
+    },
 };
 
 const headersFile: Plugin = {
@@ -36,7 +52,7 @@ const headersFile: Plugin = {
 const publisher = 'http://localhost:8787';
 
 export default defineConfig({
-    plugins: [react(), tailwindcss(), headersFile],
+    plugins: [react(), tailwindcss(), favicon, headersFile],
     resolve: {
         alias: {
             '@': path.resolve(import.meta.dirname, 'src'),

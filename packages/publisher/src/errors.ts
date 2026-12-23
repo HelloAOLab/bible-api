@@ -48,6 +48,7 @@ export type PublisherErrorInfo =
     | { code: 'not_cli_managed' }
     | { code: 'publisher_managed' }
     | { code: 'approval_decided' }
+    | { code: 'not_approved' }
     | { code: 'unknown_destination'; url: string }
     | { code: 'publishing_unavailable' }
     | { code: 'destination_busy' }
@@ -157,6 +158,8 @@ export function errorMessage(info: PublisherErrorInfo): string {
             return "The resource is managed by the publisher, so the CLI can't publish it.";
         case 'approval_decided':
             return 'The request has already been approved, rejected or withdrawn.';
+        case 'not_approved':
+            return 'Only an approval that still counts can be revoked.';
         case 'unknown_destination':
             return `This publisher does not publish to ${info.url}.`;
         case 'publishing_unavailable':
@@ -209,6 +212,7 @@ export const HTTP_STATUS = {
     not_cli_managed: 409,
     publisher_managed: 409,
     approval_decided: 409,
+    not_approved: 409,
     invite_expired: 410,
     source_purged: 410,
     limit_exceeded: 413,

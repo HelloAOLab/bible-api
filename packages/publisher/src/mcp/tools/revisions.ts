@@ -4,6 +4,7 @@ import {
     CreateUploadUrlsSchema,
     ImportUrlSchema,
     JobSchema,
+    PreviewLinkSchema,
     PublishResultSchema,
     RevisionDiffSchema,
     RevisionFileSchema,
@@ -19,7 +20,7 @@ import { JobIdSchema } from '../../ids.js';
 import { authorizeFor } from '../../policy.js';
 import { diffRevision } from '../../services/diff.js';
 import { getJob } from '../../services/jobs.js';
-import { readPreview } from '../../services/previews.js';
+import { createPreviewLink, readPreview } from '../../services/previews.js';
 import { publishRevision } from '../../services/publishing.js';
 import { getResource } from '../../services/resources.js';
 import {
@@ -240,6 +241,18 @@ export const revisionTools = [
                 content: JSON.parse(new TextDecoder().decode(bytes)) as unknown,
             };
         },
+    }),
+    defineTool({
+        name: 'get_preview_link',
+        title: 'Get a link to the preview',
+        description:
+            'Get a link that opens the preview of a revision in Seed Bible, so that people can read it before you publish it. Give `seedBibleUrl` to the user. It works without signing in for a week, so say that everyone who has it can read the text.',
+        kind: 'write',
+        operations: ['createPreviewLink'],
+        input: z.object(revisionKey),
+        output: PreviewLinkSchema,
+        run: async (service, { revisionId }) =>
+            toJson(await createPreviewLink(service, revisionId)),
     }),
     defineTool({
         name: 'diff_revision',
