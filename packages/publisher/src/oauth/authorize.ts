@@ -128,7 +128,8 @@ function setSecurityHeaders(c: PageContext, redirectUri: string | null) {
         `default-src 'none'; style-src 'self'; form-action 'self' ${app}; base-uri 'none'; frame-ancestors 'none'`
     );
     c.header('X-Frame-Options', 'DENY');
-    c.header('Referrer-Policy', 'no-referrer');
+    // Other websites aren't told the address. With `no-referrer`, browsers don't say where the forms are sent from either.
+    c.header('Referrer-Policy', 'same-origin');
     c.header('Cache-Control', 'no-store');
 }
 
