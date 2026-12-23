@@ -56,9 +56,13 @@ function Publish({
     );
     const jobId = publish.data?.job?.id ?? activeJobId;
     const isLive = resource.data?.liveRevisionId === revisionId;
-    // Publishing changes this, but the page is still about the same thing afterwards.
-    const [wasEarlier] = useState(publishability(revision) === 'earlier');
-    const isEarlier = wasEarlier && !(isLive && !publish.data);
+    // Publishing changes this, but the page is still about the same thing afterwards. Until then it follows the revision,
+    // because the first one can be an old copy from the cache.
+    const [startedAs, setStartedAs] =
+        useState<ReturnType<typeof publishability>>(null);
+    const isEarlier =
+        (startedAs ?? publishability(revision)) === 'earlier' &&
+        !(isLive && !publish.data);
     const title = isEarlier
         ? `Go back to version ${number} of ${id}`
         : `Publish version ${number} of ${id}`;
@@ -92,6 +96,7 @@ function Publish({
                         title={`${title}?`}
                         action={publish}
                         onConfirm={(close) => {
+                            setStartedAs(publishability(revision));
                             publish.mutate(
                                 { params: { path: { revisionId } } },
                                 { onSuccess: close }
