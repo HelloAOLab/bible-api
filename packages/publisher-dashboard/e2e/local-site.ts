@@ -193,6 +193,9 @@ async function createDatabase() {
     const url = new URL(SERVER_URL);
     url.pathname = `/${name}`;
     const sql = postgres(url.href, { onnotice: () => undefined });
+    // Roles belong to the whole server, and another worker may be making them too.
+    const lock = await server.reserve();
+    await lock`select pg_advisory_lock(7301)`;
     await sql.unsafe(SUPABASE_SQL);
     await migrate(drizzle({ client: sql }), {
         migrationsFolder: path.join(PUBLISHER, 'migrations'),
@@ -200,6 +203,8 @@ async function createDatabase() {
     await server.unsafe(
         "ALTER ROLE publisher_app LOGIN PASSWORD 'publisher_app'"
     );
+    await lock`select pg_advisory_unlock(7301)`;
+    lock.release();
     url.username = 'publisher_app';
     url.password = 'publisher_app';
     return {

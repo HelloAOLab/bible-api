@@ -16,6 +16,5 @@ export default defineConfig({
     use: {
         actionTimeout: 15_000,
         screenshot: 'only-on-failure',
-        trace: 'retain-on-failure',
     },
 });

@@ -8,7 +8,17 @@ import { expect, it } from 'vitest';
 const ROOT = path.resolve(import.meta.dirname, '..');
 
 it('only lets the API client make requests', async () => {
-    const eslint = new ESLint({ cwd: ROOT });
+    const eslint = new ESLint({
+        cwd: ROOT,
+        overrideConfig: {
+            languageOptions: {
+                parserOptions: {
+                    // On CI, it would read the files from the disk instead of the code below.
+                    disallowAutomaticSingleRunInference: true,
+                },
+            },
+        },
+    });
     const lint = async (code: string, filePath: string) => {
         const [result] = await eslint.lintText(code, {
             filePath: path.join(ROOT, filePath),

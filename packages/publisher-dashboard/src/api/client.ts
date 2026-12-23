@@ -42,6 +42,9 @@ export type Job = Schemas['Job'];
 export const isActive = (job: Pick<Job, 'state'> | null | undefined) =>
     job?.state === 'queued' || job?.state === 'running';
 
+const isBeingChecked = (revision: Schemas['Revision'] | undefined) =>
+    revision?.state === 'queued' || revision?.state === 'processing';
+
 const POLL_MS = 1500;
 
 /** Gets a job, again and again until it's over. */
@@ -64,6 +67,10 @@ export const useRevision = (revisionId: string) =>
         { params: { path: { revisionId } } },
         {
             refetchInterval: ({ state }) =>
-                isActive(state.data?.job) ? POLL_MS : false,
+                // The job can already be over in the response when the revision isn't, because they are read one after the other.
+                isActive(state.data?.job) ||
+                isBeingChecked(state.data?.revision)
+                    ? POLL_MS
+                    : false,
         }
     );
