@@ -36,6 +36,7 @@ To deploy the Worker, create the bucket with `pnpm exec wrangler r2 bucket creat
 | `offset`     | The number of results to skip.                       |
 
 - Every word has to match, in any order. Text that has the words together and in order ranks first.
+- In the English, German, and Dutch commentaries, a word finds its other forms: `justified` also finds `justification` and `justifieth`. Words in quotes are exact, so use `"justified"` for only that word. Translations always match exact words.
 - `"love your"` matches a phrase, and `lov*` matches the start of words.
 - Case, accents, Hebrew points, and Arabic vowels are ignored.
 - Chinese, Japanese, Korean, Thai, Lao, Khmer, and Burmese are indexed as pairs of characters, so searches of any length work without a dictionary.
@@ -53,19 +54,21 @@ Commentary results have a `type`: `verse`, `chapter_introduction`, `book_introdu
 
 | File            | BSB     | `cmn_cu1` | 3 commentaries | All 23 English commentaries | Read                                                |
 | --------------- | ------- | --------- | -------------- | --------------------------- | --------------------------------------------------- |
-| `core.bin`      | 0.25 MB | 1.21 MB   | 0.93 MB        | 3.13 MB                     | Once per isolate, then kept in memory (up to 40 MB) |
-| `postings.bin`  | 2.04 MB | 3.18 MB   | 37.06 MB       | 124.73 MB                   | One range per distinct search term                  |
+| `core.bin`      | 0.25 MB | 1.21 MB   | 1.12 MB        | 3.58 MB                     | Once per isolate, then kept in memory (up to 40 MB) |
+| `postings.bin`  | 2.04 MB | 3.18 MB   | 57.69 MB       | 204.99 MB                   | One range per distinct search term                  |
 | `documents.bin` | 1.46 MB | 1.41 MB   | 32.54 MB       | 110.65 MB                   | One range per chunk of documents in the results     |
 
-With all 23 English commentaries (405,000 passages), most searches took 10 to 130 ms of processing in Node on a development machine. The slowest were phrases of only very common words (`"of the"`, 500 ms). A query that would read more than 12 MB is rejected.
+With all 23 English commentaries (405,000 passages), most searches took 10 to 160 ms of processing in Node on a development machine. The slowest were phrases of only very common words (`"of the"`, 500 ms). A query that would read more than 12 MB is rejected.
 
 Builds are named by a hash of their content, and `manifest.json` points to the current one. A new build is used within a minute of its manifest being uploaded.
 
-`src/tokenize.ts` is used by both the generator and the Worker. If it or the format changes, increment `FORMAT_VERSION` and rebuild every index.
+`src/stem.ts` uses the [Snowball](https://snowballstem.org) stemmers, with additions for English `-ification` words and King James verbs (`believeth`). The index has the exact words, and also combined postings for each stem, so a word is one read either way.
+
+`src/tokenize.ts` and `src/stem.ts` are used by both the generator and the Worker. If they or the format change, increment `FORMAT_VERSION` and rebuild every index.
 
 ## Not done yet
 
-- Stemming (`justified` doesn't find `justification`; use `justif*`), typo tolerance, and synonyms.
+- Stemming for translations and other languages, typo tolerance, and synonyms. Stemming also has mistakes: `prophet` doesn't find `prophecy`, and `propitiation` also finds `propitious`.
 - Searching several translations at once, or translations and commentaries together.
 - People, places, the lexicon, and the interlinear words.
 - Building the indexes in `helloao sync`. Uploading starts Wrangler once per file, which is too slow for every translation. A change to one commentary rebuilds the index of its whole language.
