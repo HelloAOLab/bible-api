@@ -206,7 +206,8 @@ describe('search()', () => {
         );
         const all = await english.find('love');
         const second = await english.find('love', { limit: 1, offset: 1 });
-        expect(second.total).toBe(3);
+        // This includes "loving".
+        expect(second.total).toBe(4);
         expect(second.results).toEqual([all.results[1]]);
     });
 
@@ -444,9 +445,18 @@ describe('commentaries', () => {
             expect(await verseNumbers('by')).toEqual([1]);
         });
 
-        it('should not be used for translations', async () => {
-            const { verseNumbers } = createIndex(['He loved', 'He loves']);
-            expect(await verseNumbers('loved')).toEqual([1]);
+        it('should rank the words that were typed first', async () => {
+            const { find } = createIndex(['He loves', 'He loved', 'He loveth']);
+            for (const [word, verse] of [
+                ['loves', 1],
+                ['loved', 2],
+                ['loveth', 3],
+            ] as const) {
+                const { total, results } = await find(word);
+                expect(total).toBe(3);
+                expect(results[0].verse).toBe(verse);
+            }
+            expect((await find('loving')).total).toBe(3);
         });
     });
 
@@ -509,7 +519,39 @@ describe('getStemmer()', () => {
         expect(getStemmer('nld')!('zonden')).toBe(getStemmer('nld')!('zonde'));
     });
 
+    it.each([
+        ['arb', 'كلام الكلام كلامي'],
+        ['ces', 'hospodinu hospodina hospodine'],
+        ['dan', 'hellig hellige helliget'],
+        ['fin', 'kansa kansan kansalle'],
+        ['fra', 'parle parler parlait'],
+        ['hun', 'kiraly kiralynak kiralyi'],
+        ['ita', 'nostro nostri nostra'],
+        ['nob', 'hellig hellige'],
+        ['por', 'morte morto mortos'],
+        ['rus', 'народ народа народы'],
+        ['spa', 'pecado pecados pecar'],
+        ['swe', 'helig heliga heligt'],
+        ['tur', 'halk halkın halkım'],
+    ])('should connect words in %s', (language, words) => {
+        const stem = getStemmer(language)!;
+        expect(new Set(words.split(' ').map(stem)).size).toBe(1);
+    });
+
+    it.each([
+        ['ces', 'pro', 'pri'],
+        ['dan', 'hellig', 'hele'],
+        ['ita', 'tempio', 'tempo'],
+        ['nob', 'hellig', 'hele'],
+        ['spa', 'peces', 'pecado'],
+        ['swe', 'heliga', 'hela'],
+    ])('should keep words apart in %s: %s and %s', (language, a, b) => {
+        const stem = getStemmer(language)!;
+        expect(stem(a)).not.toBe(stem(b));
+    });
+
     it('should return null for other languages', () => {
+        expect(getStemmer('ron')).toBeNull();
         expect(getStemmer('cmn')).toBeNull();
         expect(getStemmer(undefined)).toBeNull();
     });

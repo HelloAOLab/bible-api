@@ -74,6 +74,13 @@ const B = 0.75;
 const EXACT_ORDER_BOOST = 2;
 
 /**
+ * How much the score of a word or phrase is multiplied by when it appears exactly as it was typed,
+ * instead of in another form.
+ */
+const EXACT_FORM_BOOST = 1.5;
+const MAX_EXACT_FORM_SHARE = 0.9;
+
+/**
  * Scores are rounded to 1 / SCORE_PRECISION, and there are at most DOCUMENT_RANGE documents.
  * Both have to fit in the 53 bits of a number.
  */
@@ -346,23 +353,47 @@ export async function search(
     const keys = [
         ...new Set(clauses.flatMap((c) => c.terms.map(termKey))),
     ].sort((a, b) => ranges.get(a)!.documents - ranges.get(b)!.documents);
+
+    // The words as they were typed. They don't have to match, but they rank higher.
+    const exactRanges = new Map<string, TermRange>();
+    for (const { term, stem } of clauses.flatMap((c) => c.terms)) {
+        if (stem === undefined) {
+            continue;
+        }
+        const range = findTermRange(
+            core,
+            { term, prefix: false, offset: 0 },
+            null
+        );
+        const all = ranges.get(stemTerm(stem))!.documents;
+        // If it is nearly the only form, ranking it higher isn't worth reading it separately.
+        if (range.documents < all * MAX_EXACT_FORM_SHARE) {
+            exactRanges.set(term, range);
+        }
+    }
+
+    const allRanges = [
+        ...keys.map((k) => ranges.get(k)!),
+        ...exactRanges.values(),
+    ];
     if (
-        keys.reduce((total, key) => total + ranges.get(key)!.bytes, 0) >
+        allRanges.reduce((total, { bytes }) => total + bytes, 0) >
         maxPostingsBytes
     ) {
         throw new QueryTooBroadError();
     }
     const encoded = await Promise.all(
-        keys.map(async (key) => {
-            const { first, bytes } = ranges.get(key)!;
-            return new Uint8Array(
-                await storage.getRange(
-                    buildKey(core.collection, build, 'postings.bin'),
-                    core.postingOffsets[first],
-                    bytes
-                )
-            );
-        })
+        allRanges.map(async ({ first, bytes }) =>
+            bytes === 0
+                ? new Uint8Array()
+                : new Uint8Array(
+                      await storage.getRange(
+                          buildKey(core.collection, build, 'postings.bin'),
+                          core.postingOffsets[first],
+                          bytes
+                      )
+                  )
+        )
     );
 
     // Each term only has to be decoded for the documents that have all the rarer ones.
@@ -388,9 +419,22 @@ export async function search(
             );
         }
     });
+    const exactPostings = new Map(
+        [...exactRanges].map(([term, range], i) => [
+            term,
+            decodeRange(core, range, encoded[keys.length + i], candidates),
+        ])
+    );
 
     const clausePostings = clauses.map((clause) =>
         clause.terms.map((term) => postings.get(termKey(term))!)
+    );
+    const exactClausePostings = clauses.map(({ terms }) =>
+        terms.some((t) => t.stem !== undefined)
+            ? terms.map(
+                  (t) => exactPostings.get(t.term) ?? postings.get(termKey(t))!
+              )
+            : null
     );
     // The number of documents with the rarest term of a clause approximates how common it is.
     const inverseFrequencies = clauses.map(({ terms }) => {
@@ -417,8 +461,13 @@ export async function search(
         let total = 0;
         for (let i = 0; i < starts.length; i++) {
             const { length } = starts[i];
+            const exact = exactClausePostings[i];
+            const boost =
+                exact && findClause(clauses[i], exact, document)
+                    ? EXACT_FORM_BOOST
+                    : 1;
             total +=
-                (inverseFrequencies[i] * length * (K1 + 1)) /
+                (boost * inverseFrequencies[i] * length * (K1 + 1)) /
                 (length + K1 * lengthFactor);
         }
         const isInOrder =

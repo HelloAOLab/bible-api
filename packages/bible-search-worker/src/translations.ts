@@ -24,7 +24,11 @@ export interface CompleteTranslation {
  */
 export function buildTranslationIndex(input: CompleteTranslation): BuiltIndex {
     const { id, name, language, textDirection, licenseUrl } = input.translation;
-    const builder = new IndexBuilder({ kind: 'translations', id }, 128);
+    const builder = new IndexBuilder(
+        { kind: 'translations', id },
+        128,
+        language
+    );
     builder.addSource({ id, name, language, textDirection, licenseUrl });
     for (const book of input.books) {
         for (const { chapter } of book.chapters) {

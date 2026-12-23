@@ -10,29 +10,98 @@ import { newStemmer } from 'snowball-stemmers';
  */
 export type Stemmer = (word: string) => string;
 
+interface Language {
+    /** The Snowball algorithm. */
+    algorithm: string;
+    /** Matches the words that the algorithm is for. */
+    words: RegExp;
+    /** The stems of words that the algorithm confuses with unrelated ones. */
+    exceptions?: [words: RegExp, stem: string][];
+}
+
+const LATIN = /^\p{Script=Latin}+$/u;
+
 /**
- * The Snowball algorithms of the languages that have commentaries, by ISO 639-3 code.
+ * The languages that words can be stemmed in, by ISO 639-3 code.
+ *
+ * Snowball also has algorithms for other languages. The ones for Romanian and Tamil are left out
+ * on purpose: this implementation doesn't change Romanian words, and the Tamil one confuses "to
+ * you" with "to us".
  */
-const ALGORITHMS: Record<string, string> = {
-    eng: 'english',
-    deu: 'german',
-    nld: 'dutch',
+const LANGUAGES: Record<string, Language> = {
+    arb: { algorithm: 'arabic', words: /^\p{Script=Arabic}+$/u },
+    ces: { algorithm: 'czech', words: LATIN },
+    dan: {
+        algorithm: 'danish',
+        words: LATIN,
+        // "Holy", which would be confused with "whole".
+        exceptions: [[/^hellig/, 'hellig']],
+    },
+    deu: { algorithm: 'german', words: LATIN },
+    eng: { algorithm: 'english', words: LATIN },
+    fin: { algorithm: 'finnish', words: LATIN },
+    fra: { algorithm: 'french', words: LATIN },
+    hun: { algorithm: 'hungarian', words: LATIN },
+    ita: {
+        algorithm: 'italian',
+        words: LATIN,
+        // "Temple", which would be confused with "time".
+        exceptions: [[/^temp(io|ii|li)$/, 'tempio']],
+    },
+    nld: { algorithm: 'dutch', words: LATIN },
+    nob: {
+        algorithm: 'norwegian',
+        words: LATIN,
+        exceptions: [[/^hellig/, 'hellig']],
+    },
+    por: { algorithm: 'portuguese', words: LATIN },
+    rus: { algorithm: 'russian', words: /^\p{Script=Cyrillic}+$/u },
+    spa: {
+        algorithm: 'spanish',
+        words: LATIN,
+        // "Fish", which would be confused with "sin".
+        exceptions: [[/^(pez|peces)$/, 'pez']],
+    },
+    swe: {
+        algorithm: 'swedish',
+        words: LATIN,
+        exceptions: [[/^helig/, 'helig']],
+    },
+    tur: { algorithm: 'turkish', words: LATIN },
 };
 
 /**
+ * Stems that are shorter than this say too little about the word. For example, the Czech words for
+ * "for", "at", and "over" would all have the same stem.
+ */
+const MIN_STEM_LENGTH = 3;
+
+/**
  * Gets the stemmer for the given language, or null if its words can only be matched exactly.
+ *
+ * It takes words from the tokenizer, which removes accents. Some algorithms do better with them,
+ * but then words that are typed without accents would have different stems.
  */
 export function getStemmer(language: string | undefined): Stemmer | null {
-    if (!language || !Object.hasOwn(ALGORITHMS, language)) {
+    if (!language || !Object.hasOwn(LANGUAGES, language)) {
         return null;
     }
-    const stemmer = newStemmer(ALGORITHMS[language]);
+    const { algorithm, words, exceptions = [] } = LANGUAGES[language];
+    const stemmer = newStemmer(algorithm);
     return (word) => {
-        // The tokenizer already removed accents. This leaves numbers and Greek or Hebrew words.
-        if (!/^[a-z]+$/.test(word)) {
+        // Numbers, and words in other scripts.
+        if (!words.test(word)) {
             return word;
         }
-        return stemmer.stem(language === 'eng' ? modernize(word) : word);
+        if (language === 'eng') {
+            return stemmer.stem(modernize(word));
+        }
+        const exception = exceptions.find(([pattern]) => pattern.test(word));
+        if (exception) {
+            return exception[1];
+        }
+        const stem = stemmer.stem(word);
+        return stem.length < MIN_STEM_LENGTH ? word : stem;
     };
 }
 
