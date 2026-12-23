@@ -72,11 +72,14 @@ export interface SimplifiedVerseContent {
  * footnotes, headings, and formatting that occur in it.
  *
  * The rules used to build the text are:
- * - Strings and formatted text are appended as-is. The source data already contains the
- *   spacing that is needed between them.
  * - Lines of poetry and line breaks start a new line.
- * - Footnote and heading markers are replaced with a single space when one is needed to
- *   keep the surrounding words apart.
+ * - Strings and formatted text are separated with a single space when one is needed to keep
+ *   the surrounding words apart, whether they are directly adjacent or have a footnote or
+ *   heading marker between them. The USFM and USX parsers trim every item, so the spacing
+ *   has to be restored here. See `needsSpaceBetween()`.
+ * - Directly adjacent text is appended as-is when the verse still has whitespace at the
+ *   edges of its items (e.g. from the Lockman parser), because the spacing that it needs is
+ *   already there, and text without any was joined deliberately.
  *
  * All of the recorded offsets are measured in UTF-16 code units, which is what
  * `String.prototype.slice()` and `String.prototype.length` use.
@@ -168,34 +171,32 @@ export function simplifyVerseContent(
         text += '\n';
     };
 
+    const keepsWhitespace = hasInnerWhitespace(content);
+    let followsMarker = false;
+
     /**
-     * Determines whether a space needs to be inserted in place of a marker in order to
-     * keep the text that surrounds it apart.
+     * Adds a space to the end of the text if one is needed to keep it apart from the text
+     * that is about to be appended. Must be called before any offsets for that text are
+     * recorded.
      */
-    const needsSeparator = (next: VerseContent | undefined) => {
-        if (text.length <= 0 || /\s$/.test(text) || !next) {
-            return false;
+    const separateFrom = (next: string) => {
+        if (next.length <= 0) {
+            return;
         }
-        if (typeof next === 'string') {
-            return next.length > 0 && !/^\s/.test(next);
+        if (
+            (followsMarker || !keepsWhitespace) &&
+            needsSpaceBetween(text, next)
+        ) {
+            text += ' ';
         }
-        if ('text' in next) {
-            // Poem lines always start a new line, so they never need a separator.
-            return (
-                typeof next.poem !== 'number' &&
-                next.text.length > 0 &&
-                !/^\s/.test(next.text)
-            );
-        }
-        // Line breaks start their own line, and consecutive markers only ever need
-        // a single separator between them.
-        return false;
+        followsMarker = false;
     };
 
     for (let i = 0; i < content.length; i++) {
         const part = content[i];
 
         if (typeof part === 'string') {
+            separateFrom(part);
             addWordsForContent(i, text.length, part.length);
             text += part;
             continue;
@@ -210,6 +211,7 @@ export function simplifyVerseContent(
                 startNewLine();
             }
 
+            separateFrom(part.text);
             const start = text.length;
             addWordsForContent(i, start, part.text.length);
             text += part.text;
@@ -241,17 +243,13 @@ export function simplifyVerseContent(
                     caller: footnote.caller,
                 });
             }
-            if (needsSeparator(content[i + 1])) {
-                text += ' ';
-            }
+            followsMarker = true;
         } else if ('heading' in part) {
             headings.push({
                 offset: text.length,
                 text: part.heading,
             });
-            if (needsSeparator(content[i + 1])) {
-                text += ' ';
-            }
+            followsMarker = true;
         }
     }
 
@@ -273,6 +271,142 @@ export function simplifyVerseContent(
         poem: poem.filter((range) => range.start < range.end),
         words: verseWords.filter((word) => word.start < word.end),
     };
+}
+
+/**
+ * Determines whether any of the text in the given content starts or ends with whitespace,
+ * not counting the start of the first item and the end of the last one.
+ * @param content The content to check.
+ */
+function hasInnerWhitespace(content: readonly VerseContent[]): boolean {
+    return content.some((part, i) => {
+        const text =
+            typeof part === 'string' ? part : 'text' in part ? part.text : '';
+        return (
+            (i > 0 && /^\s/.test(text)) ||
+            (i < content.length - 1 && /\s$/.test(text))
+        );
+    });
+}
+
+/**
+ * Letters from the scripts that are written without spaces between words.
+ */
+const UNSPACED_LETTER =
+    '(?=\\p{L})[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{scx=Bopomofo}' +
+    '\\p{scx=Thai}\\p{scx=Lao}\\p{scx=Khmer}\\p{scx=Myanmar}\\p{scx=Tibetan}]';
+const LAST_LETTER_IS_UNSPACED = new RegExp(`${UNSPACED_LETTER}\\P{L}*$`, 'u');
+const FIRST_LETTER_IS_UNSPACED = new RegExp(`^\\P{L}*${UNSPACED_LETTER}`, 'u');
+
+/**
+ * Quotation marks that open a quotation in some languages and close it in others
+ * (e.g. “ closes a quotation in German, and ” opens one in Swedish).
+ */
+const QUOTE = '["\'“”‘’«»‹›]';
+const STARTS_WITH_QUOTE = new RegExp(`^${QUOTE}`);
+const ENDS_WITH_QUOTE = new RegExp(`${QUOTE}$`);
+
+/**
+ * A quotation mark that has text directly after it opens a quotation, and one that has
+ * whitespace, punctuation, or nothing after it closes one.
+ */
+const STARTS_WITH_OPENING_QUOTE = new RegExp(
+    `^${QUOTE}+[\\p{Ps}¿¡]*[\\p{L}\\p{N}]`,
+    'u'
+);
+
+/**
+ * A quotation mark that has whitespace, an opening bracket, or nothing before it opens a
+ * quotation. ” ’ » and › only do so after a comma or colon, since they can also have
+ * whitespace before them when they close one (e.g. « Viens »). “ ‘ « and ‹ also do so after
+ * a dash.
+ */
+const ENDS_WITH_OPENING_QUOTE = new RegExp(
+    `(?:(?:^|\\p{Ps}|[,:]\\s+)${QUOTE}+|\\s["'“‘«‹]${QUOTE}*|\\p{Pd}[“‘«‹]+)$`,
+    'u'
+);
+
+/**
+ * Determines whether a space is needed between two pieces of text in order to keep the
+ * words in them apart.
+ *
+ * Whether the source had a space there is not known, because the parsers trim it, so this
+ * has to be inferred from the characters on both sides. No space is added:
+ * - Next to whitespace that is already there.
+ * - Before closing punctuation, or after opening punctuation.
+ * - Next to a dash, unless the dash has a space on its other side.
+ * - In scripts that don't separate words with spaces.
+ *
+ * A word that is split across both pieces can't be told apart from two separate words, so
+ * it gets a space, except where the second piece can't be the start of a word.
+ *
+ * @param before The text that comes first.
+ * @param after The text that comes second.
+ */
+function needsSpaceBetween(before: string, after: string): boolean {
+    if (!before || !after || /\s$/.test(before) || /^\s/.test(after)) {
+        return false;
+    }
+
+    // Invisible formatting characters (e.g. right-to-left marks) don't affect spacing.
+    before = before.replace(/\p{Cf}+$/u, '');
+    after = after.replace(/^\p{Cf}+/u, '');
+
+    if (/[\u0F0D-\u0F12]$/.test(before)) {
+        // Tibetan doesn't use spaces between words, but does after a shad (།).
+        return true;
+    }
+    if (
+        LAST_LETTER_IS_UNSPACED.test(before) ||
+        FIRST_LETTER_IS_UNSPACED.test(after)
+    ) {
+        return false;
+    }
+
+    // Opening punctuation at the end of the first piece.
+    if (/[\p{Ps}¿¡]$/u.test(before) || ENDS_WITH_OPENING_QUOTE.test(before)) {
+        return false;
+    }
+
+    // Combining marks can't start a word, and neither can the end of a contraction or
+    // possessive (e.g. ’s) that directly follows one.
+    if (
+        /^\p{M}/u.test(after) ||
+        (/[\p{L}\p{N}“”‘’"']$/u.test(before) &&
+            /^['’](?:s|t|d|m|ll|re|ve)(?!\p{L})/iu.test(after))
+    ) {
+        return false;
+    }
+
+    if (/^\p{Pd}/u.test(after)) {
+        return /^\p{Pd}+\s/u.test(after);
+    }
+    if (/\p{Pd}$/u.test(before)) {
+        return /\s\p{Pd}+$/u.test(before);
+    }
+
+    if (STARTS_WITH_QUOTE.test(after)) {
+        if (STARTS_WITH_OPENING_QUOTE.test(after)) {
+            return true;
+        }
+        if (/^[«‹]\s/.test(after)) {
+            // French puts a space after « when it opens a quotation.
+            return true;
+        }
+        // A quotation mark on its own has nothing after it to go by. “ ‘ « and ‹ open a
+        // quotation, unless they follow a „ that is still open, or the end of a question,
+        // exclamation, or other quotation.
+        return (
+            /^[“‘«‹]+$/.test(after) &&
+            !/„[^“]*$/.test(before) &&
+            !/[!?]$/.test(before) &&
+            !ENDS_WITH_QUOTE.test(before)
+        );
+    }
+
+    // Closing brackets, and punctuation such as commas and periods. The excluded
+    // characters are in the same category, but come before the word they apply to.
+    return !/^(?![¿¡&@#*†‡§¶])[\p{Pe}\p{Po}]/u.test(after);
 }
 
 /**
