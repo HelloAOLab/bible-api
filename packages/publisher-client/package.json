@@ -1,0 +1,13 @@
+{
+    "name": "@helloao/publisher-client",
+    "private": true,
+    "version": "0.0.1",
+    "description": "A typed client for the Free Use Bible API publisher, generated from its OpenAPI document.",
+    "license": "MIT",
+    "type": "module",
+    "main": "./index.ts",
+    "types": "./index.ts",
+    "dependencies": {
+        "openapi-fetch": "^0.17.0"
+    }
+}

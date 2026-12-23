@@ -1,0 +1,22 @@
+diff --git a/cf/polyfills.js b/cf/polyfills.js
+index 53c5203dd5b057d741d14d708ba83b27751b527c..1a5115c81b7e84781bce1ea95c635f55578e7940 100644
+--- a/cf/polyfills.js
++++ b/cf/polyfills.js
+@@ -184,6 +184,7 @@ function Socket() {
+   }
+ 
+   function end(data) {
++    tcp.ending = true
+     return data
+       ? tcp.write(data, () => tcp.raw.close())
+       : tcp.raw.close()
+@@ -201,7 +202,8 @@ function Socket() {
+       while (({ done, value } = await tcp.reader.read(), !done))
+         tcp.emit('data', Buffer.from(value))
+     } catch (err) {
+-      error(err)
++      // Closing the socket ends the read with an error, which nothing listens to anymore.
++      tcp.ending || error(err)
+     }
+   }
+ 

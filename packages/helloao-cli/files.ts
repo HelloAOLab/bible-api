@@ -29,8 +29,10 @@ import { Readable, Writable } from 'stream';
 import hash from 'hash.js';
 const { sha256 } = hash;
 import { PARSER_VERSION } from '@helloao/tools/parser/usx-parser.js';
-import { mergeWith, sortBy } from 'es-toolkit/compat';
-import { fromByteArray } from 'base64-js';
+import { sortBy } from 'es-toolkit/compat';
+import { mergeFileContents } from '@helloao/tools/publishing/merge.js';
+import { serializeJsonFile } from '@helloao/tools/publishing/serialize.js';
+import type { Uploader as PublishingUploader } from '@helloao/tools/publishing/uploader.js';
 import { log } from '@helloao/tools';
 import { bookOrderMap } from '@helloao/tools/generation/book-order.js';
 import {
@@ -69,36 +71,10 @@ import {
 } from './sword.js';
 
 /**
- * Defines an interface that contains information about a serialized file.
+ * Uploads serialized files to a destination.
+ * The interface is shared with the publisher (see @helloao/tools/publishing/uploader.js).
  */
-export interface Uploader {
-    /**
-     * Gets the ideal batch size for the uploader.
-     * Null if the uploader does not need batching.
-     */
-    idealBatchSize: number | null;
-
-    /**
-     * Uploads the given file.
-     * @param file The file to upload.
-     * @param overwrite Whether the file should be overwritten if it already exists.
-     * @returns True if the file was uploaded. False if the file was skipped due to already existing.
-     */
-    upload(file: SerializedFile, overwrite: boolean): Promise<boolean>;
-
-    /**
-     * Deletes the files at the given paths.
-     * Paths that don't exist are ignored.
-     * Optional because some destinations (like zip files) are always written from scratch.
-     * @param paths The paths of the files to delete.
-     */
-    delete?(paths: string[]): Promise<void>;
-
-    /**
-     * Disposes resources that the uploader uses.
-     */
-    dispose?(): Promise<void>;
-}
+export type Uploader = PublishingUploader<SerializedFile>;
 
 /**
  * Defines an interface for a file that has been serialized.
@@ -177,23 +153,8 @@ export async function* serializeOutputFiles(
     yield serializedFiles;
 }
 
-/**
- * Merges the contents of mergable files (like available_translations.json) into a single object.
- * Arrays are concatenated in the order that the contents are given.
- * @param contents The contents that should be merged.
- */
-export function mergeFileContents(contents: any[]): object {
-    let content: object = {};
-    for (let c of contents) {
-        content = mergeWith(content, c, (objValue, srcValue) => {
-            if (Array.isArray(objValue)) {
-                return objValue.concat(srcValue);
-            }
-            return undefined;
-        });
-    }
-    return content;
-}
+// Shared with the publisher. Re-exported here for existing callers.
+export { mergeFileContents };
 
 /**
  * Serializes the given output file content into a serialized file.
@@ -216,28 +177,8 @@ export async function serializeFile(
 
     const ext = extname(path);
     if (ext === '.json') {
-        let json: string;
-        if (fileContent instanceof ReadableStream) {
-            json = '';
-            for await (const chunk of Readable.fromWeb(fileContent as any, {
-                encoding: 'utf-8',
-            })) {
-                json += chunk;
-            }
-        } else {
-            json = JSON.stringify(
-                content,
-                undefined,
-                options.pretty ? 2 : undefined
-            );
-        }
-
-        return {
-            path,
-            content: json,
-            sha256: () =>
-                fromByteArray(new Uint8Array(sha256().update(json).digest())),
-        };
+        // Shared with the publisher, so both produce byte-identical files.
+        return await serializeJsonFile(path, fileContent, options);
     } else if (ext === '.mp3') {
         if (fileContent instanceof ReadableStream) {
             return {

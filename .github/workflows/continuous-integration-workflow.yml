@@ -28,6 +28,96 @@ jobs:
               env:
                   CI: true
 
+    publisher:
+        name: Publisher
+        runs-on: ubuntu-latest
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_PASSWORD: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready
+                    --health-interval 2s
+                    --health-timeout 5s
+                    --health-retries 15
+        env:
+            CI: true
+        defaults:
+            run:
+                working-directory: packages/publisher
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install pnpm
+              uses: pnpm/action-setup@v4
+            - name: Use Node.js 22.x
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22.x
+                  cache: pnpm
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile --ignore-scripts
+            - name: Check the types
+              run: pnpm typecheck
+            - name: Lint
+              run: pnpm lint
+            - name: Check the generated Worker types
+              run: pnpm types:check
+            - name: Check that the schema has migrations
+              run: pnpm db:check
+            - name: Check the generated client
+              run: pnpm openapi:check
+            - name: Test
+              run: pnpm test
+            - name: Build
+              run: pnpm build
+
+    publisher-dashboard:
+        name: Publisher dashboard
+        runs-on: ubuntu-latest
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_PASSWORD: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready
+                    --health-interval 2s
+                    --health-timeout 5s
+                    --health-retries 15
+        env:
+            CI: true
+        defaults:
+            run:
+                working-directory: packages/publisher-dashboard
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install pnpm
+              uses: pnpm/action-setup@v4
+            - name: Use Node.js 22.x
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22.x
+                  cache: pnpm
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile --ignore-scripts
+            - name: Check the types
+              run: pnpm typecheck
+            - name: Lint
+              run: pnpm lint
+            - name: Test
+              run: pnpm test
+            - name: Build the publisher with the dashboard
+              run: pnpm --dir ../publisher build
+            - name: Install a browser
+              run: pnpm exec playwright install --with-deps chromium
+            - name: Test in the browser
+              run: pnpm e2e
+
     swift-linux:
         name: Swift SDK (Linux)
         runs-on: ubuntu-latest

@@ -1,0 +1,99 @@
+import {
+    isClutter,
+    parseFilePath,
+    withoutCommonFolder,
+} from '@helloao/publisher/paths.js';
+import { LIMITS } from '@helloao/publisher/limits.js';
+import {
+    BlobReader,
+    BlobWriter,
+    configure,
+    ZipReader,
+    type FileEntry,
+} from '@zip.js/zip.js';
+import type { NewFile } from '../api/files.js';
+
+// The Content-Security-Policy doesn't allow the workers that it makes.
+configure({ useWebWorkers: false });
+
+const MB = 1024 * 1024;
+
+/** Gets the files to upload from what somebody chose. Zips are unpacked, and the same files are left out as on the server. */
+export async function readFiles(chosen: readonly File[]): Promise<NewFile[]> {
+    const files = new Map<string, NewFile>();
+    for (const file of chosen) {
+        const found = /\.zip$/i.test(file.name)
+            ? await unzip(file)
+            : [{ path: file.name, content: file }];
+        for (const { path, content } of found) {
+            if (isClutter(path)) {
+                continue;
+            }
+            // Some programs call USFM files this. The API only knows the other name.
+            const name = parseFilePath(path.replace(/\.sfm$/i, '.usfm'));
+            if (files.has(name)) {
+                throw new Error(`There are two files with the name ${name}.`);
+            }
+            files.set(name, { path: name, content });
+        }
+    }
+    check([...files.values()]);
+    return [...files.values()];
+}
+
+async function unzip(file: File): Promise<NewFile[]> {
+    const reader = new ZipReader(new BlobReader(file));
+    try {
+        const entries = (await reader.getEntries()).filter(
+            (e): e is FileEntry => !e.directory && !isClutter(e.filename)
+        );
+        if (entries.some((e) => e.encrypted)) {
+            throw new Error(`${file.name} has a password.`);
+        }
+        // Before anything is unpacked, because that could fill the memory.
+        check(
+            entries.map((e) => ({
+                path: e.filename,
+                content: { size: e.uncompressedSize },
+            }))
+        );
+        const paths = withoutCommonFolder(entries.map((e) => e.filename));
+        const files: NewFile[] = [];
+        for (const [i, entry] of entries.entries()) {
+            files.push({
+                path: paths[i] ?? entry.filename,
+                content: await entry.getData(new BlobWriter()),
+            });
+        }
+        return files;
+    } catch (error) {
+        throw error instanceof Error && error.message.endsWith('.')
+            ? error
+            : new Error(`${file.name} is damaged, or isn’t a zip.`, {
+                  cause: error,
+              });
+    } finally {
+        await reader.close();
+    }
+}
+
+function check(files: { path: string; content: { size: number } }[]) {
+    if (files.length > LIMITS.file_count) {
+        throw new Error(
+            `There are ${files.length} files. The most is ${LIMITS.file_count}.`
+        );
+    }
+    const large = files.find((f) => f.content.size > LIMITS.file_size);
+    if (large) {
+        throw new Error(
+            `${large.path} is larger than ${LIMITS.file_size / MB} MB.`
+        );
+    }
+    if (
+        files.reduce((sum, f) => sum + f.content.size, 0) > LIMITS.revision_size
+    ) {
+        throw new Error(
+            `The files are larger than ${LIMITS.revision_size / MB} MB together.`
+        );
+    }
+}

@@ -11,5 +11,8 @@
     },
     "exclude": ["node_modules", "lib", "**/*.spec.ts", "dist"],
     "include": ["./**/*.ts", "./typings/**/*"],
-    "references": [{ "path": "../helloao-tools" }]
+    "references": [
+        { "path": "../helloao-tools" },
+        { "path": "../publisher-client" }
+    ]
 }

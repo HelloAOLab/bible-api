@@ -121,6 +121,11 @@ public data class ApiTranslation(
     public val textDirection: String,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The API link for the list of books for this translation. Relative to the API origin.
      */
     public val listOfBooksApiLink: String,
@@ -264,6 +269,11 @@ public data class ApiTranslationBook(
      * Whether the book is an apocryphal book.
      */
     public val isApocryphal: Boolean? = null,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The number of the first chapter in the book.
@@ -1272,6 +1282,11 @@ public data class ApiTranslationCompleteBook(
     public val isApocryphal: Boolean? = null,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -1380,6 +1395,11 @@ public data class ApiSimpleTranslationCompleteBook(
     public val isApocryphal: Boolean? = null,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -1468,6 +1488,11 @@ public data class ApiCommentary(
     public val licenseNotes: String? = null,
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    public val licenseNotice: String? = null,
+
+    /**
      * The English name for the commentary.
      */
     public val englishName: String,
@@ -1481,6 +1506,11 @@ public data class ApiCommentary(
      * The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.
      */
     public val textDirection: String,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole commentary (books.json, complete.json and available_commentaries.json). Files about a part of it, such as a chapter or a profile, leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The API link for the list of books for this commentary. Relative to the API origin.
@@ -1585,6 +1615,11 @@ public data class ApiCommentaryBook(
      * The order of the book in the Bible.
      */
     public val order: Int,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The number of the first chapter in the book. Null if the comentary book has no chapters.
@@ -1848,6 +1883,11 @@ public data class ApiCommentaryCompleteBook(
     public val order: Int,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -1998,6 +2038,11 @@ public data class ApiSimpleCommentaryCompleteBook(
     public val order: Int,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -2084,6 +2129,11 @@ public data class ApiDataset(
      * The direction that the language is written in.
      */
     public val textDirection: String,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The API link for the list of books for this dataset. Relative to the API origin.
@@ -2223,6 +2273,11 @@ public data class ApiDatasetBook(
      * The order of the book in the Bible.
      */
     public val order: Int,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The number of the first chapter in the book.

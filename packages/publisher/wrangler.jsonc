@@ -1,0 +1,145 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    // The staging publisher. Production is added in phase 6 (see openspec/changes/add-publishing-service).
+    // Always run wrangler through the package scripts, which inject the code hashes (see tools/publisher-wrangler.ts).
+    "name": "fubapi-publisher-staging",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-08-01",
+    // The second one is needed to look up MCP clients by the URL that is their ID.
+    "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+    // The dashboard. Every other path leads to it, so list each path that the Worker responds to.
+    "assets": {
+        "directory": "../publisher-dashboard/dist",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": [
+            "/v1/*",
+            "/mcp",
+            "/mcp/*",
+            "/oauth/*",
+            "/.well-known/*",
+            "/preview/*",
+            "/downloads/*",
+            "/healthz",
+        ],
+    },
+    "observability": {
+        "enabled": true,
+    },
+    // Every request makes a few queries, so run the Worker near the database.
+    "placement": {
+        "mode": "smart",
+    },
+    // Unpacking an archive and parsing a large book take longer than the default of 30 seconds.
+    // Publishing a Bible sends 2 requests for each of up to 7,000 files. The default is 10,000 for a workflow.
+    "limits": { "cpu_ms": 300000, "subrequests": 100000 },
+    "triggers": {
+        // Lost jobs, the merged files, the nightly export, and the garbage collection. See src/maintenance/scheduled.ts.
+        "crons": ["*/5 * * * *", "23 * * * *", "47 2 * * *", "17 3 * * *"],
+    },
+    "workflows": [
+        {
+            "binding": "IMPORT_WORKFLOW",
+            "name": "fubapi-publisher-staging-import",
+            "class_name": "ImportRevision",
+        },
+        {
+            "binding": "PUBLISH_WORKFLOW",
+            "name": "fubapi-publisher-staging-publish",
+            "class_name": "PublishRevision",
+        },
+    ],
+    "vars": {
+        // The Supabase project that users sign in to. Its JWKS is used to verify access tokens.
+        "SUPABASE_URL": "https://zqgvdgogtsovannbbtfk.supabase.co",
+        // Public, unlike the secret key: "sb_publishable_…" in Supabase's API key settings. People can't sign in to connect
+        // an MCP client without it.
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_JGcPcaB3HeGmkMwiHkCckA_iFMdJvr_",
+        // Where this Worker is.
+        "PUBLISHER_URL": "https://fubapi-publisher-staging.ao-lab.workers.dev",
+        // Another address of this Worker, which invite links point to. MCP clients can use either one.
+        "DASHBOARD_URL": "https://free-use-bible-api.seedbible.io",
+        "INVITE_FROM": "Free Use Bible API <no-reply@helloao.org>",
+        // The AWS region where the address above is verified in SES, such as us-east-1.
+        "SES_REGION": "us-east-1",
+        // The bucket that the API is served from. In the CLI's sync config, it's the destination `s3://{bucket}`.
+        "S3_BUCKET": "ao-bible-api-staging",
+        "S3_REGION": "us-east-1",
+        // Where people get the published files. Here it's the bucket itself, because staging has no CDN.
+        // The bucket only answers if its policy lets everyone read it.
+        "API_URL": "https://ao-bible-api-staging.s3.us-east-1.amazonaws.com",
+        // The CloudFront distribution in front of that bucket. Its cache is cleared after publishing. Empty if there is none.
+        "CLOUDFRONT_DISTRIBUTION_ID": "",
+        // For upload URLs. The account that has the buckets.
+        "R2_ACCOUNT_ID": "2b0802515136fd1d2dc2f18f4a1cffed",
+        "R2_STAGING_BUCKET_NAME": "fubapi-publisher-staging",
+        // Secrets: SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY, which can only send emails.
+        // Invite emails aren't sent without them.
+        // Secrets: S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, which can only access that bucket.
+        // Nothing can be published without them.
+        // Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, which can only access the staging bucket.
+        // Without them, files can still be uploaded through the API.
+    },
+    "hyperdrive": [
+        {
+            "binding": "HYPERDRIVE",
+            // Created with `wrangler hyperdrive create` (see README.md).
+            "id": "1374c63a55bf404a89d195825271303b",
+            "localConnectionString": "postgres://publisher_app:publisher_app@127.0.0.1:5432/publisher_dev",
+        },
+    ],
+    "r2_buckets": [
+        // Uploads, parsed revisions and builds. Everything in it can be regenerated.
+        {
+            "binding": "STAGING_BUCKET",
+            "bucket_name": "fubapi-publisher-staging",
+        },
+        // The permanent source repository. Separate from production's `fubapi-sources`.
+        {
+            "binding": "SOURCES_BUCKET",
+            "bucket_name": "fubapi-sources-staging",
+        },
+    ],
+    "kv_namespaces": [
+        // What people allowed MCP clients to do, and download links. The first deploy creates it.
+        { "binding": "OAUTH_KV" },
+    ],
+    "ratelimits": [
+        {
+            "name": "READ_LIMITER",
+            "namespace_id": "7301",
+            "simple": {
+                "limit": 600,
+                "period": 60,
+            },
+        },
+        {
+            "name": "WRITE_LIMITER",
+            "namespace_id": "7302",
+            "simple": {
+                "limit": 60,
+                "period": 60,
+            },
+        },
+        // Files that are sent through the API. A Bible has 66 of them.
+        {
+            "name": "UPLOAD_LIMITER",
+            "namespace_id": "7303",
+            "simple": {
+                "limit": 300,
+                "period": 60,
+            },
+        },
+        // What the CLI has published. There are over a thousand the first time.
+        {
+            "name": "SYNC_LIMITER",
+            "namespace_id": "7304",
+            "simple": { "limit": 3000, "period": 60 },
+        },
+        // Attempts to sign in with a password, for each address and for each account.
+        {
+            "name": "SIGN_IN_LIMITER",
+            "namespace_id": "7305",
+            "simple": { "limit": 10, "period": 60 },
+        },
+    ],
+}

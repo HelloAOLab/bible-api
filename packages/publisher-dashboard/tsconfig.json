@@ -1,0 +1,23 @@
+{
+    // The app, which runs in browsers, and its tests.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "types": [],
+        "paths": {
+            "@/*": ["./src/*"],
+            "@helloao/tools/*": [
+                "../helloao-tools/dist/types/*",
+                "../helloao-tools/*"
+            ]
+        },
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "noImplicitOverride": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUnusedLocals": true,
+        "verbatimModuleSyntax": true
+    },
+    "include": ["src", "test"],
+    "exclude": ["test/tooling.spec.ts"]
+}

@@ -2,6 +2,26 @@
 
 This is the log of changes for the Free Use Bible API.
 
+## Unreleased
+
+### :globe_with_meridians: API Changes
+
+-   The `sha256` of translations, commentaries, datasets, and their books is now documented, and included in the OpenAPI document and the SDKs. It changes whenever any content of the item changes, so it can be used to check whether a downloaded copy is up to date. It's now also included for the books in complete downloads.
+    -   The hashes form a tree: the hash of a translation covers the hashes of its books, which cover their chapters. So the hashes are only in the files about the whole item (`available_translations.json`, `books.json`, `complete.json`, etc.). Files about a part of it, such as a chapter or a commentary's profile, no longer have the `sha256` of the translation (or commentary or dataset) and the book. They only change when something that they contain changes, instead of with every change anywhere in the translation.
+-   Removed undocumented fields that came from the generator's database: `translationId`, `commentaryId`, and `datasetId` from books (use the `id` of the `translation`, `commentary`, or `dataset` next to them).
+-   Fixed the license notices of commentaries (such as the copyright notices of SWORD modules) not being published. They are now in `licenseNotice`, which is left out if a commentary doesn't have a notice. It was always `null` before.
+-   Fixed translations that are generated from USFM files without converting them to USX3 first. They now get the same result as USX:
+    -   Paragraphs, and the line breaks between lines of poetry with the same indentation, are included.
+    -   Verses no longer contain text that isn't part of them: the targets of links (`PSA 1:1`), titles of parts (`BOOK 1`), names of speakers, file names of pictures, and other numbers of a verse.
+    -   The first verse of a chapter is no longer listed twice when there is other text before it, and no longer lost if the file only lacks its `\v 1` marker.
+    -   Words of Jesus and other formatting are kept around a nested marker without `+` (`\wj … \add His\add* …\wj*`), and across verses.
+
+### :package: SDK Changes
+
+-   Added `usfmToUsx()` to `@helloao/tools`, which converts USFM to USX that `USXParser` can parse.
+-   `generateDataset()` now needs `Element` and `Node` as globals for USFM files, like it already did for USX files.
+-   Deprecated `UsfmParser` in `@helloao/tools`. Use `usfmToUsx()` with `USXParser` instead. It will be removed in the next major version.
+
 ## V1.16.0
 
 ### :globe_with_meridians: API Changes

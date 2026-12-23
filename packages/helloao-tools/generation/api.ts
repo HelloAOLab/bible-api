@@ -371,6 +371,15 @@ export type ApiAvailableDatasets = z.infer<typeof ApiAvailableDatasetsSchema>;
  */
 export const ApiDatasetSchema = DatasetSchema.extend({
     /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.',
+    }),
+
+    /**
      * The API link for the list of books for this dataset.
      */
     listOfBooksApiLink: z.string().meta({
@@ -568,6 +577,15 @@ export type ApiDataset = z.infer<typeof ApiDatasetSchema>;
  * Defines a translation that is used in the API.
  */
 export const ApiTranslationSchema = TranslationSchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The API link for the list of available books for this translation.
      */
@@ -871,6 +889,15 @@ export type ApiSimpleTranslationCompleteBook = z.infer<
  * Defines a commentary that is used in the API.
  */
 export const ApiCommentarySchema = CommentarySchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the files about the whole commentary (books.json, complete.json and available_commentaries.json). Files about a part of it, such as a chapter or a profile, leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole commentary (books.json, complete.json and available_commentaries.json). Files about a part of it, such as a chapter or a profile, leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The API link for the list of available books for this translation.
      */
@@ -2063,25 +2090,28 @@ export type ApiDatasetCategorizedVerse = z.infer<
 /**
  * Defines a Zod schema for a holiday in the list of every verse in a dataset.
  */
-export const ApiDatasetVersesHolidaySchema = DatasetCategoryHolidaySchema.extend({
-    /**
-     * The ID of the holiday's category.
-     */
-    id: z.string().meta({
-        description: "The ID of the holiday's category, such as `christmas`.",
-    }),
+export const ApiDatasetVersesHolidaySchema =
+    DatasetCategoryHolidaySchema.extend({
+        /**
+         * The ID of the holiday's category.
+         */
+        id: z.string().meta({
+            description:
+                "The ID of the holiday's category, such as `christmas`.",
+        }),
 
-    /**
-     * The English name of the holiday.
-     */
-    name: z.string().meta({
-        description: 'The English name of the holiday, such as `Christmas`.',
-    }),
-}).meta({
-    id: 'ApiDatasetVersesHoliday',
-    description:
-        'Defines a holiday that has its own verses, with its dates. It either falls on the same `month` and `day` every year, or lists its `dates`.',
-});
+        /**
+         * The English name of the holiday.
+         */
+        name: z.string().meta({
+            description:
+                'The English name of the holiday, such as `Christmas`.',
+        }),
+    }).meta({
+        id: 'ApiDatasetVersesHoliday',
+        description:
+            'Defines a holiday that has its own verses, with its dates. It either falls on the same `month` and `day` every year, or lists its `dates`.',
+    });
 
 export type ApiDatasetVersesHoliday = z.infer<
     typeof ApiDatasetVersesHolidaySchema
@@ -2621,6 +2651,15 @@ export type DatasetChapterReference = z.infer<
  */
 export const ApiTranslationBookSchema = TranslationBookSchema.extend({
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.',
+    }),
+
+    /**
      * The number of the first chapter in the book.
      */
     firstChapterNumber: z.number().meta({
@@ -2683,6 +2722,15 @@ export type ApiTranslationBook = z.infer<typeof ApiTranslationBookSchema>;
  * Defines a commentary book that is used in the API.
  */
 export const ApiCommentaryBookSchema = CommentaryBookSchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The number of the first chapter in the book.
      *
@@ -2764,6 +2812,15 @@ export type ApiCommentaryBook = z.infer<typeof ApiCommentaryBookSchema>;
  * Defines an interface that contains information about a book in a dataset.
  */
 export const ApiDatasetBookSchema = DatasetBookSchema.extend({
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.',
+    }),
+
     /**
      * The number of the first chapter in the book.
      */
@@ -2908,12 +2965,10 @@ export const ApiTranslationBookChapterSchema =
         /**
          * The links to the audio timings for different audio versions for the chapter.
          */
-        thisChapterAudioTimings: z
-            .record(z.string(), z.string())
-            .meta({
-                description:
-                    'The links to the audio timings for different audio versions for the chapter. Relative to the API origin.',
-            }),
+        thisChapterAudioTimings: z.record(z.string(), z.string()).meta({
+            description:
+                'The links to the audio timings for different audio versions for the chapter. Relative to the API origin.',
+        }),
 
         /**
          * The links to the audio timings for different audio versions for the next chapter.
@@ -3298,195 +3353,201 @@ export type ApiTranslationBookChapterAudio = z.infer<
     typeof ApiTranslationBookChapterAudioSchema
 >;
 
-export const ApiTranslationBookChapterAudioTimingsSchema = z.object({
-    /**
-     * The ID of the translation.
-     */
-    translationId: z.string().meta({
-        description: 'The ID of the translation.',
-    }),
+export const ApiTranslationBookChapterAudioTimingsSchema = z
+    .object({
+        /**
+         * The ID of the translation.
+         */
+        translationId: z.string().meta({
+            description: 'The ID of the translation.',
+        }),
 
-    /**
-     * The ID of the book.
-     */
-    bookId: z.string().meta({
-        description: 'The ID of the book.',
-    }),
+        /**
+         * The ID of the book.
+         */
+        bookId: z.string().meta({
+            description: 'The ID of the book.',
+        }),
 
-    /**
-     * The number of the chapter.
-     */
-    chapterNumber: z.number().meta({
-        description: 'The number of the chapter.',
-    }),
+        /**
+         * The number of the chapter.
+         */
+        chapterNumber: z.number().meta({
+            description: 'The number of the chapter.',
+        }),
 
-    /**
-     * The reader for the chapter.
-     */
-    reader: z.string().meta({
-        description: 'The reader for the chapter.',
-    }),
+        /**
+         * The reader for the chapter.
+         */
+        reader: z.string().meta({
+            description: 'The reader for the chapter.',
+        }),
 
-    /**
-     * The link to the audio for these timings.
-     */
-    audioLink: z.string().meta({
-        description: 'The link to the audio for these timings.',
-    }),
+        /**
+         * The link to the audio for these timings.
+         */
+        audioLink: z.string().meta({
+            description: 'The link to the audio for these timings.',
+        }),
 
-    /**
-     * The link to the information for this chapter.
-     */
-    thisChapterLink: z.string().meta({
-        description: 'The link to the information for this chapter.',
-    }),
+        /**
+         * The link to the information for this chapter.
+         */
+        thisChapterLink: z.string().meta({
+            description: 'The link to the information for this chapter.',
+        }),
 
-    /**
-     * The link to the information for the next chapter.
-     * Null if this is the last chapter in the translation.
-     */
-    nextChapterLink: z.string().nullable().meta({
+        /**
+         * The link to the information for the next chapter.
+         * Null if this is the last chapter in the translation.
+         */
+        nextChapterLink: z.string().nullable().meta({
+            description:
+                'The link to the information for the next chapter. Null if this is the last chapter in the translation.',
+        }),
+
+        /**
+         * The link to the information for the previous chapter.
+         * Null if this is the first chapter in the translation.
+         */
+        previousChapterLink: z.string().nullable().meta({
+            description:
+                'The link to the information for the previous chapter. Null if this is the first chapter in the translation.',
+        }),
+
+        /**
+         * The link to this audio timings file.
+         */
+        thisChapterAudioTimingsLink: z.string().meta({
+            description: 'The link to this audio timings file.',
+        }),
+
+        /**
+         * The link to the timings for the next chapter.
+         * Null if this is the last chapter in the translation.
+         */
+        nextChapterAudioTimingsLink: z.string().nullable().meta({
+            description:
+                'The link to the timings for the next chapter. Null if this is the last chapter in the translation.',
+        }),
+
+        /**
+         * The link to the timings for the previous chapter.
+         * Null if this is the first chapter in the translation.
+         */
+        previousChapterAudioTimingsLink: z.string().nullable().meta({
+            description:
+                'The link to the timings for the previous chapter. Null if this is the first chapter in the translation.',
+        }),
+
+        /**
+         * The times in seconds at which each verse starts, in order.
+         */
+        verses: z.array(z.number()).meta({
+            description:
+                'The times in seconds at which each verse starts, in order. The first number (index 0) is the time in the recording at which the first verse starts.',
+        }),
+    })
+    .meta({
+        id: 'ApiTranslationBookChapterAudioTimings',
         description:
-            'The link to the information for the next chapter. Null if this is the last chapter in the translation.',
-    }),
-
-    /**
-     * The link to the information for the previous chapter.
-     * Null if this is the first chapter in the translation.
-     */
-    previousChapterLink: z.string().nullable().meta({
-        description:
-            'The link to the information for the previous chapter. Null if this is the first chapter in the translation.',
-    }),
-
-    /**
-     * The link to this audio timings file.
-     */
-    thisChapterAudioTimingsLink: z.string().meta({
-        description: 'The link to this audio timings file.',
-    }),
-
-    /**
-     * The link to the timings for the next chapter.
-     * Null if this is the last chapter in the translation.
-     */
-    nextChapterAudioTimingsLink: z.string().nullable().meta({
-        description:
-            'The link to the timings for the next chapter. Null if this is the last chapter in the translation.',
-    }),
-
-    /**
-     * The link to the timings for the previous chapter.
-     * Null if this is the first chapter in the translation.
-     */
-    previousChapterAudioTimingsLink: z.string().nullable().meta({
-        description:
-            'The link to the timings for the previous chapter. Null if this is the first chapter in the translation.',
-    }),
-
-    /**
-     * The times in seconds at which each verse starts, in order.
-     */
-    verses: z.array(z.number()).meta({
-        description:
-            'The times in seconds at which each verse starts, in order. The first number (index 0) is the time in the recording at which the first verse starts.',
-    }),
-}).meta({
-    id: 'ApiTranslationBookChapterAudioTimings',
-    description:
-        'Defines an interface that contains the audio timings for a book chapter, for a specific reader.',
-});
+            'Defines an interface that contains the audio timings for a book chapter, for a specific reader.',
+    });
 
 export type ApiTranslationBookChapterAudioTimings = z.infer<
     typeof ApiTranslationBookChapterAudioTimingsSchema
 >;
 
-export const ApiTranslationBookChapterWordsSchema = z.object({
-    /**
-     * The ID of the translation.
-     */
-    translationId: z.string().meta({
-        description: 'The ID of the translation.',
-    }),
+export const ApiTranslationBookChapterWordsSchema = z
+    .object({
+        /**
+         * The ID of the translation.
+         */
+        translationId: z.string().meta({
+            description: 'The ID of the translation.',
+        }),
 
-    /**
-     * The ID of the book.
-     */
-    bookId: z.string().meta({
-        description: 'The ID of the book.',
-    }),
+        /**
+         * The ID of the book.
+         */
+        bookId: z.string().meta({
+            description: 'The ID of the book.',
+        }),
 
-    /**
-     * The number of the chapter.
-     */
-    chapterNumber: z.number().meta({
-        description: 'The number of the chapter.',
-    }),
+        /**
+         * The number of the chapter.
+         */
+        chapterNumber: z.number().meta({
+            description: 'The number of the chapter.',
+        }),
 
-    /**
-     * The link to the information for this chapter.
-     */
-    thisChapterLink: z.string().meta({
-        description: 'The link to the information for this chapter.',
-    }),
+        /**
+         * The link to the information for this chapter.
+         */
+        thisChapterLink: z.string().meta({
+            description: 'The link to the information for this chapter.',
+        }),
 
-    /**
-     * The link to the information for the next chapter.
-     * Null if this is the last chapter in the translation.
-     */
-    nextChapterLink: z.string().nullable().meta({
+        /**
+         * The link to the information for the next chapter.
+         * Null if this is the last chapter in the translation.
+         */
+        nextChapterLink: z.string().nullable().meta({
+            description:
+                'The link to the information for the next chapter. Null if this is the last chapter in the translation.',
+        }),
+
+        /**
+         * The link to the information for the previous chapter.
+         * Null if this is the first chapter in the translation.
+         */
+        previousChapterLink: z.string().nullable().meta({
+            description:
+                'The link to the information for the previous chapter. Null if this is the first chapter in the translation.',
+        }),
+
+        /**
+         * The link to this words file.
+         */
+        thisChapterWordsLink: z.string().meta({
+            description: 'The link to this words file.',
+        }),
+
+        /**
+         * The link to the words for the next chapter.
+         * Null if this is the last chapter in the translation, or if the next chapter
+         * doesn't have any word-level annotations.
+         */
+        nextChapterWordsLink: z.string().nullable().meta({
+            description:
+                "The link to the words for the next chapter. Null if this is the last chapter in the translation, or if the next chapter doesn't have any word-level annotations.",
+        }),
+
+        /**
+         * The link to the words for the previous chapter.
+         * Null if this is the first chapter in the translation, or if the previous
+         * chapter doesn't have any word-level annotations.
+         */
+        previousChapterWordsLink: z.string().nullable().meta({
+            description:
+                "The link to the words for the previous chapter. Null if this is the first chapter in the translation, or if the previous chapter doesn't have any word-level annotations.",
+        }),
+
+        /**
+         * The annotated words for each verse in the chapter.
+         */
+        verses: z
+            .record(z.string(), z.array(z.lazy(() => ChapterWordSchema)))
+            .meta({
+                description:
+                    'The annotated words for each verse in the chapter, keyed by verse number. Each list is in the order that the words occur in the verse.',
+            }),
+    })
+    .meta({
+        id: 'ApiTranslationBookChapterWords',
         description:
-            'The link to the information for the next chapter. Null if this is the last chapter in the translation.',
-    }),
-
-    /**
-     * The link to the information for the previous chapter.
-     * Null if this is the first chapter in the translation.
-     */
-    previousChapterLink: z.string().nullable().meta({
-        description:
-            'The link to the information for the previous chapter. Null if this is the first chapter in the translation.',
-    }),
-
-    /**
-     * The link to this words file.
-     */
-    thisChapterWordsLink: z.string().meta({
-        description: 'The link to this words file.',
-    }),
-
-    /**
-     * The link to the words for the next chapter.
-     * Null if this is the last chapter in the translation, or if the next chapter
-     * doesn't have any word-level annotations.
-     */
-    nextChapterWordsLink: z.string().nullable().meta({
-        description:
-            "The link to the words for the next chapter. Null if this is the last chapter in the translation, or if the next chapter doesn't have any word-level annotations.",
-    }),
-
-    /**
-     * The link to the words for the previous chapter.
-     * Null if this is the first chapter in the translation, or if the previous
-     * chapter doesn't have any word-level annotations.
-     */
-    previousChapterWordsLink: z.string().nullable().meta({
-        description:
-            "The link to the words for the previous chapter. Null if this is the first chapter in the translation, or if the previous chapter doesn't have any word-level annotations.",
-    }),
-
-    /**
-     * The annotated words for each verse in the chapter.
-     */
-    verses: z.record(z.string(), z.array(z.lazy(() => ChapterWordSchema))).meta({
-        description:
-            'The annotated words for each verse in the chapter, keyed by verse number. Each list is in the order that the words occur in the verse.',
-    }),
-}).meta({
-    id: 'ApiTranslationBookChapterWords',
-    description:
-        'Defines an interface that contains the word-level annotations for a book chapter.',
-});
+            'Defines an interface that contains the word-level annotations for a book chapter.',
+    });
 
 /**
  * Defines an interface that contains the word-level annotations for a book chapter,
@@ -3661,10 +3722,19 @@ export function generateApiForDataset(
         api.simpleCommentaryComplete = [];
     }
 
+    // The hashes form a tree: the hash of a translation covers the hashes of its books, which cover their chapters.
+    // So files about a part of an item (a chapter, a profile, a person, …) must not have the hashes of what they are
+    // part of. Otherwise, changing one chapter would change the files of all others.
+    // Only the files about the whole item get them.
+    const withHash = <T extends { sha256?: string }>(
+        value: T,
+        sha256: string | undefined
+    ): T => (sha256 ? { ...value, sha256 } : value);
+
     const getNativeName = options.getNativeName;
     const getEnglishName = options.getEnglishName;
 
-    for (let { books, ...translation } of dataset.translations) {
+    for (let { books, sha256, ...translation } of dataset.translations) {
         let numberOfBooks = 0;
         let numberOfApocryphalBooks = 0;
 
@@ -3729,7 +3799,7 @@ export function generateApiForDataset(
             TranslationBookChapterWords
         >();
 
-        for (let { chapters, ...book } of books) {
+        for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number;
             const lastChapterNumber =
                 chapters[chapters.length - 1]?.chapter.number;
@@ -3875,7 +3945,7 @@ export function generateApiForDataset(
                 api.translationBookChapters.push(apiBookChapter);
             }
 
-            translationBooks.books.push(apiBook);
+            translationBooks.books.push(withHash(apiBook, bookHash));
 
             if (apiBook.isApocryphal) {
                 if (!apiTranslation.totalNumberOfApocryphalChapters) {
@@ -4098,8 +4168,7 @@ export function generateApiForDataset(
                 bookId: apiBookChapter.book.id,
                 chapterNumber: apiBookChapter.chapter.number,
                 reader,
-                audioLink:
-                    apiBookChapter.thisChapterAudioLinks[reader] ?? '',
+                audioLink: apiBookChapter.thisChapterAudioLinks[reader] ?? '',
                 thisChapterLink: apiBookChapter.thisChapterLink,
                 nextChapterLink: apiBookChapter.nextChapterApiLink,
                 previousChapterLink: apiBookChapter.previousChapterApiLink,
@@ -4136,7 +4205,9 @@ export function generateApiForDataset(
             });
         }
 
-        api.availableTranslations.translations.push(apiTranslation);
+        const hashedTranslation = withHash(apiTranslation, sha256);
+        translationBooks.translation = hashedTranslation;
+        api.availableTranslations.translations.push(hashedTranslation);
         api.translationBooks.push(translationBooks);
 
         if (options.generateCompleteTranslationFiles) {
@@ -4163,6 +4234,7 @@ export function generateApiForDataset(
                 numberOfChapters: book.numberOfChapters,
                 totalNumberOfVerses: book.totalNumberOfVerses,
                 isApocryphal: book.isApocryphal,
+                sha256: book.sha256,
                 chapters,
             });
 
@@ -4176,7 +4248,7 @@ export function generateApiForDataset(
             });
 
             const completeTranslation: ApiTranslationComplete = {
-                translation: apiTranslation,
+                translation: hashedTranslation,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4199,7 +4271,7 @@ export function generateApiForDataset(
             api.translationComplete.push(completeTranslation);
 
             const simpleCompleteTranslation: ApiSimpleTranslationComplete = {
-                translation: apiTranslation,
+                translation: hashedTranslation,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4221,7 +4293,12 @@ export function generateApiForDataset(
         }
     }
 
-    for (let { books, profiles, ...commentary } of dataset.commentaries) {
+    for (let {
+        books,
+        profiles,
+        sha256,
+        ...commentary
+    } of dataset.commentaries) {
         const apiCommentary: ApiCommentary = {
             ...commentary,
             availableFormats: ['json'],
@@ -4269,7 +4346,7 @@ export function generateApiForDataset(
 
         let commentaryChapters: ApiCommentaryBookChapter[] = [];
 
-        for (let { chapters, ...book } of books) {
+        for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number ?? null;
             const lastChapterNumber =
                 chapters[chapters.length - 1]?.chapter.number ?? null;
@@ -4358,7 +4435,7 @@ export function generateApiForDataset(
                 api.commentaryBookChapters.push(apiBookChapter);
             }
 
-            commentaryBooks.books.push(apiBook);
+            commentaryBooks.books.push(withHash(apiBook, bookHash));
 
             apiCommentary.totalNumberOfChapters += apiBook.numberOfChapters;
             apiCommentary.totalNumberOfVerses += apiBook.totalNumberOfVerses;
@@ -4468,6 +4545,7 @@ export function generateApiForDataset(
             }
         }
 
+        const hashedCommentary = withHash(apiCommentary, sha256);
         if (api.commentaryComplete && api.simpleCommentaryComplete) {
             // Build the complete commentary data for download.
             // The regular and simplified files only differ by the content of each
@@ -4491,6 +4569,7 @@ export function generateApiForDataset(
                 order: book.order,
                 numberOfChapters: book.numberOfChapters,
                 totalNumberOfVerses: book.totalNumberOfVerses,
+                sha256: book.sha256,
                 chapters,
             });
 
@@ -4504,7 +4583,7 @@ export function generateApiForDataset(
             }));
 
             api.commentaryComplete.push({
-                commentary: apiCommentary,
+                commentary: hashedCommentary,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4518,7 +4597,7 @@ export function generateApiForDataset(
             });
 
             api.simpleCommentaryComplete.push({
-                commentary: apiCommentary,
+                commentary: hashedCommentary,
                 books: completeBooks.map(({ book, chapters }) =>
                     completeBook(
                         book,
@@ -4532,7 +4611,8 @@ export function generateApiForDataset(
             });
         }
 
-        api.availableCommentaries.commentaries.push(apiCommentary);
+        commentaryBooks.commentary = hashedCommentary;
+        api.availableCommentaries.commentaries.push(hashedCommentary);
         api.commentaryBooks.push(commentaryBooks);
         api.commentaryProfiles.push(commentaryProfiles);
     }
@@ -4545,6 +4625,7 @@ export function generateApiForDataset(
         peopleGroups,
         lexicon,
         categories,
+        sha256,
         ...datasetInfo
     } of dataset.datasets ?? []) {
         const apiDataset: ApiDataset = {
@@ -4574,7 +4655,7 @@ export function generateApiForDataset(
         let datasetChapters: ApiDatasetBookChapter[] = [];
         let categorizedVerses: ApiDatasetCategorizedVerse[] = [];
 
-        for (let { chapters, ...book } of books) {
+        for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number ?? null;
             const lastChapterNumber =
                 chapters[chapters.length - 1]?.chapter.number ?? null;
@@ -4665,7 +4746,7 @@ export function generateApiForDataset(
                 api.datasetBookChapters.push(apiBookChapter);
             }
 
-            datasetBooks.books.push(apiBook);
+            datasetBooks.books.push(withHash(apiBook, bookHash));
 
             apiDataset.totalNumberOfChapters += apiBook.numberOfChapters;
             apiDataset.totalNumberOfVerses += apiBook.totalNumberOfVerses;
@@ -5357,7 +5438,8 @@ export function generateApiForDataset(
                 datasets: [],
             };
         }
-        api.availableDatasets.datasets.push(apiDataset);
+        datasetBooks.dataset = withHash(apiDataset, sha256);
+        api.availableDatasets.datasets.push(datasetBooks.dataset);
         if (!api.datasetBooks) {
             api.datasetBooks = [];
         }

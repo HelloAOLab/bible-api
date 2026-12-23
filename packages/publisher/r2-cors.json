@@ -1,0 +1,16 @@
+{
+    "rules": [
+        {
+            "allowed": {
+                "origins": [
+                    "https://free-use-bible-api.seedbible.io",
+                    "https://fubapi-publisher-staging.ao-lab.workers.dev",
+                    "http://localhost:5173"
+                ],
+                "methods": ["PUT"],
+                "headers": ["content-type"]
+            },
+            "maxAgeSeconds": 3600
+        }
+    ]
+}

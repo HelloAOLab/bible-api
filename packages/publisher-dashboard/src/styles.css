@@ -1,0 +1,168 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* The colors follow the setting of the device. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* What the components in components/ui need of "shadcn/tailwind.css". */
+@custom-variant data-open {
+    &:where([data-open]:not([data-open='false'])) {
+        @slot;
+    }
+}
+@custom-variant data-closed {
+    &:where([data-closed]:not([data-closed='false'])) {
+        @slot;
+    }
+}
+@custom-variant data-checked {
+    &:where([data-checked]:not([data-checked='false'])) {
+        @slot;
+    }
+}
+@custom-variant data-horizontal {
+    &:where([data-orientation='horizontal']) {
+        @slot;
+    }
+}
+@custom-variant data-vertical {
+    &:where([data-orientation='vertical']) {
+        @slot;
+    }
+}
+
+@theme inline {
+    /* The fonts of the device, because translations can be in any script. */
+    --font-sans: system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * The neutral theme of shadcn/ui, with more contrast for quiet text, errors, the focus, and the borders of inputs
+ * (WCAG 2.2 AA). --success and --warning are our own.
+ */
+:root {
+    color-scheme: light dark;
+    --radius: 0.625rem;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.5 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.505 0.213 27.518);
+    --success: oklch(0.448 0.119 151.328);
+    --warning: oklch(0.473 0.137 46.201);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.65 0 0);
+    --ring: oklch(0.5 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --background: oklch(0.145 0 0);
+        --foreground: oklch(0.985 0 0);
+        --card: oklch(0.205 0 0);
+        --card-foreground: oklch(0.985 0 0);
+        --popover: oklch(0.205 0 0);
+        --popover-foreground: oklch(0.985 0 0);
+        --primary: oklch(0.922 0 0);
+        --primary-foreground: oklch(0.205 0 0);
+        --secondary: oklch(0.269 0 0);
+        --secondary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.269 0 0);
+        --muted-foreground: oklch(0.75 0 0);
+        --accent: oklch(0.269 0 0);
+        --accent-foreground: oklch(0.985 0 0);
+        --destructive: oklch(0.77 0.14 22);
+        --success: oklch(0.8 0.15 152);
+        --warning: oklch(0.83 0.14 84);
+        --border: oklch(1 0 0 / 15%);
+        --input: oklch(1 0 0 / 40%);
+        --ring: oklch(0.75 0 0);
+    }
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background font-sans text-sm text-foreground;
+    }
+
+    h1 {
+        @apply text-2xl font-semibold tracking-tight;
+    }
+
+    h2 {
+        @apply text-base font-semibold;
+    }
+
+    h3 {
+        @apply text-sm font-semibold;
+    }
+
+    a:not([data-slot]) {
+        @apply font-medium underline underline-offset-4;
+    }
+
+    a:focus-visible,
+    summary:focus-visible,
+    [role='region']:focus-visible {
+        @apply rounded-sm ring-3 ring-ring outline-none;
+    }
+
+    button:not([aria-disabled='true']),
+    summary {
+        cursor: pointer;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            animation-duration: 1ms !important;
+            transition-property: none !important;
+        }
+
+        /* It still has to show that something is going on. */
+        .animate-spin {
+            animation-duration: 6s !important;
+        }
+    }
+}

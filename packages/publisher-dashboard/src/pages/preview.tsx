@@ -1,0 +1,78 @@
+import { Link } from '@tanstack/react-router';
+import { api, useRevision, type Schemas } from '../api/client.js';
+import { CopyField } from '../components/action.js';
+import { Loaded, PageHeading, Time } from '../components/page.js';
+
+/** Shows a revision in Seed Bible, with the files that would be published. */
+export function PreviewPage({ revisionId }: { revisionId: string }) {
+    const query = useRevision(revisionId);
+    return (
+        <Loaded query={query}>
+            {({ revision: { resourceId, number } }) => (
+                <>
+                    <PageHeading
+                        title={`Preview of ${resourceId}, version ${number}`}
+                    >
+                        <Link
+                            to="/revisions/$revisionId"
+                            params={{ revisionId }}
+                        >
+                            Version {number}
+                        </Link>
+                    </PageHeading>
+                    <SeedBible revisionId={revisionId} />
+                </>
+            )}
+        </Loaded>
+    );
+}
+
+function SeedBible({ revisionId }: { revisionId: string }) {
+    // Seed Bible can't sign in here, so it needs a link that works without that.
+    const query = api.useQuery(
+        'post',
+        '/v1/revisions/{revisionId}/preview-link',
+        { params: { path: { revisionId } } },
+        // Another link would start the reader again.
+        { staleTime: Infinity, gcTime: Infinity }
+    );
+    return (
+        <Loaded query={query}>
+            {(link) => (
+                <>
+                    <iframe
+                        title="The preview in Seed Bible"
+                        className="h-[75vh] min-h-96 w-full rounded-lg border"
+                        src={embedded(link)}
+                        allow="fullscreen; clipboard-write"
+                    />
+                    <p>
+                        <a
+                            href={link.seedBibleUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            Open in Seed Bible
+                        </a>
+                    </p>
+                    <CopyField
+                        label="Link for others who check it"
+                        value={link.seedBibleUrl}
+                    />
+                    <p>
+                        Everyone who has this link can read this version until{' '}
+                        <Time value={link.expiresAt} />, without signing in.
+                    </p>
+                </>
+            )}
+        </Loaded>
+    );
+}
+
+/** The layout of Seed Bible that is made for other websites. */
+function embedded({ seedBibleUrl }: Schemas['PreviewLink']): string {
+    const url = new URL(seedBibleUrl);
+    url.searchParams.set('embed', 'minimal');
+    url.searchParams.set('app.themeId', 'system');
+    return url.href;
+}

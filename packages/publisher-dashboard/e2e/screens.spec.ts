@@ -1,0 +1,473 @@
+import type { Page } from '@playwright/test';
+import {
+    book,
+    checkAccessibility,
+    createAdmin,
+    createGroup,
+    expect,
+    file,
+    fillInDetails,
+    newId,
+    signIn,
+    test,
+} from './fixtures.js';
+
+/** Starts a new translation, and stops at the page where files are uploaded. */
+async function createTranslation(page: Page, id: string, group: string) {
+    await page.goto('/resources/new');
+    await page.getByLabel('ID', { exact: true }).fill(id);
+    await page.getByLabel('Group').selectOption(group);
+    await page.getByRole('button', { name: 'Create translation' }).click();
+    await expect(
+        page.getByRole('heading', { name: `${id}, version 1` })
+    ).toBeVisible();
+}
+
+async function checkFiles(page: Page) {
+    // Nothing can be checked while files are still being uploaded.
+    await expect(page.getByRole('progressbar')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(page.getByRole('heading', { name: 'Report' })).toBeVisible({
+        timeout: 30_000,
+    });
+}
+
+async function submitBook(page: Page) {
+    await page
+        .getByLabel('Add files')
+        .setInputFiles(book('GEN', ['In the beginning', 'And the earth']));
+    await fillInDetails(page);
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await checkFiles(page);
+}
+
+test('every screen can be used by people with disabilities', async ({
+    page,
+    local,
+}) => {
+    const admin = await createAdmin(local, `admin-${newId()}@example.org`);
+    const name = `Screens ${newId()}`.replace('_', ' ');
+    const groupId = await createGroup(local, name, admin);
+    const id = newId();
+
+    /** Goes to a screen, and checks it as it is on a phone and on a computer. */
+    const check = async (path: string, heading: string | RegExp) => {
+        await page.goto(path);
+        await expect(
+            page.getByRole('heading', { name: heading, level: 1 })
+        ).toBeVisible();
+        await checkScreen();
+    };
+    const checkScreen = async () => {
+        await expect(page.getByText('Loading…')).toHaveCount(0);
+        await checkAccessibility(page);
+        await page.setViewportSize({ width: 360, height: 740 });
+        const overflow = await page.evaluate(
+            () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth
+        );
+        expect(overflow, `${page.url()} is too wide for a phone`).toBe(0);
+        await page.setViewportSize({ width: 1280, height: 720 });
+    };
+
+    await check('/sign-in', 'Sign in');
+    await check('/sign-in?mode=sign-up', 'Create an account');
+    await check('/sign-in?mode=link', 'Sign in with a link');
+    await check('/sign-in?mode=reset', 'Set a new password');
+    await signIn(page, admin);
+    await check('/', 'Groups');
+    await check('/groups/new', 'New group');
+    await check(`/groups/${groupId}`, name);
+    await check(`/groups/${groupId}/members`, name);
+    await check(`/groups/${groupId}/settings`, name);
+    await check(`/groups/${groupId}/audit`, name);
+    await check('/resources', 'Translations');
+    await check('/resources/new', 'New translation');
+    await check('/account/password', 'Set a new password');
+    await check('/admins', 'Admins');
+    await check('/audit', 'Activity');
+    await check('/invites/unknown', 'You’re invited to a group');
+    await check('/nothing', 'There is no such page');
+
+    await page.goto('/account');
+    await page.getByLabel('Name', { exact: true }).fill('Script');
+    await page.getByRole('button', { name: 'Create token' }).click();
+    await expect(page.getByLabel('Token “Script”')).toBeVisible();
+    await checkScreen();
+
+    // A form with mistakes, then a revision in each of its states.
+    await createTranslation(page, id, name);
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
+    await checkScreen();
+    await submitBook(page);
+    await checkScreen();
+    const revision = new URL(page.url()).pathname;
+    await check(`${revision}/preview`, `Preview of ${id}, version 1`);
+    await check(`${revision}/changes`, `Changes in ${id}, version 1`);
+    await check(`${revision}/publish`, `Publish version 1 of ${id}`);
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await checkScreen();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    await checkScreen();
+    await check('/approvals', 'Approvals');
+    await check(`/resources/translation/${id}`, id);
+    await check(`/resources/translation/${id}/settings`, `Settings of ${id}`);
+    await check(
+        `/resources/translation/${id}/sources/1`,
+        `Files of ${id}, version 1`
+    );
+});
+
+test('a translation can be published with only the keyboard', async ({
+    page,
+    local,
+}) => {
+    const member = await local.signUp(`keys-${newId()}@example.org`);
+    const name = `Keys ${newId()}`.replace('_', ' ');
+    await createGroup(local, name, member);
+    const id = newId();
+
+    /** Presses Tab until something with this name has the focus. */
+    const tabTo = async (
+        role: 'link' | 'button' | 'textbox' | 'combobox',
+        name: string
+    ) => {
+        const target = page.getByRole(role, { name, exact: true });
+        await expect(target.first()).toBeVisible({ timeout: 30_000 });
+        for (let i = 0; i < 80; i += 1) {
+            await page.keyboard.press('Tab');
+            const hasFocus = await target.evaluateAll((elements) =>
+                elements.some((e) => e === document.activeElement)
+            );
+            if (hasFocus) {
+                return;
+            }
+        }
+        throw new Error(`Tab doesn't lead to the ${role} "${name}"`);
+    };
+    const press = async (role: 'link' | 'button', name: string) => {
+        await tabTo(role, name);
+        await page.keyboard.press('Enter');
+    };
+    const type = async (label: string, text: string) => {
+        await tabTo('textbox', label);
+        await page.keyboard.type(text);
+    };
+
+    await page.goto('/');
+    await type('Email address', member.email);
+    await type('Password', member.password);
+    await page.keyboard.press('Enter');
+    await press('link', name);
+    await press('link', 'New translation');
+    await type('ID', id);
+    await page.keyboard.press('Enter');
+
+    // The input opens the file chooser of the system, which can't be used from here.
+    await expect(page.getByLabel('Add files')).toBeVisible();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByLabel('Add files').focus();
+    await page.keyboard.press('Enter');
+    await (await chooser).setFiles(book('GEN', ['In the beginning']));
+    await expect(page.getByText('1 file was added')).toBeVisible();
+
+    await type('Name', 'Test');
+    await type('Name in English', 'Test');
+    await type('Short name', 'TST');
+    await tabTo('combobox', 'Language');
+    await page.keyboard.type('eng');
+    await expect(
+        page.getByRole('option', { name: 'English eng', exact: true })
+    ).toHaveAttribute('data-highlighted');
+    // While the list is open, the rest is hidden from screen readers. Leaving the list closes it.
+    await checkAccessibility(page, '[data-slot=combobox-content]');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue(
+        'English (eng)'
+    );
+    await type('Website', 'https://example.org');
+    await type('Address of the license', 'https://example.org/license');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await press('button', 'Check the files');
+    await press('link', 'Publish…');
+    await expect(
+        page.getByRole('heading', { name: `Publish version 1 of ${id}` })
+    ).toBeFocused();
+    await press('button', 'Publish');
+    await press('button', 'Publish');
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    expect(local.published.has(`/api/${id}/books.json`)).toBe(true);
+});
+
+test('someone who is invited signs up and joins the group', async ({
+    page,
+    browser,
+    site,
+    local,
+}) => {
+    const email = `boaz-${newId()}@example.org`;
+    await signIn(page, site);
+    await page.getByRole('link', { name: 'Bethlehem Bibles' }).click();
+    await page.getByRole('link', { name: 'Members' }).click();
+    await page.getByLabel('Email address').fill(email);
+    await page.getByRole('button', { name: 'Invite', exact: true }).click();
+    await expect(page.getByText(`We sent an email to ${email}`)).toBeVisible();
+    const invite = await page.getByLabel('Invite link').inputValue();
+    expect(local.emails.find((e) => e.to === email)?.text).toContain(invite);
+
+    const context = await browser.newContext({ baseURL: site.url });
+    const other = await context.newPage();
+    await local.connect(other);
+    await other.goto(local.localUrl(invite));
+    await other.getByRole('link', { name: 'Create an account' }).click();
+    await other.getByLabel('Email address').fill(email);
+    await other.getByLabel('Password').fill('short');
+    await other.getByRole('button', { name: 'Create account' }).click();
+    await expect(other.getByText('Use at least 8 characters')).toBeVisible();
+    await other.getByLabel('Password').fill('a longer one');
+    await other.getByRole('button', { name: 'Create account' }).click();
+    await expect(other.getByText(`We sent a link to ${email}`)).toBeVisible();
+    await other.goto(local.confirmations.get(email) ?? '');
+    await other.getByRole('button', { name: 'Join the group' }).click();
+    await expect(
+        other.getByRole('heading', { name: 'Bethlehem Bibles' })
+    ).toBeVisible();
+    await context.close();
+});
+
+test('an admin approves a new translation, and revokes it later', async ({
+    page,
+    local,
+}) => {
+    const admin = await createAdmin(local, `admin-${newId()}@example.org`);
+    const name = `Approval ${newId()}`.replace('_', ' ');
+    const member = await local.signUp(`member-${newId()}@example.org`);
+    await createGroup(local, name, member, { requiresApproval: true });
+    const id = newId();
+    await signIn(page, member);
+    await createTranslation(page, id, name);
+    await page.getByLabel('What changes?').fill('Our first book');
+    await submitBook(page);
+    await page.getByRole('link', { name: 'Publish…' }).click();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(
+        page.getByText(`An admin has to approve ${id} first`)
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signIn(page, admin);
+    await page.getByText(/waiting for approval/).click();
+    await expect(page.getByRole('row', { name: id })).toContainText(
+        'Our first book'
+    );
+    await page.getByRole('button', { name: `Approve ${id}` }).click();
+    await page.getByRole('button', { name: 'Approve and publish' }).click();
+    await expect(page.getByRole('row', { name: id })).toBeHidden();
+    await page.goto(`/resources/translation/${id}`);
+    await expect(page.getByText('In the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    await expect(page.getByLabel('List of books')).toHaveValue(
+        `https://api.test/api/${id}/books.json`
+    );
+
+    await page.goto('/approvals');
+    await page.getByRole('link', { name: 'Approved' }).click();
+    await page
+        .getByRole('button', { name: `Revoke approval of ${id}` })
+        .click();
+    await page.getByLabel('Reason').fill('The license has changed');
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Revoked' })).toHaveAttribute(
+        'data-status',
+        'active'
+    );
+    await expect(page.getByRole('row', { name: id })).toContainText(
+        'The license has changed'
+    );
+    await page.goto(`/resources/translation/${id}`);
+    await expect(
+        page.getByText('Once it’s published, it will be at')
+    ).toBeVisible({ timeout: 60_000 });
+});
+
+test('mistakes are explained, and can be fixed in a new version', async ({
+    page,
+    site,
+}) => {
+    const id = newId();
+    await signIn(page, site);
+    await createTranslation(page, id, 'Bethlehem Bibles');
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(
+        page.getByText('Fill in and save the details first.')
+    ).toBeVisible();
+    // The file has a different ID, which the form replaces.
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([
+            file('metadata.json', '{"id": "eng_other", "name": "Old name"}'),
+            file('01.sfm', '\\id XXX\n\\c 1\n\\p\n\\v 1 Text\n'),
+        ]);
+    await expect(page.getByRole('row', { name: /01\.usfm/ })).toBeVisible();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+        'Old name'
+    );
+    await page.getByRole('combobox', { name: 'Language' }).fill('arab');
+    await expect(page.getByRole('option', { name: /arb/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await fillInDetails(page);
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(page.getByText('Save the details first.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await checkFiles(page);
+    await expect(page.getByText('to fix before it can be')).toBeVisible();
+    await expect(page.getByText('XXX')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Fix it in a new version' }).click();
+    await expect(
+        page.getByRole('heading', { name: `${id}, version 2` })
+    ).toBeVisible();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+        'Berean Standard Bible'
+    );
+    await page.getByRole('button', { name: 'Remove 01.usfm' }).click();
+    await expect(page.getByRole('row', { name: /01\.usfm/ })).toBeHidden();
+
+    // Nothing can be checked while a file is still being uploaded.
+    let finishUpload = () => {};
+    const isFinishing = new Promise<void>((resolve) => {
+        finishUpload = resolve;
+    });
+    await page.route('**/upload-urls', async (route) => {
+        await isFinishing;
+        await route.continue();
+    });
+    await page.getByLabel('Add files').setInputFiles(book('GEN', ['Text']));
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(
+        page.getByText('Wait until the files have been added.')
+    ).toBeVisible();
+    finishUpload();
+    await expect(page.getByRole('row', { name: /GEN\.usfm/ })).toBeVisible();
+    await expect(page.getByText('1 file was added')).toBeVisible();
+    await expect(
+        page.getByText('Wait until the files have been added.')
+    ).toBeHidden();
+    await checkFiles(page);
+    await expect(
+        page.getByText('1 book, 1 chapter and 1 verse are ready.')
+    ).toBeVisible();
+});
+
+test('the changes of a version show what is different', async ({
+    page,
+    site,
+}) => {
+    const id = newId();
+    const genesis = (text: string) =>
+        file('GEN.usfm', `\\id GEN\n\\h Genesis\n${text}`);
+    await signIn(page, site);
+    await createTranslation(page, id, 'Bethlehem Bibles');
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([
+            genesis(
+                '\\c 1\n\\s The Creation\n\\p\n\\v 1 In the beginning God made\\f + \\ft Or formed\\f* the earth\n\\v 2 And it was empty\n\\v 3 Let there be light\n\\c 2\n\\p\n\\v 1 Thus\n\\c 3\n\\p\n\\v 1 Now\n'
+            ),
+            book('EXO', ['These are the names']),
+        ]);
+    await fillInDetails(page);
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(page.getByText('There is no earlier version')).toBeVisible();
+    await page.getByRole('link', { name: 'Version 1' }).click();
+
+    await page
+        .getByRole('button', { name: 'New version from this one' })
+        .click();
+    await page.getByRole('button', { name: 'Remove EXO.usfm' }).click();
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([
+            genesis(
+                '\\c 1\n\\s The Beginning\n\\p\n\\v 1 In the beginning God created\\f + \\ft Or shaped\\f* the earth\n\\v 2 And it was empty\n\\q1\n\\v 3 Let there be light\n\\v 4 It was good\n\\c 2\n\\p\n\\v 1 Thus\n\\c 4\n\\p\n\\v 1 Adam\n'
+            ),
+            book('LEV', ['And he called']),
+        ]);
+    await page.getByLabel('Name', { exact: true }).fill('New name');
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(page.getByRole('row', { name: /^name/ })).toContainText(
+        'New name'
+    );
+    for (const text of [/^New Name of LEV/, /^Removed Name of EXO/]) {
+        await expect(page.getByText(text)).toBeVisible();
+    }
+    await page.getByText(/^Changed Genesis/).click();
+    for (const text of [
+        'Heading at verse 1, changed',
+        /^Verse 1, changed/,
+        'Footnote of verse 1, changed',
+        'Formatting of verse 3, changed',
+        'Verse 4, new',
+        /^New Genesis 4/,
+        /^Removed Genesis 3/,
+    ]) {
+        await expect(page.getByText(text)).toBeVisible();
+    }
+    await expect(page.locator('ins')).toHaveText([
+        /Beginning/,
+        /created/,
+        /shaped/,
+        /It was good/,
+    ]);
+    await checkAccessibility(page);
+});
+
+test('links only lead to pages of the dashboard after signing in', async ({
+    page,
+    site,
+}) => {
+    for (const bad of ['//example.org', '/\\example.org', 'https://a.org']) {
+        await page.goto(`/sign-in?redirect=${encodeURIComponent(bad)}`);
+        await expect(page).not.toHaveURL(/redirect/);
+    }
+    await page.goto('/account');
+    await expect(page).toHaveURL(/sign-in/);
+    await page.getByLabel('Email address').fill(site.email);
+    await page.getByLabel('Password').fill('wrong');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(
+        page.getByText('The email address or the password is wrong.')
+    ).toBeVisible();
+    await page.getByLabel('Password').fill(site.password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Account', exact: true })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});

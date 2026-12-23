@@ -1,0 +1,10 @@
+{
+    "id": "eng_gux",
+    "name": "Golden USX Fixture",
+    "englishName": "Golden USX Fixture",
+    "shortName": "GUX",
+    "language": "eng",
+    "direction": "ltr",
+    "licenseUrl": "https://example.com/public-domain",
+    "website": "https://example.com/golden-usx"
+}

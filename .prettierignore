@@ -1,0 +1,4 @@
+# Generated files. CI checks that they match what their generators write.
+packages/publisher-client/schema.ts
+packages/publisher/worker-configuration.d.ts
+packages/publisher/migrations/meta

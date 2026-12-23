@@ -42,6 +42,20 @@ import type { DOMParser } from 'linkedom';
 import { Readable } from 'stream';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
 import { log } from '@helloao/tools';
+import {
+    hashCommentary,
+    hashCommentaryBook,
+    hashCommentaryChapter,
+    hashCommentaryProfile,
+    hashDataset,
+    hashDatasetBook,
+    hashDatasetChapter,
+    hashDatasetEntity,
+    hashTranslation,
+    hashTranslationBook,
+    hashTranslationChapter,
+    prepareDatasetForPublishing,
+} from '@helloao/tools/publishing/dataset.js';
 import { ParseMessage } from '@helloao/tools/parser/types.js';
 import { BookId } from '@helloao/tools/utils.js';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
@@ -790,18 +804,11 @@ export function upsertChapterAudioTiming(
 }
 
 /**
- * Creates a SHA-256 hash of the given values.
- * Each value is serialized as JSON so that numbers, booleans, and missing values all affect the hash
- * and so that adjacent values can't run together.
- * @param values The values to hash.
+ * Hashes the given text with Node's native SHA-256, for the shared hash functions in @helloao/tools/publishing/dataset.js.
+ * @param text The text to hash.
  */
-function hashValues(...values: unknown[]): string {
-    const hash = createHash('sha256');
-    for (let value of values) {
-        hash.update(JSON.stringify(value ?? null));
-        hash.update('\n');
-    }
-    return hash.digest('hex');
+export function hashText(text: string): string {
+    return createHash('sha256').update(text).digest('hex');
 }
 
 /**
@@ -926,20 +933,22 @@ export function updateTranslationHashes(
 
             const chapterHashes: string[] = [];
             for (let chapter of chapters) {
-                const hash = hashValues(
+                const hash = hashTranslationChapter(
                     translationId,
                     book.id,
-                    chapter.number,
-                    chapter.json,
-                    (audioUrls.get(chapter.number) ?? []).map((a) => [
-                        a.reader,
-                        a.url,
-                    ]),
-                    (audioTimings.get(chapter.number) ?? []).map((t) => [
-                        t.reader,
-                        t.timingsJson,
-                    ]),
-                    (words.get(chapter.number) ?? []).map((w) => w.wordsJson)
+                    {
+                        number: chapter.number,
+                        json: chapter.json,
+                        audioUrls: (audioUrls.get(chapter.number) ?? []).map(
+                            (a) => [a.reader, a.url]
+                        ),
+                        audioTimings: (
+                            audioTimings.get(chapter.number) ?? []
+                        ).map((t) => [t.reader, t.timingsJson]),
+                        wordsJson:
+                            words.get(chapter.number)?.[0]?.wordsJson ?? null,
+                    },
+                    hashText
                 );
                 chapterHashes.push(hash);
                 updateChapterHash.run({
@@ -950,17 +959,11 @@ export function updateTranslationHashes(
                 });
             }
 
-            const bookHash = hashValues(
+            const bookHash = hashTranslationBook(
                 translationId,
-                book.id,
-                book.order,
-                book.name,
-                book.commonName,
-                book.shortName,
-                book.title,
-                book.numberOfChapters,
-                !!book.isApocryphal,
-                chapterHashes
+                book,
+                chapterHashes,
+                hashText
             );
             bookHashes.push(bookHash);
             updateBookHash.run({
@@ -971,19 +974,11 @@ export function updateTranslationHashes(
         }
 
         updateTranslationHash.run({
-            sha256: hashValues(
-                translation.id,
-                translation.name,
-                translation.language,
-                translation.shortName,
-                translation.englishName,
-                translation.textDirection,
-                translation.website,
-                translation.licenseUrl,
-                translation.licenseNotes,
-                translation.licenseNotice,
+            sha256: hashTranslation(
+                translation,
                 translation.license,
-                bookHashes
+                bookHashes,
+                hashText
             ),
             translationId,
         });
@@ -1007,6 +1002,7 @@ export function insertCommentaries(
         textDirection,
         licenseUrl,
         licenseNotes,
+        licenseNotice,
         website,
         englishName
     ) VALUES (
@@ -1016,6 +1012,7 @@ export function insertCommentaries(
         @textDirection,
         @licenseUrl,
         @licenseNotes,
+        @licenseNotice,
         @website,
         @englishName
     ) ON CONFLICT(id) DO 
@@ -1025,6 +1022,7 @@ export function insertCommentaries(
             textDirection=excluded.textDirection,
             licenseUrl=excluded.licenseUrl,
             licenseNotes=excluded.licenseNotes,
+            licenseNotice=excluded.licenseNotice,
             website=excluded.website,
             englishName=excluded.englishName;`);
 
@@ -1038,6 +1036,7 @@ export function insertCommentaries(
                     textDirection: commentary.textDirection,
                     licenseUrl: commentary.licenseUrl,
                     licenseNotes: commentary.licenseNotes,
+                    licenseNotice: commentary.licenseNotice,
                     website: commentary.website,
                     englishName: commentary.englishName,
                 });
@@ -1358,12 +1357,11 @@ export function updateCommentaryHashes(db: Database, commentaryIds: string[]) {
 
             const chapterHashes: string[] = [];
             for (let chapter of chapters) {
-                const hash = hashValues(
+                const hash = hashCommentaryChapter(
                     commentaryId,
                     book.id,
-                    chapter.number,
-                    chapter.introduction,
-                    chapter.json
+                    chapter,
+                    hashText
                 );
                 chapterHashes.push(hash);
                 updateChapterHash.run({
@@ -1374,16 +1372,11 @@ export function updateCommentaryHashes(db: Database, commentaryIds: string[]) {
                 });
             }
 
-            const bookHash = hashValues(
+            const bookHash = hashCommentaryBook(
                 commentaryId,
-                book.id,
-                book.order,
-                book.name,
-                book.commonName,
-                book.numberOfChapters,
-                book.introduction,
-                book.introductionSummary,
-                chapterHashes
+                book,
+                chapterHashes,
+                hashText
             );
             bookHashes.push(bookHash);
             updateBookHash.run({
@@ -1400,7 +1393,7 @@ export function updateCommentaryHashes(db: Database, commentaryIds: string[]) {
 
         const profileHashes: string[] = [];
         for (let profile of profiles) {
-            const hash = hashValues(commentaryId, profile.id, profile.json);
+            const hash = hashCommentaryProfile(commentaryId, profile, hashText);
             profileHashes.push(hash);
             updateProfileHash.run({
                 sha256: hash,
@@ -1410,18 +1403,11 @@ export function updateCommentaryHashes(db: Database, commentaryIds: string[]) {
         }
 
         updateCommentaryHash.run({
-            sha256: hashValues(
-                commentary.id,
-                commentary.name,
-                commentary.language,
-                commentary.englishName,
-                commentary.textDirection,
-                commentary.website,
-                commentary.licenseUrl,
-                commentary.licenseNotes,
-                commentary.licenseNotice,
+            sha256: hashCommentary(
+                commentary,
                 bookHashes,
-                profileHashes
+                profileHashes,
+                hashText
             ),
             commentaryId,
         });
@@ -1760,11 +1746,11 @@ export function updateDatasetHashes(db: Database, datasetIds: string[]) {
 
             const chapterHashes: string[] = [];
             for (let chapter of chapters) {
-                const hash = hashValues(
+                const hash = hashDatasetChapter(
                     datasetId,
                     book.id,
-                    chapter.number,
-                    chapter.json
+                    chapter,
+                    hashText
                 );
                 chapterHashes.push(hash);
                 updateChapterHash.run({
@@ -1775,12 +1761,11 @@ export function updateDatasetHashes(db: Database, datasetIds: string[]) {
                 });
             }
 
-            const bookHash = hashValues(
+            const bookHash = hashDatasetBook(
                 datasetId,
-                book.id,
-                book.order,
-                book.numberOfChapters,
-                chapterHashes
+                book,
+                chapterHashes,
+                hashText
             );
             bookHashes.push(bookHash);
             updateBookHash.run({
@@ -1798,12 +1783,7 @@ export function updateDatasetHashes(db: Database, datasetIds: string[]) {
 
         const entityHashes: string[] = [];
         for (let entity of entities) {
-            const hash = hashValues(
-                datasetId,
-                entity.type,
-                entity.id,
-                entity.json
-            );
+            const hash = hashDatasetEntity(datasetId, entity, hashText);
             entityHashes.push(hash);
             updateEntityHash.run({
                 sha256: hash,
@@ -1814,18 +1794,7 @@ export function updateDatasetHashes(db: Database, datasetIds: string[]) {
         }
 
         updateDatasetHash.run({
-            sha256: hashValues(
-                dataset.id,
-                dataset.name,
-                dataset.language,
-                dataset.englishName,
-                dataset.textDirection,
-                dataset.website,
-                dataset.licenseUrl,
-                dataset.licenseNotes,
-                bookHashes,
-                entityHashes
-            ),
+            sha256: hashDataset(dataset, bookHashes, entityHashes, hashText),
             datasetId,
         });
     });
@@ -1955,6 +1924,8 @@ export interface SerializedFile {
 
 /**
  * Loads the datasets from the database in a series of batches.
+ * The items include database fields that aren't part of the API,
+ * so use prepareDatasetForPublishing() before generating API files from them.
  * @param db The database.
  * @param perBatch The number of translations to load per batch.
  * @param translationsToLoad The list of translations/commentaries to load. If not provided, all translations will be loaded.
@@ -2045,6 +2016,7 @@ export async function* loadTranslationDatasets(
         for (let translation of translations) {
             const datasetTranslation: DatasetTranslation = {
                 ...translation,
+                sha256: translation.sha256 ?? undefined,
                 shortName: translation.shortName!,
                 textDirection: translation.textDirection! as any,
                 license: translation.license
@@ -2143,6 +2115,7 @@ export async function* loadTranslationDatasets(
 
                 const datasetBook: DatasetTranslationBook = {
                     ...book,
+                    sha256: book.sha256 ?? undefined,
                     id: book.id as BookId,
                     chapters: bookChapters,
                     shortName: book.shortName ?? undefined,
@@ -2224,6 +2197,7 @@ export async function* loadCommentaryDatasets(
         for (let commentary of commentaries) {
             const datasetCommentary: DatasetCommentary = {
                 ...commentary,
+                sha256: commentary.sha256 ?? undefined,
                 textDirection: commentary.textDirection! as any,
                 books: [],
                 profiles: [],
@@ -2260,6 +2234,7 @@ export async function* loadCommentaryDatasets(
 
                 const datasetBook: DatasetCommentaryBook = {
                     ...book,
+                    sha256: book.sha256 ?? undefined,
                     id: book.id as BookId,
                     introduction: book.introduction ?? undefined,
                     introductionSummary: book.introductionSummary ?? undefined,
@@ -2345,6 +2320,7 @@ export async function* loadDatasetDatasets(
         for (let dataset of datasets) {
             const datasetDataset: DatasetDataset = {
                 ...dataset,
+                sha256: dataset.sha256 ?? undefined,
                 textDirection: dataset.textDirection! as any,
                 books: [],
             };
@@ -2371,25 +2347,12 @@ export async function* loadDatasetDatasets(
                 });
 
                 const bookChapters: DatasetBookChapter[] = chapters.map(
-                    (chapter) => {
-                        const bookChapter: DatasetBookChapter = {
-                            chapter: JSON.parse(chapter.json),
-                        };
-
-                        for (let verse of bookChapter.chapter.content) {
-                            if ('references' in verse) {
-                                verse.references.sort(
-                                    (a, b) => b.score - a.score
-                                );
-                            }
-                        }
-
-                        return bookChapter;
-                    }
+                    (chapter) => ({ chapter: JSON.parse(chapter.json) })
                 );
 
                 const datasetBook: DatasetDatasetBook = {
                     ...book,
+                    sha256: book.sha256 ?? undefined,
                     id: book.id as BookId,
                     chapters: bookChapters,
                 };
@@ -2461,6 +2424,17 @@ export function serializeFilesFromDatabase(
 }
 
 /**
+ * Prepares each of the given datasets for publishing (see prepareDatasetForPublishing()).
+ */
+async function* prepareDatasets(
+    datasets: AsyncIterable<DatasetOutput>
+): AsyncGenerator<DatasetOutput> {
+    for await (let dataset of datasets) {
+        yield prepareDatasetForPublishing(dataset, hashText);
+    }
+}
+
+/**
  * Generates and serializes the API files for the given datasets.
  * Yields each batch of serialized files.
  *
@@ -2472,7 +2446,7 @@ export function serializeDatasets(
     options: SerializeApiOptions = {}
 ): AsyncGenerator<SerializedFile[]> {
     return serializeOutputFiles(
-        generateOutputFilesFromDatasets(datasets, {
+        generateOutputFilesFromDatasets(prepareDatasets(datasets), {
             getEnglishName: getEnglishName,
             getNativeName: getNativeName,
             ...options,

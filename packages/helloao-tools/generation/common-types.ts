@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BookIdSchema, VerseRef, VerseRefSchema } from '../utils.js';
+import { BookIdSchema, VerseRefSchema } from '../utils.js';
 
 /**
  * Defines an interface that contains information about a input file.
@@ -256,6 +256,15 @@ export const TranslationSchema = z.object({
         description:
             'The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.',
     }),
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
+    }),
 });
 
 export type Translation = z.infer<typeof TranslationSchema>;
@@ -301,6 +310,14 @@ export const CommentarySchema = z.object({
     }),
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    licenseNotice: z.string().nullable().optional().meta({
+        description:
+            'The notice that should be displayed when displaying content from the commentary.',
+    }),
+
+    /**
      * The english name for the commentary.
      */
     englishName: z.string().meta({
@@ -323,6 +340,15 @@ export const CommentarySchema = z.object({
     textDirection: z.enum(['ltr', 'rtl']).meta({
         description:
             'The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.',
+    }),
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
     }),
 });
 
@@ -385,6 +411,15 @@ export const DatasetSchema = z.object({
     textDirection: z.enum(['ltr', 'rtl']).meta({
         description: 'The direction that the language is written in.',
     }),
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
+    }),
 });
 
 export type Dataset = z.infer<typeof DatasetSchema>;
@@ -444,6 +479,15 @@ export const TranslationBookSchema = z
          */
         isApocryphal: z.boolean().optional().meta({
             description: 'Whether the book is an apocryphal book.',
+        }),
+
+        /**
+         * The SHA-256 hash (lowercase hex) of the book and everything in it.
+         * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+         */
+        sha256: z.string().optional().meta({
+            description:
+                'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
         }),
     })
     .meta({
@@ -511,6 +555,15 @@ export const CommentaryBookSchema = z
         order: z.number().meta({
             description: 'The order of the book in the Bible.',
         }),
+
+        /**
+         * The SHA-256 hash (lowercase hex) of the book and everything in it.
+         * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+         */
+        sha256: z.string().optional().meta({
+            description:
+                'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
+        }),
     })
     .meta({
         id: 'CommentaryBook',
@@ -535,6 +588,15 @@ export const DatasetBookSchema = z
          */
         order: z.number().meta({
             description: 'The order of the book in the Bible.',
+        }),
+
+        /**
+         * The SHA-256 hash (lowercase hex) of the book and everything in it.
+         * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+         */
+        sha256: z.string().optional().meta({
+            description:
+                'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
         }),
     })
     .meta({

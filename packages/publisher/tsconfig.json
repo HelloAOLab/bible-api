@@ -1,0 +1,26 @@
+{
+    // The Worker and its tests. Node types are left out, so using an API that Workers don't have fails to compile.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "target": "ES2024",
+        "lib": ["ES2024", "ESNext.Disposable"],
+        "types": [],
+        // The compiled types, because the sources of the tools are not written for these strict settings.
+        // The bundler finds nothing there, and uses the sources.
+        "paths": {
+            "@helloao/tools/*": [
+                "../helloao-tools/dist/types/*",
+                "../helloao-tools/*"
+            ]
+        },
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "noImplicitOverride": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUnusedLocals": true,
+        "verbatimModuleSyntax": true
+    },
+    "include": ["src", "test", "worker-configuration.d.ts"],
+    "exclude": ["test/global-setup.ts"]
+}

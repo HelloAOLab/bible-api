@@ -1,0 +1,349 @@
+import type { DatasetTranslationBook } from '@helloao/tools/generation/dataset.js';
+import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
+import type { z } from 'zod';
+import type {
+    BookDiffSchema,
+    DiffAgainstSchema,
+    RevisionDiffSchema,
+} from '../api-schemas.js';
+import { revisions } from '../db/schema.js';
+import { PublisherError } from '../errors.js';
+import type { RevisionId } from '../ids.js';
+import { loadBooks } from '../imports/parsed-files.js';
+import type { ReportBook } from '../imports/report.js';
+import { authorizeFor } from '../policy.js';
+import type { BuildSource } from '../publishing/build.js';
+import { getBuildSource } from '../publishing/publish.js';
+import { mapConcurrently } from '../storage/streams.js';
+import { describeVerse, diffChapters } from './chapter-diff.js';
+import type { ServiceContext } from './context.js';
+import { findRevision, type Revision } from './revisions.js';
+
+export type RevisionDiff = z.infer<typeof RevisionDiffSchema>;
+type BookDetails = z.infer<typeof BookDiffSchema>;
+type Counts = RevisionDiff['chapters'];
+
+/** Each book is in memory twice. */
+const BOOKS_AT_ONCE = 4;
+const MAX_CHANGED_VERSES = 100;
+
+interface Side {
+    revision: Revision;
+    source: BuildSource;
+}
+
+type Against = z.infer<typeof DiffAgainstSchema>;
+type ComparedWith = RevisionDiff['comparedWith'];
+
+/** Finds out what publishing a revision would change, or what is different from the version before it. */
+export async function diffRevision(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    against: Against = 'live'
+): Promise<RevisionDiff> {
+    const { before, after, comparedWith, resource } = await getSides(
+        ctx,
+        revisionId,
+        against
+    );
+    const [metadata, books] = await Promise.all([
+        diffMetadata(before, after),
+        diffBooks(ctx.staging, before, after),
+    ]);
+    return {
+        revisionId,
+        comparedWith,
+        base: describeBase(before),
+        liveRevisionId: resource.liveRevisionId,
+        metadata,
+        books: books.map(({ changedVerses, ...book }) => book),
+        chapters: sum(books.map((b) => b.chapters)),
+        verses: sum(books.map((b) => b.verses)),
+        changedVerses: books
+            .flatMap((b) => b.changedVerses)
+            .slice(0, MAX_CHANGED_VERSES),
+    };
+}
+
+/** Finds every difference in one book, with the text before and after. */
+export async function diffRevisionBook(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    bookId: string,
+    against: Against = 'live'
+): Promise<BookDetails> {
+    const { before, after, comparedWith } = await getSides(
+        ctx,
+        revisionId,
+        against
+    );
+    const a = booksOf(before).get(bookId);
+    const b = booksOf(after).get(bookId);
+    if (!a && !b) {
+        throw new PublisherError({ code: 'not_found', what: 'book' });
+    }
+    const result = {
+        revisionId,
+        comparedWith,
+        base: describeBase(before),
+        bookId,
+        fields: [],
+        chapters: [],
+    };
+    if (!before || !a || !b) {
+        return { ...result, change: b ? 'added' : 'removed' };
+    }
+    if (a.sha256 === b.sha256) {
+        return { ...result, change: null };
+    }
+    const [old, current] = await Promise.all([
+        loadBook(ctx.staging, before, bookId),
+        loadBook(ctx.staging, after, bookId),
+    ]);
+    return {
+        ...result,
+        change: 'changed',
+        fields: diffFields(fieldsOf(old), fieldsOf(current)),
+        chapters: diffChapters(old, current),
+    };
+}
+
+/** What people can change about a book. The hash says no more than that something is different. */
+const fieldsOf = (book: DatasetTranslationBook) => ({
+    ...book,
+    chapters: undefined,
+    sha256: undefined,
+});
+
+const describeBase = (side: Side | null): RevisionDiff['base'] =>
+    side && { revisionId: side.revision.id, number: side.revision.number };
+
+async function getSides(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    against: Against
+) {
+    const { revision, resource } = await findRevision(ctx.db, revisionId);
+    authorizeFor(ctx.principal, 'resource.read_draft', resource);
+    const after = toSide(ctx, revision);
+    if (!after) {
+        throw new PublisherError({ code: 'not_publishable' });
+    }
+    const before =
+        against === 'previous'
+            ? await getPrevious(ctx, revision)
+            : await getLive(ctx, resource.liveRevisionId);
+    const comparedWith: ComparedWith = before
+        ? `${against}_revision`
+        : against === 'live' && resource.status === 'published'
+          ? 'unknown'
+          : 'nothing';
+    return { before, after, comparedWith, resource };
+}
+
+function toSide(ctx: ServiceContext, revision: Revision): Side | null {
+    const source = getBuildSource(revision, ctx.sources, ctx.db);
+    return source && { revision, source };
+}
+
+async function getLive(
+    ctx: ServiceContext,
+    revisionId: RevisionId | null
+): Promise<Side | null> {
+    return revisionId
+        ? toSide(ctx, (await findRevision(ctx.db, revisionId)).revision)
+        : null;
+}
+
+/** Gets the last version before this one that can still be read. Ones with errors, for example, can't. */
+async function getPrevious(
+    ctx: ServiceContext,
+    { kind, resourceId, number }: Revision
+): Promise<Side | null> {
+    const [previous] = await ctx.db
+        .select()
+        .from(revisions)
+        .where(
+            and(
+                eq(revisions.kind, kind),
+                eq(revisions.resourceId, resourceId),
+                lt(revisions.number, number),
+                isNotNull(revisions.contentSha256),
+                isNotNull(revisions.parsedBooks)
+            )
+        )
+        .orderBy(desc(revisions.number))
+        .limit(1);
+    return previous ? toSide(ctx, previous) : null;
+}
+
+async function diffMetadata(
+    before: Side | null,
+    after: Side
+): Promise<RevisionDiff['metadata']> {
+    const [old, current] = await Promise.all([
+        before?.source.readMetadata(),
+        after.source.readMetadata(),
+    ]);
+    return diffFields(old ?? {}, current);
+}
+
+function diffFields(before: object, after: object): RevisionDiff['metadata'] {
+    const old = new Map<string, unknown>(Object.entries(before));
+    const current = new Map<string, unknown>(Object.entries(after));
+    return [...new Set([...old.keys(), ...current.keys()])].flatMap((field) => {
+        const change = {
+            field,
+            before: old.get(field) ?? null,
+            after: current.get(field) ?? null,
+        };
+        return JSON.stringify(change.before) === JSON.stringify(change.after)
+            ? []
+            : [change];
+    });
+}
+
+type BookDiff = RevisionDiff['books'][number] & { changedVerses: string[] };
+
+async function diffBooks(
+    staging: R2Bucket,
+    before: Side | null,
+    after: Side
+): Promise<BookDiff[]> {
+    const old = booksOf(before);
+    const current = booksOf(after);
+    const ids = [...new Set([...current.keys(), ...old.keys()])];
+    const diffs: (BookDiff | null)[] = ids.map(() => null);
+    await mapConcurrently(ids, BOOKS_AT_ONCE, async (id) => {
+        const a = old.get(id);
+        const b = current.get(id);
+        if (a?.sha256 === b?.sha256) {
+            return;
+        }
+        const name = (b ?? a)?.name ?? id;
+        diffs[ids.indexOf(id)] =
+            before && a && b
+                ? {
+                      id,
+                      name,
+                      change: 'changed',
+                      ...diffContents(
+                          await loadBook(staging, before, id),
+                          await loadBook(staging, after, id)
+                      ),
+                  }
+                : {
+                      id,
+                      name,
+                      change: b ? 'added' : 'removed',
+                      chapters: count(a?.chapters, b?.chapters),
+                      verses: count(a?.verses, b?.verses),
+                      changedVerses: [],
+                  };
+    });
+    return diffs.filter((d) => d !== null);
+}
+
+const booksOf = (side: Side | null): Map<string, ReportBook> =>
+    new Map((side?.revision.report?.books ?? []).map((b) => [b.id, b]));
+
+const count = (removed = 0, added = 0): Counts => ({
+    added,
+    changed: 0,
+    removed,
+});
+
+const sum = (all: Counts[]): Counts =>
+    all.reduce(
+        (a, b) => ({
+            added: a.added + b.added,
+            changed: a.changed + b.changed,
+            removed: a.removed + b.removed,
+        }),
+        count()
+    );
+
+async function loadBook(
+    staging: R2Bucket,
+    { source }: Side,
+    id: string
+): Promise<DatasetTranslationBook> {
+    const key = source.parsedBooks.find((b) => b.bookId === id)?.key;
+    const book =
+        key && (await loadBooks(staging, key)).find((b) => b.id === id);
+    if (!book) {
+        throw new Error(`There is no parsed ${id} of ${source.revisionId}`);
+    }
+    return book;
+}
+
+/** Compares two versions of a book. Headings and footnotes only count as a change of their chapter. */
+export function diffContents(
+    before: DatasetTranslationBook,
+    after: DatasetTranslationBook
+): Pick<BookDiff, 'chapters' | 'verses' | 'changedVerses'> {
+    const chapters = compare(chaptersOf(before), chaptersOf(after));
+    const changed = new Set(chapters.changes);
+    const verses = compare(versesOf(before, changed), versesOf(after, changed));
+    return {
+        chapters: chapters.counts,
+        verses: verses.counts,
+        changedVerses: verses.changes.map((v) => `${after.id} ${v}`),
+    };
+}
+
+const chaptersOf = (book: DatasetTranslationBook) =>
+    new Map(
+        book.chapters.map(({ chapter }) => [
+            String(chapter.number),
+            JSON.stringify(chapter),
+        ])
+    );
+
+const versesOf = (
+    book: DatasetTranslationBook,
+    chapters: ReadonlySet<string>
+) =>
+    new Map(
+        book.chapters
+            .filter(({ chapter }) => chapters.has(String(chapter.number)))
+            .flatMap(({ chapter }) =>
+                chapter.content.flatMap((c) =>
+                    c.type === 'verse'
+                        ? [
+                              [
+                                  `${chapter.number}:${c.number}`,
+                                  // Not its JSON, because that has the numbers of the footnotes, which depend on the
+                                  // verses before it.
+                                  JSON.stringify(describeVerse(c.content)),
+                              ] as const,
+                          ]
+                        : []
+                )
+            )
+    );
+
+function compare(
+    before: ReadonlyMap<string, string>,
+    after: ReadonlyMap<string, string>
+) {
+    const counts = count();
+    const changes: string[] = [];
+    for (const [key, value] of after) {
+        if (!before.has(key)) {
+            counts.added += 1;
+        } else if (before.get(key) !== value) {
+            counts.changed += 1;
+        } else {
+            continue;
+        }
+        changes.push(key);
+    }
+    for (const key of before.keys()) {
+        if (!after.has(key)) {
+            counts.removed += 1;
+            changes.push(key);
+        }
+    }
+    return { counts, changes };
+}

@@ -1,0 +1,25 @@
+const KB = 1024;
+const MB = 1024 * KB;
+
+/** The limits on uploads. Errors name the limit that was exceeded. */
+export const LIMITS = {
+    /** One file. They are parsed in memory, and a Worker has 128 MB. Real books are at most about 2 MB. */
+    file_size: 10 * MB,
+    /** One file that is sent through the API instead of to a presigned URL. */
+    inline_file_size: 5 * MB,
+    /** All files of a revision. */
+    revision_size: 500 * MB,
+    /** The number of files of a revision, or entries of an archive. */
+    file_count: 2000,
+    /** The number of files of a revision that have to be parsed. */
+    source_file_count: 400,
+    /** What an import from a URL downloads. */
+    download_size: 200 * MB,
+    /** What an archive expands to. */
+    expanded_size: 1024 * MB,
+} as const;
+
+export type LimitName = keyof typeof LIMITS;
+
+export const DOWNLOAD_TIMEOUT_MS = 20_000;
+export const UPLOAD_URL_LIFETIME_S = 15 * 60;
