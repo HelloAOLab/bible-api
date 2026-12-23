@@ -19,6 +19,7 @@ import OpenEcosystemLayout from './layouts/OpenEcosystemLayout.vue';
 import PrivacyLayout from './layouts/PrivacyLayout.vue';
 import SupportLayout from './layouts/SupportLayout.vue';
 import TermsLayout from './layouts/TermsLayout.vue';
+import { reloadOnMissingChunk } from './reloadOnMissingChunk';
 
 // Let a page set its full <title> through a `headTitle` frontmatter field,
 // instead of the default "<page title> | <site title>".
@@ -73,6 +74,8 @@ export default defineClientConfig({
         if (__VUEPRESS_SSR__) {
             return;
         }
+        reloadOnMissingChunk(router);
+
         // The links that seed-bible/referenceCodeLinks.mjs adds inside code
         // blocks are plain <a> tags, which the router doesn't see, so they
         // would reload the whole site. Send them through the router instead,

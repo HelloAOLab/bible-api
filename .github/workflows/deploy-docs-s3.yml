@@ -18,9 +18,11 @@ name: Deploy Docs to S3
 #
 # 1. Builds the docs into build/docs.
 # 2. Authenticates to AWS with GitHub's OIDC token (no long-lived AWS keys).
-# 3. Syncs build/docs to s3://$AWS_S3_BUCKET/docs (deleting removed files) and
-#    copies docs/site-root/robots.txt and llms.txt to the root of the bucket.
+# 3. Syncs build/docs to s3://$AWS_S3_BUCKET/docs (deleting removed files,
+#    except old bundles in assets/) and copies docs/site-root/robots.txt and
+#    llms.txt to the root of the bucket.
 # 4. Invalidates /docs/* (and /robots.txt and /llms.txt) on $AWS_CLOUDFRONT_DISTRIBUTION.
+# 5. Deletes bundles in docs/assets that were replaced more than 30 days ago.
 #
 # Configure these as repository (or `docs-s3` environment) variables or secrets:
 #   - AWS_ROLE_ARN:                ARN of the IAM role to assume through OIDC
@@ -177,8 +179,8 @@ jobs:
 
                   # Hashed, immutable bundles first, so the new HTML never
                   # references an asset that is not uploaded yet. Old bundles
-                  # are kept until the HTML is replaced (pruned below) so
-                  # visitors mid-load on the previous version don't break.
+                  # stay up for a while (see "Prune old bundles" below), so
+                  # tabs still open on an older version don't break.
                   aws s3 sync ./build/docs/assets "$dest/assets" \
                       --no-progress \
                       --cache-control "public, max-age=31536000, immutable"
@@ -200,12 +202,6 @@ jobs:
                       --delete \
                       --exclude "assets/*" \
                       --cache-control "public, max-age=0, must-revalidate"
-
-                  # Prune bundles the new build no longer references.
-                  aws s3 sync ./build/docs/assets "$dest/assets" \
-                      --no-progress \
-                      --delete \
-                      --cache-control "public, max-age=31536000, immutable"
 
                   aws s3 cp ./docs/site-root/robots.txt "s3://$AWS_S3_BUCKET/robots.txt" \
                       --no-progress \
@@ -232,3 +228,7 @@ jobs:
                       --distribution-id "$AWS_CLOUDFRONT_DISTRIBUTION" \
                       --id "$id"
                   echo "Deployed ${DEPLOY_SHA:0:7} to s3://$AWS_S3_BUCKET/docs and invalidated /docs/* on $AWS_CLOUDFRONT_DISTRIBUTION (invalidation $id)." >> "$GITHUB_STEP_SUMMARY"
+
+            # Last, so a failure here doesn't hold back the new version.
+            - name: Prune old bundles
+              run: node docs/cloudfront/prune-assets.ts ./build/docs/assets
