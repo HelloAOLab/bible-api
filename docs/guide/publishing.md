@@ -59,7 +59,7 @@ Then fill in the details and choose **Save details**:
 | Name                   | The name in the language of the translation                                                                        |
 | Name in English        | The name that people who search in English would look for                                                          |
 | Short name             | An abbreviation, such as BSB                                                                                       |
-| Language               | The code of the language, such as `eng`                                                                            |
+| Language               | Search for it by its name or its code, and choose it from the list                                                 |
 | Direction of the text  | Right to left for languages such as Arabic and Hebrew                                                              |
 | Website                | Where people can learn more about the translation                                                                  |
 | License                | If it's a common one, choose it. Apps use this to find out what they can do. If you aren't sure, leave it as it is |

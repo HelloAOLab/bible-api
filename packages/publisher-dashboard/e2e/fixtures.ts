@@ -124,7 +124,6 @@ export const DETAILS = {
     Name: 'Berean Standard Bible',
     'Name in English': 'Berean Standard Bible',
     'Short name': 'BSB',
-    Language: 'eng',
     Website: 'https://berean.bible',
     'Address of the license': 'https://berean.bible/licensing.htm',
 } as const;
@@ -133,6 +132,10 @@ export async function fillInDetails(page: Page) {
     for (const [label, value] of Object.entries(DETAILS)) {
         await page.getByLabel(label, { exact: true }).fill(value);
     }
+    await page.getByRole('combobox', { name: 'Language' }).fill('english');
+    await page
+        .getByRole('option', { name: 'English eng', exact: true })
+        .click();
     await page
         .getByLabel('License', { exact: true })
         .selectOption('Public domain, CC0');
@@ -163,11 +166,13 @@ export const bsbFiles = () =>
         }));
 
 /** Looks for problems for people with disabilities, in the light and the dark colors. */
-export async function checkAccessibility(page: Page) {
+export async function checkAccessibility(page: Page, part = 'html') {
     for (const colorScheme of ['light', 'dark'] as const) {
         // Without animations, because colors that are still changing can have too little contrast.
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-        const { violations } = await new AxeBuilder({ page }).analyze();
+        const { violations } = await new AxeBuilder({ page })
+            .include(part)
+            .analyze();
         expect(
             violations
                 .filter(

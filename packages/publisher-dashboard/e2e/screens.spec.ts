@@ -138,7 +138,10 @@ test('a translation can be published with only the keyboard', async ({
     const id = newId();
 
     /** Presses Tab until something with this name has the focus. */
-    const tabTo = async (role: 'link' | 'button' | 'textbox', name: string) => {
+    const tabTo = async (
+        role: 'link' | 'button' | 'textbox' | 'combobox',
+        name: string
+    ) => {
         const target = page.getByRole(role, { name, exact: true });
         await expect(target.first()).toBeVisible({ timeout: 30_000 });
         for (let i = 0; i < 80; i += 1) {
@@ -181,7 +184,17 @@ test('a translation can be published with only the keyboard', async ({
     await type('Name', 'Test');
     await type('Name in English', 'Test');
     await type('Short name', 'TST');
-    await type('Language', 'eng');
+    await tabTo('combobox', 'Language');
+    await page.keyboard.type('eng');
+    await expect(
+        page.getByRole('option', { name: 'English eng', exact: true })
+    ).toHaveAttribute('data-highlighted');
+    // While the list is open, the rest is hidden from screen readers. Leaving the list closes it.
+    await checkAccessibility(page, '[data-slot=combobox-content]');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue(
+        'English (eng)'
+    );
     await type('Website', 'https://example.org');
     await type('Address of the license', 'https://example.org/license');
     await page.keyboard.press('Enter');
@@ -317,6 +330,9 @@ test('mistakes are explained, and can be fixed in a new version', async ({
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
         'Old name'
     );
+    await page.getByRole('combobox', { name: 'Language' }).fill('arab');
+    await expect(page.getByRole('option', { name: /arb/ })).toBeVisible();
+    await page.keyboard.press('Escape');
     await fillInDetails(page);
     await page.getByRole('button', { name: 'Check the files' }).click();
     await expect(page.getByText('Save the details first.')).toBeVisible();

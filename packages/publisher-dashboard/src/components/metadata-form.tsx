@@ -151,9 +151,9 @@ export function MetadataForm({
                 </form.AppField>
                 <form.AppField name="language">
                     {(field) => (
-                        <field.TextField
+                        <field.LanguageField
                             label="Language"
-                            hint="The code of the language, such as “eng” for English"
+                            suggested={resourceId.split('_')[0]}
                         />
                     )}
                 </form.AppField>

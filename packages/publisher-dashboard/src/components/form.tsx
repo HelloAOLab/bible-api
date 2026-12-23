@@ -4,7 +4,7 @@ import {
     revalidateLogic,
 } from '@tanstack/react-form';
 import { cn } from 'cn';
-import { useId, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Field,
@@ -16,12 +16,26 @@ import {
     FieldLegend,
     FieldSet,
 } from '@/components/ui/field';
+import {
+    Combobox,
+    ComboboxContent,
+    ComboboxEmpty,
+    ComboboxInput,
+    ComboboxItem,
+    ComboboxList,
+} from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import {
     NativeSelect,
     NativeSelectOption,
 } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import {
+    findLanguages,
+    getLanguage,
+    labelOf,
+    type Language,
+} from '../lib/languages.js';
 import { Button } from './action.js';
 
 const { fieldContext, formContext, useFieldContext, useFormContext } =
@@ -142,6 +156,85 @@ function SelectField({
                     </NativeSelectOption>
                 ))}
             </NativeSelect>
+            {notes}
+        </Field>
+    );
+}
+
+/** More of them would be slow, and nobody reads that many. */
+const LANGUAGES_SHOWN = 50;
+
+/** Chooses a language by its name or its code. The value is the code. */
+function LanguageField({
+    label,
+    hint,
+    suggested,
+}: FieldProps & {
+    /** The code of the language that comes first until people search. */
+    suggested?: string | undefined;
+}) {
+    const { field, inputProps, notes } = useField<string>(hint);
+    const { name: _, onBlur, ...props } = inputProps;
+    const { value } = field.state;
+    const selected = useMemo(
+        () => (value ? getLanguage(value) : null),
+        [value]
+    );
+    const [text, setText] = useState('');
+    // The input has the name of the chosen language until people type something else.
+    const query = selected && text === labelOf(selected) ? '' : text;
+    const languages = useMemo(() => {
+        const found = findLanguages(query, LANGUAGES_SHOWN);
+        const first = query ? null : (selected ?? getLanguage(suggested ?? ''));
+        return first?.name
+            ? [first, ...found.filter((l) => l !== first)]
+            : found;
+    }, [query, selected, suggested]);
+    return (
+        <Field data-invalid={props['aria-invalid']}>
+            <FieldLabel htmlFor={props.id}>{label}</FieldLabel>
+            <Combobox<Language>
+                filteredItems={languages}
+                value={selected}
+                onValueChange={(language) => {
+                    field.handleChange(language?.code ?? '');
+                }}
+                onInputValueChange={setText}
+                itemToStringLabel={labelOf}
+                autoHighlight
+            >
+                <ComboboxInput
+                    {...props}
+                    className="w-full"
+                    placeholder="Search by name or code"
+                    onBlur={onBlur}
+                />
+                <ComboboxContent>
+                    <ComboboxEmpty>
+                        No language has this name or code.
+                    </ComboboxEmpty>
+                    <ComboboxList>
+                        {(language: Language) => (
+                            <ComboboxItem key={language.code} value={language}>
+                                <span>
+                                    {language.name || language.code}
+                                    {language.ownName && (
+                                        <>
+                                            {' '}
+                                            <bdi className="text-muted-foreground">
+                                                {language.ownName}
+                                            </bdi>
+                                        </>
+                                    )}
+                                </span>
+                                <span className="ms-auto text-muted-foreground">
+                                    {language.code}
+                                </span>
+                            </ComboboxItem>
+                        )}
+                    </ComboboxList>
+                </ComboboxContent>
+            </Combobox>
             {notes}
         </Field>
     );
@@ -276,6 +369,7 @@ export const { useAppForm } = createFormHook({
     fieldComponents: {
         TextField,
         SelectField,
+        LanguageField,
         CheckboxField,
         CheckboxesField,
     },
