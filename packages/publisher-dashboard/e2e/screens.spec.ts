@@ -301,8 +301,25 @@ test('mistakes are explained, and can be fixed in a new version', async ({
         'Berean Standard Bible'
     );
     await page.getByRole('button', { name: 'Remove 01.usfm' }).click();
+    await expect(page.getByRole('row', { name: /01\.usfm/ })).toBeHidden();
+
+    // Nothing can be checked while a file is still being uploaded.
+    let finishUpload = () => {};
+    const isFinishing = new Promise<void>((resolve) => {
+        finishUpload = resolve;
+    });
+    await page.route('**/upload-urls', async (route) => {
+        await isFinishing;
+        await route.continue();
+    });
     await page.getByLabel('Add files').setInputFiles(book('GEN', ['Text']));
-    await expect(page.getByText('2 files')).toBeVisible();
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(
+        page.getByText('Wait until the files have been added.')
+    ).toBeVisible();
+    finishUpload();
+    await expect(page.getByRole('row', { name: /GEN\.usfm/ })).toBeVisible();
+    await expect(page.getByText('1 file was added')).toBeVisible();
     await checkFiles(page);
     await expect(
         page.getByText('1 book, 1 chapter and 1 verse are ready.')

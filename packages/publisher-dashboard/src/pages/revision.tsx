@@ -74,6 +74,13 @@ export function RevisionPage({ revisionId }: { revisionId: string }) {
 }
 
 const METADATA = 'metadata.json';
+const UPLOAD = ['upload'];
+/** The keys of everything that changes the files. The API client uses the method and the path. */
+const FILE_CHANGES = [
+    UPLOAD,
+    ['delete', '/v1/revisions/{revisionId}/files/{path}'],
+    ['post', '/v1/revisions/{revisionId}/import-url'],
+];
 const isSource = (path: string) =>
     path !== METADATA && /\.(usfm|usx|codex|json)$/i.test(path);
 
@@ -88,13 +95,19 @@ function Editor({ details: { revision, files } }: { details: Details }) {
     const hasMetadata = files.some((f) => f.path === METADATA);
 
     const check = () => {
-        const problem = unsaved
-            ? 'Save the details first.'
-            : !hasMetadata
-              ? 'Fill in and save the details first.'
-              : !files.some((f) => isSource(f.path))
-                ? 'Add the files of the books first.'
-                : null;
+        // It would be checked without the files that are still on their way.
+        const isChanging = FILE_CHANGES.some(
+            (mutationKey) => queryClient.isMutating({ mutationKey }) > 0
+        );
+        const problem = isChanging
+            ? 'Wait until the files have been added.'
+            : unsaved
+              ? 'Save the details first.'
+              : !hasMetadata
+                ? 'Fill in and save the details first.'
+                : !files.some((f) => isSource(f.path))
+                  ? 'Add the files of the books first.'
+                  : null;
         setMissing(problem);
         if (!problem) {
             submit.mutate({ params: { path: { revisionId } } });
@@ -197,6 +210,7 @@ function Files({
         total: number;
     } | null>(null);
     const upload = useMutation({
+        mutationKey: UPLOAD,
         mutationFn: async (chosen: File[]) => {
             // It's only loaded when it's needed, because unpacking zips takes a lot of code.
             const { readFiles } = await import('../lib/read-files.js');
