@@ -1,9 +1,9 @@
 import { isUnspaced } from './tokenize.js';
 
 /**
- * The parts of a verse's content in `/api/{translation}/complete.json`.
+ * A part of the content of a verse, in a translation or a commentary.
  */
-export type VerseContent =
+export type ContentPart =
     | string
     | { text: string; poem?: number }
     | { lineBreak: true }
@@ -11,12 +11,12 @@ export type VerseContent =
     | { noteId: number };
 
 /**
- * Joins the content of a verse into plain text, without its headings and footnotes.
+ * Joins content into plain text, without its headings and footnotes.
  *
  * The API trims the whitespace around the parts, so it has to be added back. The published
  * simple format isn't used, because it joins adjacent parts without a space ("He gaveHis").
  */
-export function getVerseText(content: VerseContent[]): string {
+export function getContentText(content: ContentPart[]): string {
     let text = '';
     for (const part of content) {
         if (typeof part === 'object' && 'lineBreak' in part) {

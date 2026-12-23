@@ -2,11 +2,19 @@ import {
     buildKey,
     decodeCore,
     manifestKey,
+    type Collection,
     type Core,
     type Manifest,
 } from './format.js';
+import { getSnippet } from './passages.js';
 import { parseQuery } from './query.js';
-import { gunzip, search, type IndexStorage } from './search.js';
+import {
+    QueryTooBroadError,
+    gunzip,
+    search,
+    type IndexStorage,
+    type SearchResult,
+} from './search.js';
 
 /**
  * The parts of the R2 bucket binding that are used.
@@ -31,6 +39,13 @@ const MAX_TERMS = 32;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const MIN_WILDCARD_LENGTH = 2;
+
+/**
+ * The length of the text of commentary results, which links to the whole entry.
+ */
+const SNIPPET_LENGTH = 300;
+
+const API = 'https://bible.helloao.org/api';
 
 /**
  * How long a new build can take to be noticed.
@@ -74,22 +89,25 @@ function bucketStorage(bucket: Bucket): IndexStorage {
 
 async function getManifest(
     storage: IndexStorage,
-    translation: string
+    collection: Collection
 ): Promise<Manifest> {
-    const cached = manifests.get(translation);
+    const key = manifestKey(collection);
+    const cached = manifests.get(key);
     if (cached && cached.expires > Date.now()) {
         return cached.value;
     }
-    const data = await storage.get(manifestKey(translation));
+    const data = await storage.get(key);
     if (!data) {
-        manifests.delete(translation);
+        manifests.delete(key);
         throw new HttpError(
             404,
-            `The translation "${translation}" was not found or can't be searched.`
+            collection.kind === 'translations'
+                ? `The translation "${collection.id}" was not found or can't be searched.`
+                : `There are no commentaries in the language "${collection.id}" that can be searched.`
         );
     }
     const value: Manifest = JSON.parse(new TextDecoder().decode(data));
-    manifests.set(translation, {
+    manifests.set(key, {
         value,
         expires: Date.now() + MANIFEST_TTL_MS,
     });
@@ -98,10 +116,10 @@ async function getManifest(
 
 async function getCore(
     storage: IndexStorage,
-    translation: string,
+    collection: Collection,
     build: string
 ): Promise<Core> {
-    const key = buildKey(translation, build, 'core.bin');
+    const key = buildKey(collection, build, 'core.bin');
     const cached = cores.get(key);
     if (cached) {
         // Move it to the end, so the least recently used one is always first.
@@ -164,9 +182,49 @@ function json(body: unknown, status: number, cacheControl: string): Response {
     });
 }
 
+function formatTranslationResult(result: SearchResult) {
+    const { source, book, chapter, verse, document } = result;
+    return {
+        book: book?.id,
+        bookName: book?.name,
+        chapter,
+        verse,
+        text: document.text,
+        highlights: result.highlights,
+        score: result.score,
+        chapterApiLink: `${API}/${source.id}/${book?.id}/${chapter}.json`,
+    };
+}
+
+function formatCommentaryResult(result: SearchResult) {
+    const { source, book, chapter, verse, document } = result;
+    const { text: passage, type, profile, subject } = document;
+    let path: string;
+    if (type === 'profile') {
+        path = `profiles/${profile}.json`;
+    } else if (chapter === undefined) {
+        path = 'books.json';
+    } else {
+        path = `${book?.id}/${chapter}.json`;
+    }
+    return {
+        commentary: source,
+        type,
+        book: book?.id,
+        bookName: book?.name,
+        chapter,
+        verse,
+        profile,
+        subject,
+        ...getSnippet(passage, result.highlights, SNIPPET_LENGTH),
+        score: result.score,
+        apiLink: `${API}/c/${source.id}/${path}`,
+    };
+}
+
 async function handleSearch(
     url: URL,
-    translation: string,
+    collection: Collection,
     env: Env,
     ctx: Context
 ): Promise<Response> {
@@ -189,6 +247,16 @@ async function handleSearch(
     );
     const offset = parseInteger(url.searchParams, 'offset', 0, 0, 100_000);
     const bookId = url.searchParams.get('book')?.toUpperCase();
+    const chapter = url.searchParams.has('chapter')
+        ? parseInteger(url.searchParams, 'chapter', 0, 1, 1000)
+        : undefined;
+    if (chapter !== undefined && !bookId) {
+        throw new HttpError(400, '"chapter" can only be used with "book".');
+    }
+    const commentaryIds =
+        collection.kind === 'commentaries'
+            ? url.searchParams.get('commentary')?.split(',')
+            : undefined;
 
     const clauses = parseQuery(query);
     const terms = clauses.flatMap((c) => c.terms);
@@ -217,16 +285,18 @@ async function handleSearch(
     }
 
     const storage = bucketStorage(env.SEARCH_INDEX);
-    const { build } = await getManifest(storage, translation);
+    const { build } = await getManifest(storage, collection);
 
     // The build is part of the key, so a new build is never served old results.
-    const cacheKey = new URL(`/search/${translation}`, url.origin);
+    const cacheKey = new URL(url.pathname, url.origin);
     cacheKey.search = new URLSearchParams({
         build,
         q: query,
         limit: String(limit),
         offset: String(offset),
         book: bookId ?? '',
+        chapter: String(chapter ?? ''),
+        commentary: commentaryIds?.join() ?? '',
     }).toString();
     const cache = (caches as unknown as { default: Cache }).default;
     const cached = await cache.match(cacheKey);
@@ -234,35 +304,46 @@ async function handleSearch(
         return cached;
     }
 
-    const core = await getCore(storage, translation, build);
+    const core = await getCore(storage, collection, build);
     let book: number | undefined;
     if (bookId) {
         book = core.books.findIndex((b) => b.id === bookId);
         if (book < 0) {
-            throw new HttpError(
-                400,
-                `The book "${bookId}" is not in this translation.`
-            );
+            throw new HttpError(400, `The book "${bookId}" was not found.`);
         }
     }
+    const sources = commentaryIds?.map((id) => {
+        const index = core.sources.findIndex((s) => s.id === id);
+        if (index < 0) {
+            throw new HttpError(400, `The commentary "${id}" was not found.`);
+        }
+        return index;
+    });
 
-    const { total, results } = await search(storage, core, build, {
+    const { total, ignored, results } = await search(storage, core, build, {
         clauses,
+        sources: sources && new Set(sources),
         book,
+        chapter,
         limit,
         offset,
     });
+    const isTranslation = collection.kind === 'translations';
     const response = json(
         {
-            translation: core.translation,
+            ...(isTranslation
+                ? { translation: core.sources[0] }
+                : { language: collection.id }),
             query,
+            ignored,
             total,
             limit,
             offset,
-            results: results.map((r) => ({
-                ...r,
-                chapterApiLink: `https://bible.helloao.org/api/${translation}/${r.book}/${r.chapter}.json`,
-            })),
+            results: results.map((r) =>
+                isTranslation
+                    ? formatTranslationResult(r)
+                    : formatCommentaryResult(r)
+            ),
         },
         200,
         'public, max-age=3600'
@@ -278,16 +359,31 @@ export default {
                 throw new HttpError(405, 'Only GET requests are supported.');
             }
             const url = new URL(request.url);
-            const match = /^\/search\/([A-Za-z0-9_-]{1,64})$/.exec(
-                url.pathname
-            );
+            const match =
+                /^\/search\/(commentaries\/)?([A-Za-z0-9_-]{1,64})$/.exec(
+                    url.pathname
+                );
             if (!match) {
-                throw new HttpError(404, 'Use /search/{translation}?q={query}');
+                throw new HttpError(
+                    404,
+                    'Use /search/{translation}?q={query} or /search/commentaries/{language}?q={query}'
+                );
             }
-            return await handleSearch(url, match[1], env, ctx);
+            const collection: Collection = {
+                kind: match[1] ? 'commentaries' : 'translations',
+                id: match[2],
+            };
+            return await handleSearch(url, collection, env, ctx);
         } catch (err) {
             if (err instanceof HttpError) {
                 return json({ error: err.message }, err.status, 'no-store');
+            }
+            if (err instanceof QueryTooBroadError) {
+                return json(
+                    { error: '"q" matches too much. Use more specific words.' },
+                    400,
+                    'no-store'
+                );
             }
             console.error(err);
             return json({ error: 'Internal error.' }, 500, 'no-store');

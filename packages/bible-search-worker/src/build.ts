@@ -1,164 +1,214 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import {
-    VERSES_PER_CHUNK,
+    NONE,
     buildKey,
     encodeCore,
-    encodePostings,
     manifestKey,
+    type Collection,
     type Manifest,
-    type Postings,
+    type Source,
+    type StoredDocument,
 } from './format.js';
+import { PostingsWriter } from './postings.js';
 import { tokenize } from './tokenize.js';
-import { getVerseText, type VerseContent } from './verse-text.js';
-
-/**
- * The parts of `/api/{translation}/complete.json` that are indexed.
- */
-export interface CompleteTranslation {
-    translation: {
-        id: string;
-        name: string;
-        language: string;
-        textDirection: string;
-    };
-    books: {
-        id: string;
-        name: string;
-        chapters: {
-            chapter: {
-                number: number;
-                content: { type: string; number?: number; content?: unknown }[];
-            };
-        }[];
-    }[];
-}
 
 export interface IndexFile {
     key: string;
     data: Uint8Array;
 }
 
-/**
- * Builds the search index of a translation.
- * The manifest is last, so that uploading the files in order never publishes an incomplete build.
- */
-export function buildIndex(input: CompleteTranslation): {
+export interface BuiltIndex {
     manifest: Manifest;
+
+    /**
+     * The manifest is last, so that uploading the files in order never publishes an incomplete
+     * build.
+     */
     files: IndexFile[];
-} {
-    const { id, name, language, textDirection } = input.translation;
-    const texts: string[] = [];
-    const verseBooks: number[] = [];
-    const verseChapters: number[] = [];
-    const verseNumbers: number[] = [];
-    const verseLengths: number[] = [];
-    const index = new Map<string, Postings>();
+}
 
-    input.books.forEach((book, bookIndex) => {
-        for (const { chapter } of book.chapters) {
-            for (const item of chapter.content) {
-                if (item.type !== 'verse') {
-                    continue;
-                }
-                const text = getVerseText(item.content as VerseContent[]);
-                if (!text) {
-                    continue;
-                }
-                const verse = texts.length;
-                const tokens = tokenize(text);
-                texts.push(text);
-                verseBooks.push(bookIndex);
-                verseChapters.push(chapter.number);
-                verseNumbers.push(item.number!);
-                verseLengths.push(tokens.length);
+/**
+ * Where an entry belongs in the Bible. The parts that don't apply are left out: an introduction
+ * to a chapter has no verse, and an article can have no reference at all.
+ */
+export interface EntryReference {
+    book?: { id: string; name: string };
+    chapter?: number;
+    verse?: number;
+}
 
-                for (const { term, position } of tokens) {
-                    let postings = index.get(term);
-                    if (!postings) {
-                        index.set(term, (postings = new Map()));
-                    }
-                    const positions = postings.get(verse);
-                    if (positions) {
-                        positions.push(position);
-                    } else {
-                        postings.set(verse, [position]);
-                    }
-                }
+/**
+ * Builds a search index out of any kind of text.
+ */
+export class IndexBuilder {
+    private readonly sources: Source[] = [];
+    private readonly books: { id: string; name: string }[] = [];
+    private readonly postings = new Map<string, PostingsWriter>();
+    private readonly chunks: Uint8Array[] = [];
+    private chunk: StoredDocument[] = [];
+    private entryCount = 0;
+
+    private readonly entries: number[] = [];
+    private readonly sourceIndexes: number[] = [];
+    private readonly bookIndexes: number[] = [];
+    private readonly chapters: number[] = [];
+    private readonly verses: number[] = [];
+    private readonly lengths: number[] = [];
+
+    constructor(
+        private readonly collection: Collection,
+        private readonly documentsPerChunk: number
+    ) {}
+
+    /**
+     * Starts a new source. The entries that are added after it belong to it.
+     */
+    addSource(source: Source): void {
+        this.sources.push(source);
+    }
+
+    /**
+     * Adds a piece of content that is returned as one result.
+     * @param reference Where it belongs in the Bible.
+     * @param documents The parts that are searched and ranked separately.
+     */
+    addEntry(reference: EntryReference, documents: StoredDocument[]): void {
+        const { book, chapter = NONE, verse = NONE } = reference;
+        let bookIndex = NONE;
+        if (book) {
+            bookIndex = this.books.findIndex((b) => b.id === book.id);
+            if (bookIndex < 0) {
+                bookIndex =
+                    this.books.push({ id: book.id, name: book.name }) - 1;
             }
         }
-    });
 
-    const terms = [...index]
-        .map(([term, postings]) => ({ bytes: Buffer.from(term), postings }))
-        .sort((a, b) => Buffer.compare(a.bytes, b.bytes));
-    const termOffsets = [0];
-    const postingOffsets = [0];
-    const postingBytes: number[] = [];
-    for (const { bytes, postings } of terms) {
-        encodePostings(postings, postingBytes);
-        termOffsets.push(termOffsets.at(-1)! + bytes.length);
-        postingOffsets.push(postingBytes.length);
+        for (const document of documents) {
+            const index = this.entries.length;
+            const tokens = tokenize(document.text);
+            if (tokens.length >= NONE) {
+                throw new Error('The document is too long. Split it up first.');
+            }
+            this.entries.push(this.entryCount);
+            this.sourceIndexes.push(this.sources.length - 1);
+            this.bookIndexes.push(bookIndex);
+            this.chapters.push(chapter);
+            this.verses.push(verse);
+            this.lengths.push(tokens.length);
+
+            const terms = new Map<string, number[]>();
+            for (const { term, position } of tokens) {
+                const positions = terms.get(term);
+                if (positions) {
+                    positions.push(position);
+                } else {
+                    terms.set(term, [position]);
+                }
+            }
+            for (const [term, positions] of terms) {
+                let writer = this.postings.get(term);
+                if (!writer) {
+                    this.postings.set(term, (writer = new PostingsWriter()));
+                }
+                writer.add(index, positions);
+            }
+
+            this.chunk.push(document);
+            if (this.chunk.length === this.documentsPerChunk) {
+                this.endChunk();
+            }
+        }
+        this.entryCount++;
     }
 
-    const chunks: Uint8Array[] = [];
-    const chunkOffsets = [0];
-    for (let i = 0; i < texts.length; i += VERSES_PER_CHUNK) {
-        const chunk = gzipSync(
-            JSON.stringify(texts.slice(i, i + VERSES_PER_CHUNK)),
+    finish(): BuiltIndex {
+        this.endChunk();
+        const terms = [...this.postings]
+            .map(([term, writer]) => ({
+                bytes: Buffer.from(term),
+                postings: writer.finish(),
+                count: writer.count,
+            }))
+            .sort((a, b) => Buffer.compare(a.bytes, b.bytes));
+        const documentCount = this.entries.length;
+
+        const core = gzipSync(
+            encodeCore(
+                {
+                    collection: this.collection,
+                    sources: this.sources,
+                    books: this.books,
+                    documentCount,
+                    documentsPerChunk: this.documentsPerChunk,
+                    averageLength:
+                        this.lengths.reduce((a, b) => a + b, 0) /
+                        (documentCount || 1),
+                    termCount: terms.length,
+                    chunkCount: this.chunks.length,
+                },
+                {
+                    termOffsets: getOffsets(terms.map((t) => t.bytes)),
+                    postingOffsets: getOffsets(terms.map((t) => t.postings)),
+                    termDocuments: Uint32Array.from(terms, (t) => t.count),
+                    chunkOffsets: getOffsets(this.chunks),
+                    entries: Uint32Array.from(this.entries),
+                    sourceIndexes: Uint16Array.from(this.sourceIndexes),
+                    bookIndexes: Uint16Array.from(this.bookIndexes),
+                    chapters: Uint16Array.from(this.chapters),
+                    verses: Uint16Array.from(this.verses),
+                    lengths: Uint16Array.from(this.lengths),
+                    termBytes: Buffer.concat(terms.map((t) => t.bytes)),
+                }
+            ),
             { level: 9 }
         );
-        chunks.push(chunk);
-        chunkOffsets.push(chunkOffsets.at(-1)! + chunk.length);
+        const postings = Buffer.concat(terms.map((t) => t.postings));
+        const documents = Buffer.concat(this.chunks);
+
+        const build = createHash('sha256')
+            .update(core)
+            .update(postings)
+            .update(documents)
+            .digest('hex')
+            .slice(0, 16);
+        const manifest: Manifest = {
+            build,
+            documents: documentCount,
+            terms: terms.length,
+        };
+        const key = this.collection;
+        return {
+            manifest,
+            files: [
+                { key: buildKey(key, build, 'core.bin'), data: core },
+                { key: buildKey(key, build, 'postings.bin'), data: postings },
+                { key: buildKey(key, build, 'documents.bin'), data: documents },
+                {
+                    key: manifestKey(key),
+                    data: Buffer.from(JSON.stringify(manifest)),
+                },
+            ],
+        };
     }
 
-    const core = gzipSync(
-        encodeCore(
-            {
-                translation: { id, name, language, textDirection },
-                books: input.books.map((b) => ({ id: b.id, name: b.name })),
-                verseCount: texts.length,
-                termCount: terms.length,
-                chunkCount: chunks.length,
-            },
-            {
-                termBytes: Buffer.concat(terms.map((t) => t.bytes)),
-                termOffsets: Uint32Array.from(termOffsets),
-                postingOffsets: Uint32Array.from(postingOffsets),
-                chunkOffsets: Uint32Array.from(chunkOffsets),
-                verseBooks: Uint16Array.from(verseBooks),
-                verseChapters: Uint16Array.from(verseChapters),
-                verseNumbers: Uint16Array.from(verseNumbers),
-                verseLengths: Uint16Array.from(verseLengths),
-            }
-        ),
-        { level: 9 }
-    );
-    const postings = Uint8Array.from(postingBytes);
-    const verses = Buffer.concat(chunks);
+    private endChunk(): void {
+        if (this.chunk.length > 0) {
+            this.chunks.push(
+                gzipSync(JSON.stringify(this.chunk), { level: 9 })
+            );
+            this.chunk = [];
+        }
+    }
+}
 
-    const build = createHash('sha256')
-        .update(core)
-        .update(postings)
-        .update(verses)
-        .digest('hex')
-        .slice(0, 16);
-    const manifest: Manifest = {
-        build,
-        language,
-        verses: texts.length,
-        terms: terms.length,
-    };
-    return {
-        manifest,
-        files: [
-            { key: buildKey(id, build, 'core.bin'), data: core },
-            { key: buildKey(id, build, 'postings.bin'), data: postings },
-            { key: buildKey(id, build, 'verses.bin'), data: verses },
-            {
-                key: manifestKey(id),
-                data: Buffer.from(JSON.stringify(manifest)),
-            },
-        ],
-    };
+/**
+ * Where each part starts once they are concatenated, plus the end of the last one.
+ */
+function getOffsets(parts: Uint8Array[]): Uint32Array {
+    const offsets = new Uint32Array(parts.length + 1);
+    parts.forEach((part, i) => {
+        offsets[i + 1] = offsets[i] + part.length;
+    });
+    return offsets;
 }

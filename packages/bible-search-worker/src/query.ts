@@ -21,9 +21,9 @@ export interface Clause {
     terms: QueryTerm[];
 
     /**
-     * How many positions the clause covers.
+     * The position of the clause in the query, counting every token before it.
      */
-    span: number;
+    position: number;
 }
 
 /**
@@ -33,6 +33,7 @@ export interface Clause {
  */
 export function parseQuery(query: string): Clause[] {
     const clauses: Clause[] = [];
+    let position = 0;
     for (const match of query.matchAll(/["“”„«»]([^"“”„«»]*)["“”„«»]|\S+/gu)) {
         const text = match[1] ?? match[0];
         const tokens = tokenize(text);
@@ -60,7 +61,8 @@ export function parseQuery(query: string): Clause[] {
             }
             // Otherwise, the character is already covered by the pair before it.
         });
-        clauses.push({ terms, span: tokens.length });
+        clauses.push({ terms, position });
+        position += tokens.length;
     }
     return clauses;
 }

@@ -5,12 +5,13 @@
  *        pnpm upload:remote  (the real bucket)
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import {
     FORMAT_VERSION,
     buildKey,
     manifestKey,
+    type Collection,
     type Manifest,
 } from '../src/format.js';
 import { BUCKET, INDEX_DIR, PACKAGE_DIR } from './paths.js';
@@ -21,16 +22,25 @@ if (target !== '--local' && target !== '--remote') {
     process.exit(1);
 }
 
-for (const id of readdirSync(path.join(INDEX_DIR, `v${FORMAT_VERSION}`))) {
+const collections = (['translations', 'commentaries'] as const).flatMap(
+    (kind): Collection[] => {
+        const directory = path.join(INDEX_DIR, `v${FORMAT_VERSION}`, kind);
+        return existsSync(directory)
+            ? readdirSync(directory).map((id) => ({ kind, id }))
+            : [];
+    }
+);
+
+for (const collection of collections) {
     const { build }: Manifest = JSON.parse(
-        readFileSync(path.join(INDEX_DIR, manifestKey(id)), 'utf-8')
+        readFileSync(path.join(INDEX_DIR, manifestKey(collection)), 'utf-8')
     );
     // The manifest is last, so searches never use a build that is only partly uploaded.
     const keys = [
-        buildKey(id, build, 'core.bin'),
-        buildKey(id, build, 'postings.bin'),
-        buildKey(id, build, 'verses.bin'),
-        manifestKey(id),
+        buildKey(collection, build, 'core.bin'),
+        buildKey(collection, build, 'postings.bin'),
+        buildKey(collection, build, 'documents.bin'),
+        manifestKey(collection),
     ];
     for (const key of keys) {
         console.log(`Uploading ${key}`);

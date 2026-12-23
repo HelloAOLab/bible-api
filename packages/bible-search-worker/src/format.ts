@@ -1,69 +1,111 @@
 /**
- * The format of the search index files. Every translation has these objects:
+ * The format of the search index files. An index holds documents, which are pieces of text with
+ * an optional Bible reference: the verses of a translation, or the passages of commentaries.
+ * Every collection of documents has these objects:
  *
- * - `v{FORMAT_VERSION}/{translation}/manifest.json` names the current build.
- * - `v{FORMAT_VERSION}/{translation}/{build}/core.bin` (gzip) holds the vocabulary and the verse
- *   references. It is loaded once and kept in memory.
- * - `.../postings.bin` holds the verses and positions of every term. Only the ranges of the
+ * - `v{FORMAT_VERSION}/{kind}/{id}/manifest.json` names the current build.
+ * - `v{FORMAT_VERSION}/{kind}/{id}/{build}/core.bin` (gzip) holds the vocabulary and the columns
+ *   that documents are filtered and ranked by. It is loaded once and kept in memory.
+ * - `.../postings.bin` holds the documents and positions of every term. Only the ranges of the
  *   searched terms are read.
- * - `.../verses.bin` holds the verse text in separately compressed chunks. Only the chunks of the
- *   returned verses are read.
+ * - `.../documents.bin` holds the documents in separately compressed chunks. Only the chunks of
+ *   the returned documents are read.
  *
  * The build is a hash of the content, so those objects never change after they are uploaded.
  * All numbers are little-endian.
  */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
-export const VERSES_PER_CHUNK = 128;
+/**
+ * The value of a column for documents that don't have one, like the verse of an introduction.
+ */
+export const NONE = 0xffff;
+
+export interface Collection {
+    kind: 'translations' | 'commentaries';
+
+    /**
+     * The ID of the translation, or the language of the commentaries.
+     */
+    id: string;
+}
 
 export interface Manifest {
     build: string;
-    language: string;
-    verses: number;
+    documents: number;
     terms: number;
 }
 
+/**
+ * What a document comes from: a translation or a commentary.
+ */
+export interface Source {
+    id: string;
+    name: string;
+    language: string;
+    textDirection: string;
+    licenseUrl?: string;
+}
+
+/**
+ * What is stored for a document, besides its reference. Fields other than the text are returned
+ * with the results, but aren't searched.
+ */
+export interface StoredDocument {
+    text: string;
+    [field: string]: unknown;
+}
+
 export interface CoreHeader {
-    translation: {
-        id: string;
-        name: string;
-        language: string;
-        textDirection: string;
-    };
+    collection: Collection;
+    sources: Source[];
     books: { id: string; name: string }[];
-    verseCount: number;
+    documentCount: number;
+    documentsPerChunk: number;
+    averageLength: number;
     termCount: number;
     chunkCount: number;
 }
 
-export interface Core extends CoreHeader {
-    /** The UTF-8 bytes of every term, sorted by byte order. */
-    termBytes: Uint8Array;
+export interface CoreArrays {
     /** Where each term starts in termBytes, plus the end of the last one. */
     termOffsets: Uint32Array;
     /** Where the postings of each term start in postings.bin, plus the end of the last one. */
     postingOffsets: Uint32Array;
-    /** Where each chunk starts in verses.bin, plus the end of the last one. */
+    /** The number of documents that have each term. */
+    termDocuments: Uint32Array;
+    /** Where each chunk starts in documents.bin, plus the end of the last one. */
     chunkOffsets: Uint32Array;
-    /** The index of the book in `books`, the chapter, verse, and number of tokens of each verse. */
-    verseBooks: Uint16Array;
-    verseChapters: Uint16Array;
-    verseNumbers: Uint16Array;
-    verseLengths: Uint16Array;
+    /** The entry that each document is part of. Only the best document of an entry is returned. */
+    entries: Uint32Array;
+    /** The index of each document's source and book, its chapter and verse, and its token count. */
+    sourceIndexes: Uint16Array;
+    bookIndexes: Uint16Array;
+    chapters: Uint16Array;
+    verses: Uint16Array;
+    lengths: Uint16Array;
+    /** The UTF-8 bytes of every term, sorted by byte order. */
+    termBytes: Uint8Array;
 }
 
-export type CoreArrays = Omit<Core, keyof CoreHeader>;
+export type Core = CoreHeader & CoreArrays;
 
-export function manifestKey(translation: string): string {
-    return `v${FORMAT_VERSION}/${translation}/manifest.json`;
+export type IndexFileName = 'core.bin' | 'postings.bin' | 'documents.bin';
+
+function collectionKey({ kind, id }: Collection): string {
+    return `v${FORMAT_VERSION}/${kind}/${id}`;
+}
+
+export function manifestKey(collection: Collection): string {
+    return `${collectionKey(collection)}/manifest.json`;
 }
 
 export function buildKey(
-    translation: string,
+    collection: Collection,
     build: string,
-    file: 'core.bin' | 'postings.bin' | 'verses.bin'
+    file: IndexFileName
 ): string {
-    return `v${FORMAT_VERSION}/${translation}/${build}/${file}`;
+    return `${collectionKey(collection)}/${build}/${file}`;
 }
 
 export function encodeCore(header: CoreHeader, arrays: CoreArrays): Uint8Array {
@@ -77,11 +119,14 @@ export function encodeCore(header: CoreHeader, arrays: CoreArrays): Uint8Array {
         padded,
         arrays.termOffsets,
         arrays.postingOffsets,
+        arrays.termDocuments,
         arrays.chunkOffsets,
-        arrays.verseBooks,
-        arrays.verseChapters,
-        arrays.verseNumbers,
-        arrays.verseLengths,
+        arrays.entries,
+        arrays.sourceIndexes,
+        arrays.bookIndexes,
+        arrays.chapters,
+        arrays.verses,
+        arrays.lengths,
         arrays.termBytes,
     ];
     const output = new Uint8Array(
@@ -117,86 +162,19 @@ export function decodeCore(buffer: ArrayBuffer): Core {
         offset += array.byteLength;
         return array;
     };
+    // The properties are read in the order that encodeCore() writes them.
     return {
         ...header,
         termOffsets: u32(header.termCount + 1),
         postingOffsets: u32(header.termCount + 1),
+        termDocuments: u32(header.termCount),
         chunkOffsets: u32(header.chunkCount + 1),
-        verseBooks: u16(header.verseCount),
-        verseChapters: u16(header.verseCount),
-        verseNumbers: u16(header.verseCount),
-        verseLengths: u16(header.verseCount),
+        entries: u32(header.documentCount),
+        sourceIndexes: u16(header.documentCount),
+        bookIndexes: u16(header.documentCount),
+        chapters: u16(header.documentCount),
+        verses: u16(header.documentCount),
+        lengths: u16(header.documentCount),
         termBytes: new Uint8Array(buffer, offset),
     };
-}
-
-/**
- * Maps the index of a verse to the positions of a term in it, in ascending order.
- */
-export type Postings = Map<number, number[]>;
-
-/**
- * Appends the postings of a term: for each verse, the distance from the previous verse, the number
- * of positions, and the distance of each position from the previous one, as varints.
- */
-export function encodePostings(postings: Postings, output: number[]): void {
-    const write = (value: number) => {
-        while (value > 0x7f) {
-            output.push((value & 0x7f) | 0x80);
-            value >>>= 7;
-        }
-        output.push(value);
-    };
-    let previousVerse = 0;
-    for (const [verse, positions] of postings) {
-        write(verse - previousVerse);
-        write(positions.length);
-        let previousPosition = 0;
-        for (const position of positions) {
-            write(position - previousPosition);
-            previousPosition = position;
-        }
-        previousVerse = verse;
-    }
-}
-
-/**
- * Reads the postings of one term from the given range, and adds them to the given map.
- */
-export function decodePostings(
-    bytes: Uint8Array,
-    start: number,
-    end: number,
-    into: Postings
-): void {
-    let offset = start;
-    const read = () => {
-        let value = 0;
-        let shift = 0;
-        let byte: number;
-        do {
-            byte = bytes[offset++];
-            value |= (byte & 0x7f) << shift;
-            shift += 7;
-        } while (byte & 0x80);
-        return value;
-    };
-    let verse = 0;
-    while (offset < end) {
-        verse += read();
-        const count = read();
-        const positions: number[] = [];
-        let position = 0;
-        for (let i = 0; i < count; i++) {
-            position += read();
-            positions.push(position);
-        }
-        const existing = into.get(verse);
-        into.set(
-            verse,
-            existing
-                ? [...existing, ...positions].sort((a, b) => a - b)
-                : positions
-        );
-    }
 }

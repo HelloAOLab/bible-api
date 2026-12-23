@@ -1,10 +1,16 @@
 import {
-    VERSES_PER_CHUNK,
+    NONE,
     buildKey,
-    decodePostings,
     type Core,
-    type Postings,
+    type Source,
+    type StoredDocument,
 } from './format.js';
+import {
+    decodePostings,
+    getPositions,
+    mergePostings,
+    type Postings,
+} from './postings.js';
 import { findHighlights, type Clause, type QueryTerm } from './query.js';
 
 /**
@@ -17,22 +23,68 @@ export interface IndexStorage {
 
 export interface SearchOptions {
     clauses: Clause[];
-    /** The index of the book in `core.books` to search, or undefined for all books. */
+    /** The indexes of the sources to search, or undefined for all of them. */
+    sources?: Set<number>;
+    /** The index of the book to search, or undefined for all books. */
     book?: number;
+    chapter?: number;
     limit: number;
     offset: number;
+    maxPostingsBytes?: number;
 }
 
 export interface SearchResult {
-    book: string;
-    bookName: string;
-    chapter: number;
-    verse: number;
-    text: string;
-    /** The ranges of `text` that match, in UTF-16 code units. */
+    source: Source;
+    book?: { id: string; name: string };
+    chapter?: number;
+    verse?: number;
+    document: StoredDocument;
+    /** The ranges of the document's text that match, in UTF-16 code units. */
     highlights: [start: number, end: number][];
     score: number;
 }
+
+export interface SearchResults {
+    /** The number of entries that match. */
+    total: number;
+    /** The words that were left out of the search because they are too common. */
+    ignored: string[];
+    results: SearchResult[];
+}
+
+/**
+ * The query matches so much of the index that searching for it would take too long.
+ */
+export class QueryTooBroadError extends Error {}
+
+// The usual parameters of the BM25 ranking function.
+const K1 = 1.2;
+const B = 0.75;
+
+/**
+ * How much the score is multiplied by when the clauses appear next to each other, in order.
+ */
+const EXACT_ORDER_BOOST = 2;
+
+/**
+ * Scores are rounded to 1 / SCORE_PRECISION, and there are at most DOCUMENT_RANGE documents.
+ * Both have to fit in the 53 bits of a number.
+ */
+const SCORE_PRECISION = 1000;
+const DOCUMENT_RANGE = 2 ** 32;
+
+/**
+ * Words that are in more than this share of the documents, and that have more bytes of postings
+ * than this, are ignored when the query has other words. No word has that many in a Bible, but
+ * words like "the" do in a collection of commentaries.
+ */
+const COMMON_WORD_SHARE = 1 / 2;
+const COMMON_WORD_BYTES = 256 * 1024;
+
+/**
+ * How many bytes of postings a query can read by default. It limits the time and memory that a query takes.
+ */
+const MAX_POSTINGS_BYTES = 12 * 1024 * 1024;
 
 export async function gunzip(data: ArrayBuffer): Promise<ArrayBuffer> {
     const stream = new Blob([data])
@@ -66,170 +118,151 @@ function findTerm(core: Core, bytes: Uint8Array, afterPrefix: boolean): number {
 }
 
 /**
- * Finds the range of terms that match the query term. Terms are sorted, so it is contiguous.
+ * The terms in the vocabulary that match a query term. They are contiguous, because the
+ * vocabulary is sorted.
  */
-function findTermRange(core: Core, { term, prefix }: QueryTerm) {
+interface TermRange {
+    first: number;
+    end: number;
+    /** The number of bytes of postings. */
+    bytes: number;
+    /**
+     * How many documents have the terms. Documents that have several of them are counted several
+     * times.
+     */
+    documents: number;
+}
+
+function findTermRange(core: Core, { term, prefix }: QueryTerm): TermRange {
     const bytes = new TextEncoder().encode(term);
     const first = findTerm(core, bytes, false);
+    let end: number;
     if (prefix) {
-        return { first, end: findTerm(core, bytes, true) };
+        end = findTerm(core, bytes, true);
+    } else {
+        const start = core.termOffsets[first];
+        const isMatch =
+            first < core.termCount &&
+            core.termOffsets[first + 1] - start === bytes.length &&
+            bytes.every((b, i) => core.termBytes[start + i] === b);
+        end = isMatch ? first + 1 : first;
     }
-    const isMatch =
-        first < core.termCount &&
-        core.termOffsets[first + 1] - core.termOffsets[first] ===
-            bytes.length &&
-        bytes.every(
-            (b, i) => core.termBytes[core.termOffsets[first] + i] === b
+    return {
+        first,
+        end,
+        bytes: core.postingOffsets[end] - core.postingOffsets[first],
+        documents: core.termDocuments
+            .subarray(first, end)
+            .reduce((a, b) => a + b, 0),
+    };
+}
+
+const termKey = (t: QueryTerm) => (t.prefix ? `${t.term}*` : t.term);
+
+/**
+ * Separates the clauses that are too common to be worth searching for.
+ */
+function ignoreCommonWords(
+    core: Core,
+    clauses: Clause[],
+    ranges: Map<string, TermRange>
+): { used: Clause[]; ignored: string[] } {
+    const isCommon = ({ terms }: Clause) => {
+        if (terms.length > 1 || terms[0].prefix) {
+            return false;
+        }
+        const { bytes, documents } = ranges.get(terms[0].term)!;
+        return (
+            bytes > COMMON_WORD_BYTES &&
+            documents > core.documentCount * COMMON_WORD_SHARE
         );
-    return { first, end: isMatch ? first + 1 : first };
+    };
+    const used = clauses.filter((c) => !isCommon(c));
+    if (used.length === 0) {
+        // Every word is common, so search for the least common one.
+        const bytes = (c: Clause) => ranges.get(c.terms[0].term)!.bytes;
+        used.push(clauses.reduce((a, b) => (bytes(b) < bytes(a) ? b : a)));
+    }
+    return {
+        used,
+        ignored: [
+            ...new Set(
+                clauses
+                    .filter((c) => !used.includes(c))
+                    .map((c) => c.terms[0].term)
+            ),
+        ],
+    };
+}
+
+function decodeRange(
+    core: Core,
+    { first, end }: TermRange,
+    bytes: Uint8Array,
+    only: Uint32Array | undefined
+): Postings {
+    const start = core.postingOffsets[first];
+    const all: Postings[] = [];
+    for (let term = first; term < end; term++) {
+        all.push(
+            decodePostings(
+                bytes.subarray(
+                    core.postingOffsets[term] - start,
+                    core.postingOffsets[term + 1] - start
+                ),
+                core.termDocuments[term],
+                only
+            )
+        );
+    }
+    return mergePostings(all);
 }
 
 /**
- * Finds the positions in a verse where the clause starts.
+ * Finds the positions in a document where the clause starts.
  */
 function findClause(
-    clause: Clause,
+    { terms }: Clause,
     postings: Postings[],
-    verse: number
-): number[] {
-    const [first, ...rest] = postings.map((p) => p.get(verse));
-    if (!first || rest.some((p) => !p)) {
-        return [];
+    document: number
+): Uint32Array | null {
+    const positions: Uint32Array[] = [];
+    for (const p of postings) {
+        const found = getPositions(p, document);
+        if (!found) {
+            return null;
+        }
+        positions.push(found);
     }
+    const [first, ...rest] = positions;
     if (rest.length === 0) {
         return first;
     }
-    const base = clause.terms[0].offset;
-    return first.filter((position) =>
-        rest.every((positions, i) =>
-            positions!.includes(position - base + clause.terms[i + 1].offset)
+    const base = terms[0].offset;
+    const starts = first.filter((position) =>
+        rest.every((other, i) =>
+            other.includes(position - base + terms[i + 1].offset)
         )
     );
+    return starts.length > 0 ? starts : null;
 }
 
-// The usual parameters of the BM25 ranking function.
-const K1 = 1.2;
-const B = 0.75;
-
 /**
- * How much the score is multiplied by when the clauses appear next to each other, in order.
+ * Reads the given documents, and returns them keyed by their index.
  */
-const EXACT_ORDER_BOOST = 2;
-
-export async function search(
+async function readDocuments(
     storage: IndexStorage,
     core: Core,
     build: string,
-    { clauses, book, limit, offset }: SearchOptions
-): Promise<{ total: number; results: SearchResult[] }> {
-    const { id } = core.translation;
-
-    const ranges = new Map<string, { first: number; end: number }>();
-    const keyOf = (t: QueryTerm) => (t.prefix ? `${t.term}*` : t.term);
-    for (const term of clauses.flatMap((c) => c.terms)) {
-        const range = findTermRange(core, term);
-        if (range.first === range.end) {
-            // Every term has to match, so there is nothing to read.
-            return { total: 0, results: [] };
-        }
-        ranges.set(keyOf(term), range);
-    }
-
-    const postings = new Map<string, Postings>();
+    documents: number[]
+): Promise<Map<number, StoredDocument>> {
+    const chunkOf = (d: number) => Math.floor(d / core.documentsPerChunk);
+    const chunks = new Map<number, StoredDocument[]>();
     await Promise.all(
-        [...ranges].map(async ([key, { first, end }]) => {
-            const start = core.postingOffsets[first];
-            const bytes = new Uint8Array(
-                await storage.getRange(
-                    buildKey(id, build, 'postings.bin'),
-                    start,
-                    core.postingOffsets[end] - start
-                )
-            );
-            const decoded: Postings = new Map();
-            for (let term = first; term < end; term++) {
-                decodePostings(
-                    bytes,
-                    core.postingOffsets[term] - start,
-                    core.postingOffsets[term + 1] - start,
-                    decoded
-                );
-            }
-            postings.set(key, decoded);
-        })
-    );
-
-    const clausePostings = clauses.map((clause) =>
-        clause.terms.map((term) => postings.get(keyOf(term))!)
-    );
-    const rarest = clausePostings
-        .flat()
-        .reduce((a, b) => (b.size < a.size ? b : a));
-
-    const candidates: { verse: number; starts: number[][] }[] = [];
-    for (const verse of rarest.keys()) {
-        if (book !== undefined && core.verseBooks[verse] !== book) {
-            continue;
-        }
-        const starts: number[][] = [];
-        for (let i = 0; i < clauses.length; i++) {
-            const found = findClause(clauses[i], clausePostings[i], verse);
-            if (found.length === 0) {
-                break;
-            }
-            starts.push(found);
-        }
-        if (starts.length === clauses.length) {
-            candidates.push({ verse, starts });
-        }
-    }
-    // The number of verses with the rarest term of a clause approximates how common the clause is.
-    const clauseCounts = clausePostings.map((terms) =>
-        Math.min(...terms.map((p) => p.size))
-    );
-
-    const averageLength =
-        core.verseLengths.reduce((a, b) => a + b, 0) / core.verseCount;
-    const scored = candidates.map(({ verse, starts }) => {
-        const lengthFactor =
-            1 - B + (B * core.verseLengths[verse]) / averageLength;
-        let score = 0;
-        starts.forEach((found, i) => {
-            const idf = Math.log(
-                1 +
-                    (core.verseCount - clauseCounts[i] + 0.5) /
-                        (clauseCounts[i] + 0.5)
-            );
-            score +=
-                (idf * found.length * (K1 + 1)) /
-                (found.length + K1 * lengthFactor);
-        });
-        if (clauses.length > 1) {
-            const inOrder = starts[0].some((position) => {
-                let next = position;
-                return starts.every((found, i) => {
-                    const isNext = found.includes(next);
-                    next += clauses[i].span;
-                    return isNext;
-                });
-            });
-            if (inOrder) {
-                score *= EXACT_ORDER_BOOST;
-            }
-        }
-        return { verse, score };
-    });
-    scored.sort((a, b) => b.score - a.score || a.verse - b.verse);
-
-    const page = scored.slice(offset, offset + limit);
-    const chunks = new Map<number, string[]>();
-    await Promise.all(
-        [
-            ...new Set(page.map((r) => Math.floor(r.verse / VERSES_PER_CHUNK))),
-        ].map(async (chunk) => {
+        [...new Set(documents.map(chunkOf))].map(async (chunk) => {
             const start = core.chunkOffsets[chunk];
             const data = await storage.getRange(
-                buildKey(id, build, 'verses.bin'),
+                buildKey(core.collection, build, 'documents.bin'),
                 start,
                 core.chunkOffsets[chunk + 1] - start
             );
@@ -239,22 +272,187 @@ export async function search(
             );
         })
     );
+    return new Map(
+        documents.map((d) => [
+            d,
+            chunks.get(chunkOf(d))![d % core.documentsPerChunk],
+        ])
+    );
+}
 
+export async function search(
+    storage: IndexStorage,
+    core: Core,
+    build: string,
+    {
+        clauses: allClauses,
+        sources,
+        book,
+        chapter,
+        limit,
+        offset,
+        maxPostingsBytes = MAX_POSTINGS_BYTES,
+    }: SearchOptions
+): Promise<SearchResults> {
+    const ranges = new Map<string, TermRange>();
+    for (const term of allClauses.flatMap((c) => c.terms)) {
+        const range = findTermRange(core, term);
+        if (range.first === range.end) {
+            // Every term has to match, so there is nothing to read.
+            return { total: 0, ignored: [], results: [] };
+        }
+        ranges.set(termKey(term), range);
+    }
+
+    const { used: clauses, ignored } = ignoreCommonWords(
+        core,
+        allClauses,
+        ranges
+    );
+    // The rarest terms are first.
+    const keys = [
+        ...new Set(clauses.flatMap((c) => c.terms.map(termKey))),
+    ].sort((a, b) => ranges.get(a)!.documents - ranges.get(b)!.documents);
+    if (
+        keys.reduce((total, key) => total + ranges.get(key)!.bytes, 0) >
+        maxPostingsBytes
+    ) {
+        throw new QueryTooBroadError();
+    }
+    const encoded = await Promise.all(
+        keys.map(async (key) => {
+            const { first, bytes } = ranges.get(key)!;
+            return new Uint8Array(
+                await storage.getRange(
+                    buildKey(core.collection, build, 'postings.bin'),
+                    core.postingOffsets[first],
+                    bytes
+                )
+            );
+        })
+    );
+
+    // Each term only has to be decoded for the documents that have all the rarer ones.
+    const postings = new Map<string, Postings>();
+    let candidates: Uint32Array | undefined;
+    keys.forEach((key, i) => {
+        const decoded = decodeRange(
+            core,
+            ranges.get(key)!,
+            encoded[i],
+            candidates
+        );
+        postings.set(key, decoded);
+        candidates = decoded.documents;
+        if (i === 0) {
+            candidates = candidates.filter(
+                (document) =>
+                    (book === undefined ||
+                        core.bookIndexes[document] === book) &&
+                    (chapter === undefined ||
+                        core.chapters[document] === chapter) &&
+                    (!sources || sources.has(core.sourceIndexes[document]))
+            );
+        }
+    });
+
+    const clausePostings = clauses.map((clause) =>
+        clause.terms.map((term) => postings.get(termKey(term))!)
+    );
+    // The number of documents with the rarest term of a clause approximates how common it is.
+    const inverseFrequencies = clauses.map(({ terms }) => {
+        const count = Math.min(
+            core.documentCount,
+            ...terms.map((t) => ranges.get(termKey(t))!.documents)
+        );
+        return Math.log(1 + (core.documentCount - count + 0.5) / (count + 0.5));
+    });
+
+    // Returns null if the document doesn't match.
+    const score = (document: number): number | null => {
+        const starts: Uint32Array[] = [];
+        for (let i = 0; i < clauses.length; i++) {
+            const found = findClause(clauses[i], clausePostings[i], document);
+            if (!found) {
+                return null;
+            }
+            starts.push(found);
+        }
+
+        const lengthFactor =
+            1 - B + (B * core.lengths[document]) / core.averageLength;
+        let total = 0;
+        for (let i = 0; i < starts.length; i++) {
+            const { length } = starts[i];
+            total +=
+                (inverseFrequencies[i] * length * (K1 + 1)) /
+                (length + K1 * lengthFactor);
+        }
+        const isInOrder =
+            clauses.length > 1 &&
+            starts[0].some((position) =>
+                starts.every((found, i) =>
+                    found.includes(
+                        position - clauses[0].position + clauses[i].position
+                    )
+                )
+            );
+        return isInOrder ? total * EXACT_ORDER_BOOST : total;
+    };
+
+    // Find the best document of each entry. The documents of an entry are next to each other.
+    // Each one is a single number that sorts by its score and then by the order in the index,
+    // because sorting objects is too slow when there are hundreds of thousands of them.
+    const ranked = new Float64Array(candidates!.length);
+    let total = 0;
+    let previousEntry = -1;
+    for (const document of candidates!) {
+        const value = score(document);
+        if (value === null) {
+            continue;
+        }
+        const rounded = Math.round(value * SCORE_PRECISION);
+        const rank = rounded * DOCUMENT_RANGE + (DOCUMENT_RANGE - 1 - document);
+        const entry = core.entries[document];
+        if (entry !== previousEntry) {
+            ranked[total++] = rank;
+            previousEntry = entry;
+        } else if (rank > ranked[total - 1]) {
+            ranked[total - 1] = rank;
+        }
+    }
+    const page = [
+        ...ranked
+            .subarray(0, total)
+            .sort()
+            .reverse()
+            .subarray(offset, offset + limit),
+    ].map((rank) => ({
+        document: DOCUMENT_RANGE - 1 - (rank % DOCUMENT_RANGE),
+        score: Math.floor(rank / DOCUMENT_RANGE) / SCORE_PRECISION,
+    }));
+    const documents = await readDocuments(
+        storage,
+        core,
+        build,
+        page.map((r) => r.document)
+    );
+
+    const optional = (value: number) => (value === NONE ? undefined : value);
     return {
-        total: scored.length,
-        results: page.map(({ verse, score }) => {
-            const { id: bookId, name } = core.books[core.verseBooks[verse]];
-            const text = chunks.get(Math.floor(verse / VERSES_PER_CHUNK))![
-                verse % VERSES_PER_CHUNK
-            ];
+        total,
+        ignored,
+        results: page.map(({ document: index, score }) => {
+            const document = documents.get(index)!;
             return {
-                book: bookId,
-                bookName: name,
-                chapter: core.verseChapters[verse],
-                verse: core.verseNumbers[verse],
-                text,
-                highlights: findHighlights(text, clauses),
-                score: Math.round(score * 1000) / 1000,
+                source: core.sources[core.sourceIndexes[index]],
+                // There is no book at the index NONE.
+                book: core.books[core.bookIndexes[index]],
+                chapter: optional(core.chapters[index]),
+                verse: optional(core.verses[index]),
+                document,
+                highlights: findHighlights(document.text, clauses),
+                score,
             };
         }),
     };

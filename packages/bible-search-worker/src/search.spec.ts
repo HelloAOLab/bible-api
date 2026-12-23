@@ -1,9 +1,24 @@
-import { buildIndex, type CompleteTranslation } from './build.js';
-import { buildKey, decodeCore } from './format.js';
+import type { BuiltIndex } from './build.js';
+import {
+    buildCommentaryIndex,
+    type CompleteCommentary,
+} from './commentaries.js';
+import { getContentText } from './content-text.js';
+import { decodeCore } from './format.js';
+import { getSnippet, splitPassages } from './passages.js';
 import { parseQuery } from './query.js';
-import { gunzip, search, type IndexStorage } from './search.js';
+import {
+    QueryTooBroadError,
+    gunzip,
+    search,
+    type IndexStorage,
+    type SearchOptions,
+} from './search.js';
 import { tokenize } from './tokenize.js';
-import { getVerseText } from './verse-text.js';
+import {
+    buildTranslationIndex,
+    type CompleteTranslation,
+} from './translations.js';
 
 function createIndex(verses: string[], secondBook: string[] = []) {
     const book = (id: string, texts: string[]) => ({
@@ -34,7 +49,10 @@ function createIndex(verses: string[], secondBook: string[] = []) {
         },
         books: [book('GEN', verses), book('EXO', secondBook)],
     };
-    const { manifest, files } = buildIndex(input);
+    return openIndex(buildTranslationIndex(input));
+}
+
+function openIndex({ manifest, files }: BuiltIndex) {
     const data = new Map(files.map((f) => [f.key, new Uint8Array(f.data)]));
     const reads: string[] = [];
     const storage: IndexStorage = {
@@ -48,24 +66,29 @@ function createIndex(verses: string[], secondBook: string[] = []) {
     };
     const find = async (
         query: string,
-        options: { book?: number; limit?: number; offset?: number } = {}
+        options: Partial<SearchOptions> = {}
     ) => {
         const core = decodeCore(
-            await gunzip(
-                (await storage.get(
-                    buildKey('test', manifest.build, 'core.bin')
-                ))!
-            )
+            await gunzip((await storage.get(files[0].key))!)
         );
-        return await search(storage, core, manifest.build, {
-            clauses: parseQuery(query),
-            limit: 20,
-            offset: 0,
-            ...options,
-        });
+        const { results, ...rest } = await search(
+            storage,
+            core,
+            manifest.build,
+            { clauses: parseQuery(query), limit: 20, offset: 0, ...options }
+        );
+        return {
+            ...rest,
+            results: results.map((r) => ({
+                ...r,
+                book: r.book?.id,
+                source: r.source.id,
+                text: r.document.text,
+            })),
+        };
     };
     const verseNumbers = async (query: string) =>
-        (await find(query)).results.map((r) => r.verse).sort((a, b) => a - b);
+        (await find(query)).results.map((r) => r.verse!).sort((a, b) => a - b);
     return { find, verseNumbers, reads, manifest };
 }
 
@@ -106,10 +129,10 @@ describe('tokenize()', () => {
     });
 });
 
-describe('getVerseText()', () => {
+describe('getContentText()', () => {
     it('should put spaces back between parts', () => {
         expect(
-            getVerseText([
+            getContentText([
                 { text: 'He gave' },
                 'His one',
                 { noteId: 1 },
@@ -124,7 +147,7 @@ describe('getVerseText()', () => {
 
     it('should put poem lines and line breaks on their own line', () => {
         expect(
-            getVerseText([
+            getContentText([
                 { text: 'one', poem: 1 },
                 { text: 'two', poem: 2 },
                 { lineBreak: true },
@@ -134,7 +157,7 @@ describe('getVerseText()', () => {
     });
 
     it('should not put spaces in Chinese', () => {
-        expect(getVerseText(['结十二样', { noteId: 1 }, '果子'])).toBe(
+        expect(getContentText(['结十二样', { noteId: 1 }, '果子'])).toBe(
             '结十二样果子'
         );
     });
@@ -232,6 +255,179 @@ describe('search()', () => {
         );
         expect(createIndex(['a']).manifest.build).not.toBe(
             createIndex(['b']).manifest.build
+        );
+    });
+});
+
+describe('splitPassages()', () => {
+    it('should keep short text whole', () => {
+        expect(splitPassages(' Short.\nText. ')).toEqual(['Short.\nText.']);
+        expect(splitPassages(' ')).toEqual([]);
+    });
+
+    it('should prefer paragraphs, then sentences, then words', () => {
+        const words = 'word '.repeat(120).trim();
+        expect(splitPassages(`${words}.\n${words}. ${words}.`)).toEqual([
+            `${words}.`,
+            `${words}. ${words}.`.slice(0, words.length + 1),
+            `${words}.`,
+        ]);
+        for (const passage of splitPassages('word '.repeat(1000))) {
+            expect(passage).toMatch(/^word.*word$/);
+            expect(passage.length).toBeLessThanOrEqual(1200);
+        }
+    });
+
+    it('should not lose text that has no spaces', () => {
+        const text = '\u{20000}'.repeat(1500);
+        expect(splitPassages(`a${text}`).join('')).toBe(`a${text}`);
+    });
+});
+
+describe('getSnippet()', () => {
+    it('should pick the part with the most matches', () => {
+        const filler = 'filler '.repeat(50);
+        const text = `faith ${filler}faith and works ${filler}`;
+        const at = text.lastIndexOf('faith');
+        const snippet = getSnippet(
+            text,
+            [
+                [0, 5],
+                [at, at + 5],
+                [at + 10, at + 15],
+            ],
+            60
+        );
+        expect(snippet.text).toMatch(/^…filler .*faith and works.* filler…$/);
+        expect(snippet.text.length).toBeLessThanOrEqual(62);
+        expect(
+            snippet.highlights.map(([s, e]) => snippet.text.slice(s, e))
+        ).toEqual(['faith', 'works']);
+    });
+});
+
+describe('commentaries', () => {
+    const commentary = (
+        id: string,
+        content: string[],
+        extra: Partial<CompleteCommentary> = {},
+        introduction?: string
+    ): CompleteCommentary => ({
+        commentary: { id, name: id, language: 'eng', textDirection: 'ltr' },
+        books: [
+            {
+                id: 'ROM',
+                name: 'Romans',
+                introduction,
+                chapters: [
+                    {
+                        chapter: {
+                            number: 3,
+                            introduction,
+                            content: content.map((text, i) => ({
+                                type: 'verse',
+                                number: i + 1,
+                                content: [text],
+                            })),
+                        },
+                    },
+                ],
+            },
+        ],
+        ...extra,
+    });
+    const createCommentaries = async (...inputs: CompleteCommentary[]) =>
+        openIndex(
+            await buildCommentaryIndex(
+                'eng',
+                (async function* () {
+                    yield* inputs;
+                })()
+            )
+        );
+
+    it('should search several commentaries, or only some', async () => {
+        const { find } = await createCommentaries(
+            commentary('one', ['Justified by faith']),
+            commentary('two', ['Nothing', 'Faith alone'])
+        );
+        expect((await find('faith')).results).toHaveLength(2);
+        expect(
+            (await find('faith', { sources: new Set([1]) })).results
+        ).toMatchObject([{ source: 'two', book: 'ROM', chapter: 3, verse: 2 }]);
+        expect((await find('faith', { book: 0, chapter: 4 })).total).toBe(0);
+    });
+
+    it('should return the best passage of an entry once', async () => {
+        const filler = `${'filler '.repeat(100)}\n`;
+        const { find } = await createCommentaries(
+            commentary('one', [
+                `grace ${filler}${filler}grace and grace ${filler}`,
+            ])
+        );
+        const { total, results } = await find('grace');
+        expect(total).toBe(1);
+        expect(results[0].text).toMatch(/^grace and grace/);
+    });
+
+    it('should find introductions and profiles', async () => {
+        const { find } = await createCommentaries(
+            commentary(
+                'one',
+                [],
+                {
+                    profiles: [
+                        {
+                            id: 'aaron',
+                            subject: 'Aaron',
+                            content: ['Aaron the priest'],
+                        },
+                    ],
+                },
+                'An epistle'
+            )
+        );
+        const { results } = await find('epistle');
+        expect(
+            results.map((r) => [r.document.type, r.book, r.chapter, r.verse])
+        ).toEqual([
+            ['book_introduction', 'ROM', undefined, undefined],
+            ['chapter_introduction', 'ROM', 3, undefined],
+        ]);
+        expect((await find('aaron')).results).toMatchObject([
+            { document: { type: 'profile', profile: 'aaron' } },
+        ]);
+    });
+
+    it('should ignore very common words, except in phrases', async () => {
+        const { find, reads } = await createCommentaries(
+            commentary('one', [
+                ...Array.from({ length: 3000 }, () => 'the '.repeat(100)),
+                'love of the law',
+                'the law',
+            ])
+        );
+        expect(await find('the law')).toMatchObject({
+            total: 2,
+            ignored: ['the'],
+        });
+        reads.length = 0;
+        // The words that are left keep their distance, so this is still in the exact order.
+        const [first] = (await find('love of the law')).results;
+        expect(first.verse).toBe(3001);
+        expect(await find('"of the law"')).toMatchObject({
+            total: 1,
+            ignored: [],
+        });
+        expect((await find('the')).total).toBe(3002);
+    });
+
+    it('should reject queries that match too much', async () => {
+        const { find } = await createCommentaries(
+            commentary('one', ['the '.repeat(100)])
+        );
+        await expect(find('the', { maxPostingsBytes: 50 })).rejects.toThrow(
+            QueryTooBroadError
         );
     });
 });
