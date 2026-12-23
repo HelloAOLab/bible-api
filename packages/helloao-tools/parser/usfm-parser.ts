@@ -145,6 +145,10 @@ export interface UsfmParseOptions {
 
 /**
  * Defines a USFM Parser.
+ *
+ * @deprecated Use `usfmToUsx()` and parse the result with `USXParser`, like `generateDataset()` does. This parser adds
+ * text to verses that isn't part of them, and leaves out some paragraphs and line breaks. It will be removed in the
+ * next major version.
  */
 export class UsfmParser {
     private _poem: number | null = null;

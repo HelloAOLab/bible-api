@@ -15,6 +15,12 @@ This is the log of changes for the Free Use Bible API.
     -   Verses no longer contain text that isn't part of them: the targets of links (`PSA 1:1`), titles of parts (`BOOK 1`), names of speakers, file names of pictures, and other numbers of a verse.
     -   The first verse of a chapter is no longer listed twice when there is other text before it, and no longer lost if the file only lacks its `\v 1` marker.
 
+### :package: SDK Changes
+
+-   Added `usfmToUsx()` to `@helloao/tools`, which converts USFM to USX that `USXParser` can parse.
+-   `generateDataset()` now needs `Element` and `Node` as globals for USFM files, like it already did for USX files.
+-   Deprecated `UsfmParser` in `@helloao/tools`. Use `usfmToUsx()` with `USXParser` instead. It will be removed in the next major version.
+
 ## V1.16.0
 
 ### :globe_with_meridians: API Changes
