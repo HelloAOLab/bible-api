@@ -249,6 +249,13 @@ describe('chapterBlocks', () => {
         ]);
     });
 
+    it('should keep verses apart in scripts without spaces', () => {
+        // tha_kjv Psalm 3:1-2
+        expect(show([verse(1, 'ข้าพระองค์'), verse(2, 'มี')])).toEqual([
+            '[1]ข้าพระองค์ [2]มี',
+        ]);
+    });
+
     it('should start paragraphs and headings in the middle of a verse', () => {
         expect(
             show([

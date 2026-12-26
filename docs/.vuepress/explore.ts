@@ -156,6 +156,9 @@ export type Block =
 const UNSPACED =
     /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Tibetan}]/u;
 
+/** Ends with a bracket or quote that is still open. */
+const OPENING = /[\p{Ps}¿¡]$|(^|\s)["'“‘«‹„]$/u;
+
 /**
  * Whether two pieces of a verse need a space between them. The API trims the
  * pieces, so this goes by the characters on either side.
@@ -165,8 +168,7 @@ function needsSpace(before: string, after: string): boolean {
     const first = after.slice(0, 1);
     return !(
         /\s/.test(last + first) ||
-        // brackets and quotes that are still open
-        /[\p{Ps}¿¡]$|(^|\s)["'“‘«‹„]$/u.test(before) ||
+        OPENING.test(before) ||
         // closing punctuation, the end of a word, or a closing quote
         /^[\p{Pe}\p{M}.,;:!?…،؛؟۔।’]|^["”»›]+(?![\p{L}\p{N}])/u.test(after) ||
         /\p{Pd}/u.test(last + first) ||
@@ -221,7 +223,7 @@ export function chapterBlocks(
             const previous = lastPart(line.parts);
             if (
                 previous &&
-                ('verse' in previous || needsSpace(previous.text, `${verse}`))
+                !('text' in previous && OPENING.test(previous.text))
             ) {
                 line.parts.push({ text: ' ' });
             }
