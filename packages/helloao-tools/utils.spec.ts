@@ -128,6 +128,10 @@ describe('getBookId()', () => {
         expect(getBookId('2Jn')).toBe('2JN');
         expect(getBookId('3Jn')).toBe('3JN');
 
+        expect(getBookId('Judg')).toBe('JDG');
+        expect(getBookId('Judges')).toBe('JDG');
+        expect(getBookId('Jude')).toBe('JUD');
+
         expect(getBookId('Ezek')).toBe('EZK');
         expect(getBookId('Nah')).toBe('NAM');
         expect(getBookId('Phil')).toBe('PHP');

@@ -267,6 +267,7 @@ const BOOK_ID_MAP: Map<string, BookId> = new Map([
     ['joshua', 'JOS'],
     ['jdg', 'JDG'],
     ['judges', 'JDG'],
+    ['judg', 'JDG'],
     ['rut', 'RUT'],
     ['ruth', 'RUT'],
     ['1sa', '1SA'],
