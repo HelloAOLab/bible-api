@@ -160,6 +160,7 @@ const customLayouts = [
     'PrivacyLayout',
     'TermsLayout',
     'BadgesLayout',
+    'ExploreLayout',
 ];
 
 const navbar = (prefix: string, labels: Labels): NavbarOptions => [
