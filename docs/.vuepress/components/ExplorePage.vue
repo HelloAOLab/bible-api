@@ -19,7 +19,6 @@ import {
     type Book,
     type ChapterItem,
     type Footnote,
-    type Line,
     type Translation,
 } from '../explore';
 
@@ -30,7 +29,7 @@ const l = computed(() => labels.value.explore);
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
     const response = await fetch(API + path, { signal });
-    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    if (!response.ok) throw new Error(path, { cause: response.status });
     return response.json();
 }
 
@@ -133,7 +132,9 @@ onMounted(loadTranslations);
 
 /* ---------- the chapter ---------- */
 
-const status = ref<'loading' | 'ready' | 'failed' | 'empty'>('loading');
+const status = ref<'loading' | 'ready' | 'failed' | 'missing' | 'empty'>(
+    'loading'
+);
 const selected = shallowRef<Translation>();
 const books = shallowRef<Book[]>([]);
 const bookId = ref('JHN');
@@ -186,8 +187,11 @@ async function load() {
         );
         footnotes.value = data.chapter.footnotes;
         status.value = 'ready';
-    } catch {
-        if (!signal.aborted) status.value = 'failed';
+    } catch (error) {
+        if (signal.aborted) return;
+        // Some translations leave out chapters in the middle of a book.
+        const missing = book.value && (error as Error).cause === 404;
+        status.value = missing ? 'missing' : 'failed';
     }
 }
 
@@ -223,16 +227,6 @@ const announcement = computed(() =>
 /** a, b, … z, aa, bb: numbers would look like verse numbers. */
 const letter = (note: number) =>
     String.fromCharCode(97 + ((note - 1) % 26)).repeat(Math.ceil(note / 26));
-
-/** A line without a level after a line of poetry, like "Selah", belongs to it. */
-const indentOf = (lines: Line[], i: number) =>
-    lines[i].indent ||
-    (i > 0 &&
-    indentOf(lines, i - 1) &&
-    !lines[i].descriptive &&
-    !lines[i].parts.some((part) => 'verse' in part)
-        ? 1
-        : 0);
 </script>
 
 <template>
@@ -280,7 +274,7 @@ const indentOf = (lines: Line[], i: number) =>
                             role="alert"
                         >
                             <p>{{ l.listFailed }}</p>
-                            <p>{{ l.listFailedHint }}</p>
+                            <p>{{ l.failedHint }}</p>
                             <button
                                 type="button"
                                 class="btn secondary"
@@ -413,13 +407,20 @@ const indentOf = (lines: Line[], i: number) =>
                     <p v-else-if="status === 'empty'" class="state">
                         {{ l.noBooks }}
                     </p>
+                    <p
+                        v-else-if="status === 'missing'"
+                        class="state"
+                        role="alert"
+                    >
+                        {{ l.chapterMissing }}
+                    </p>
                     <div
                         v-else-if="status === 'failed'"
                         class="state"
                         role="alert"
                     >
                         <p>{{ l.chapterFailed }}</p>
-                        <p>{{ l.chapterFailedHint }}</p>
+                        <p>{{ l.failedHint }}</p>
                         <button
                             type="button"
                             class="btn secondary"
@@ -444,11 +445,11 @@ const indentOf = (lines: Line[], i: number) =>
                                         :key="j"
                                         class="line"
                                         :class="{
-                                            poem: indentOf(block.lines, j),
+                                            poem: line.indent,
                                             descriptive: line.descriptive,
                                         }"
                                         :style="{
-                                            '--level': indentOf(block.lines, j),
+                                            '--level': line.indent,
                                         }"
                                         ><template
                                             v-for="(part, k) in line.parts"

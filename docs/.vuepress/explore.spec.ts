@@ -209,7 +209,7 @@ describe('chapterBlocks', () => {
                 '>>How many rise up against me!',
                 '>[2]Many say of me,',
                 '>>“God will not deliver him.”',
-                'Selah(1)',
+                '>Selah(1)',
             ].join('\n'),
         ]);
     });
@@ -231,6 +231,22 @@ describe('chapterBlocks', () => {
                 [7]
             )
         ).toEqual(['>[1]one(1) line\n>next\n>[2]verse']);
+    });
+
+    it('should not indent prose that follows poetry in a new verse', () => {
+        expect(
+            show([
+                verse(1, 'It is written:', { text: 'A voice', poem: 1 }),
+                verse(2, 'John came.'),
+            ])
+        ).toEqual(['[1]It is written:\n>A voice\n[2]John came.']);
+    });
+
+    it('should not add a space between a bracket and a verse number', () => {
+        // cmn_cu1 John 3:23-24
+        expect(show([verse(23, '受洗。（'), verse(24, '那时')])).toEqual([
+            '[23]受洗。（[24]那时',
+        ]);
     });
 
     it('should start paragraphs and headings in the middle of a verse', () => {

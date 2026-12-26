@@ -175,6 +175,10 @@ function needsSpace(before: string, after: string): boolean {
     );
 }
 
+/** The last part of a line that is not a footnote marker. */
+const lastPart = (parts: LinePart[]) =>
+    parts.flatMap((part) => ('note' in part ? [] : [part])).pop();
+
 /**
  * Turns a chapter's content into headings and paragraphs. A paragraph has one
  * line of prose, or a line for each line of poetry. Footnote markers are
@@ -214,7 +218,13 @@ export function chapterBlocks(
             lines.push(line);
         }
         if (verse !== undefined) {
-            if (line.parts.length) line.parts.push({ text: ' ' });
+            const previous = lastPart(line.parts);
+            if (
+                previous &&
+                ('verse' in previous || needsSpace(previous.text, `${verse}`))
+            ) {
+                line.parts.push({ text: ' ' });
+            }
             line.parts.push({ verse });
             verse = undefined;
         }
@@ -223,7 +233,7 @@ export function chapterBlocks(
     const addText = (text: string, indent = 0, descriptive = false) => {
         if (!text) return;
         const { parts } = lineFor(indent, descriptive);
-        const previous = parts.filter((part) => !('note' in part)).pop();
+        const previous = lastPart(parts);
         const space =
             previous && 'text' in previous && needsSpace(previous.text, text);
         parts.push({ text: space ? ` ${text}` : text });
@@ -262,6 +272,17 @@ export function chapterBlocks(
             // A verse this translation leaves out has a number but no text.
             if (verse !== undefined) lineFor(line?.indent ?? 0, false);
         }
+    }
+
+    // Text without a level right after poetry, like "Selah", goes with it.
+    for (const block of blocks) {
+        if (block.type === 'heading') continue;
+        block.lines.forEach((line, i) => {
+            const hasVerse = line.parts.some((part) => 'verse' in part);
+            if (block.lines[i - 1]?.indent && !line.descriptive && !hasVerse) {
+                line.indent ||= 1;
+            }
+        });
     }
     return blocks;
 }
