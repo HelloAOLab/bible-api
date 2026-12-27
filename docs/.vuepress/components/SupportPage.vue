@@ -908,38 +908,38 @@ onBeforeUnmount(() => {
         container-type: inline-size;
     }
     /* Sized to the form's default card view at each width of the form
-       (measured November 2026), with room for the wallet buttons (Google
+       (measured December 2026), with room for the wallet buttons (Google
        Pay, Link, Amazon Pay) some browsers add. Longer tabs (bank
        transfer, stocks) scroll inside the frame. */
     .give-form iframe {
         display: block;
         width: 100%;
-        height: 1120px;
+        height: 1195px;
         border: 0;
     }
     @container (min-width: 440px) {
         .give-form iframe {
-            height: 1030px;
+            height: 1090px;
         }
     }
     @container (min-width: 480px) {
         .give-form iframe {
-            height: 852px;
+            height: 910px;
         }
     }
     @container (min-width: 600px) {
         .give-form iframe {
-            height: 770px;
+            height: 825px;
         }
     }
     @container (min-width: 640px) {
         .give-form iframe {
-            height: 750px;
+            height: 780px;
         }
     }
     @container (min-width: 730px) {
         .give-form iframe {
-            height: 690px;
+            height: 735px;
         }
     }
     .give-alt {
