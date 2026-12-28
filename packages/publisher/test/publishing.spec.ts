@@ -78,8 +78,8 @@ async function queuePublish(
     revisionId: string
 ) {
     const [job] = await client<{ id: JobId }[]>`
-        insert into jobs (type, kind, resource_id, revision_id, created_by)
-        values ('publish', 'translation', ${id}, ${revisionId}, ${editor.userId})
+        insert into jobs (type, kind, resource_id, revision_id, publish_to, created_by)
+        values ('publish', 'translation', ${id}, ${revisionId}, '{free}', ${editor.userId})
         returning id`;
     if (!job) {
         throw new Error(`No job in ${groupId}`);
@@ -675,7 +675,11 @@ describe('when something goes wrong', () => {
         const { revision } = await importFiles(t, booksOf(t.id));
         const { context, jobId } = await runUntilUpload(t, revision.id);
         expect(bucket.paths(folderOf(t.id)).length).toBeGreaterThan(0);
-        await abandonPublish(context, jobId);
+        await abandonPublish(
+            context,
+            (target, run) => run(publishContext(target)),
+            jobId
+        );
         await SCHEDULES['23 * * * *']?.(env);
         expect(bucket.paths(folderOf(t.id))).toEqual([]);
         await publish(t.editor, revision.id);
@@ -691,7 +695,11 @@ describe('when something goes wrong', () => {
             'GEN.usfm': usfm('GEN', 'New', t.id),
         });
         const { context, jobId } = await runUntilUpload(t, revision.id);
-        await abandonPublish(context, jobId);
+        await abandonPublish(
+            context,
+            (target, run) => run(publishContext(target)),
+            jobId
+        );
         expect(treeOf(t.id)).not.toEqual(before);
         // The API has the new Genesis in the old version. Publishing the old version repairs it.
         await publish(t.editor, first.id);

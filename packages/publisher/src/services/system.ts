@@ -17,6 +17,7 @@ import {
     requestRebuild,
 } from '../publishing/merged-files.js';
 import { folderOf } from '../api-paths.js';
+import { sortTargets, type PublishTarget } from '../targets.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { requireDestination } from './publishing.js';
 import type { ResourceKey } from './resources.js';
@@ -25,12 +26,15 @@ import type { ResourceKey } from './resources.js';
 
 const CORE_GROUP = { slug: 'helloao-core', name: 'HelloAO Core' };
 
-/** Makes sure that the CLI and the publisher mean the same bucket. */
-function checkDestination(ctx: ServiceContext, url: string) {
+/** Finds out which target the CLI means. */
+function checkDestination(ctx: ServiceContext, url: string): PublishTarget {
     authorize(ctx.principal, 'system.sync');
-    if (requireDestination(ctx).url !== url) {
+    const found = ctx.targets.find((t) => t.url === url);
+    if (!found) {
         throw new PublisherError({ code: 'unknown_destination', url });
     }
+    requireDestination(ctx, found.target);
+    return found.target;
 }
 
 /** The files are deleted if a group takes over the resource, so they can't be the ones of something else. */
@@ -115,7 +119,7 @@ export async function putCliPublication(
     input: CliPublication
 ): Promise<void> {
     const { destination } = input;
-    checkDestination(ctx, destination);
+    const target = checkDestination(ctx, destination);
     checkPaths(key, input);
     await ensureDestination(ctx.db, destination);
     await mutate(ctx, async (tx) => {
@@ -128,13 +132,27 @@ export async function putCliPublication(
                 groupId,
                 origin: 'cli',
                 status: 'published',
+                targets: [target],
+                liveTargets: [target],
                 createdBy: ctx.principal.userId,
             })
             .onConflictDoNothing();
         const resource = await lockCliResource(tx, key);
         await tx
             .update(resources)
-            .set({ status: 'published', updatedAt: new Date() })
+            .set({
+                status: 'published',
+                // The CLI decides what is where.
+                targets: sortTargets([
+                    ...(resource?.liveTargets ?? []),
+                    target,
+                ]),
+                liveTargets: sortTargets([
+                    ...(resource?.liveTargets ?? []),
+                    target,
+                ]),
+                updatedAt: new Date(),
+            })
             .where(and(eq(resources.kind, key.kind), eq(resources.id, key.id)));
         const values = {
             revisionId: null,
@@ -179,12 +197,13 @@ export async function removeCliPublication(
     key: ResourceKey,
     destination: string
 ): Promise<void> {
-    checkDestination(ctx, destination);
+    const target = checkDestination(ctx, destination);
     await mutate(ctx, async (tx) => {
         const resource = await lockCliResource(tx, key);
         if (!resource) {
             throw new PublisherError({ code: 'not_found', what: 'resource' });
         }
+        const liveTargets = resource.liveTargets.filter((t) => t !== target);
         await tx
             .delete(publications)
             .where(
@@ -196,7 +215,13 @@ export async function removeCliPublication(
             );
         await tx
             .update(resources)
-            .set({ status: 'unpublished', updatedAt: new Date() })
+            .set({
+                ...(liveTargets.length === 0
+                    ? { status: 'unpublished' }
+                    : { targets: liveTargets }),
+                liveTargets,
+                updatedAt: new Date(),
+            })
             .where(and(eq(resources.kind, key.kind), eq(resources.id, key.id)));
         await requestRebuild(tx, destination);
         return {
@@ -291,7 +316,7 @@ export async function rebuildDestination(
     ctx: ServiceContext,
     destination: string
 ): Promise<string[]> {
-    checkDestination(ctx, destination);
+    const target = checkDestination(ctx, destination);
     await mutate(ctx, async (tx) => {
         await requestRebuild(tx, destination);
         return {
@@ -307,10 +332,11 @@ export async function rebuildDestination(
         return await rebuildMergedFiles(
             ctx.db,
             (signal) => {
-                const result = ctx.getDestination(signal);
+                const result = ctx.getDestination(target, signal);
                 if (!result) {
                     throw new PublisherError({
                         code: 'publishing_unavailable',
+                        target,
                     });
                 }
                 return result;

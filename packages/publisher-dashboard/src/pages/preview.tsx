@@ -1,14 +1,15 @@
+import { isRestricted } from '@helloao/publisher/targets.js';
 import { Link } from '@tanstack/react-router';
 import { api, useRevision, type Schemas } from '../api/client.js';
 import { CopyField } from '../components/action.js';
-import { Loaded, PageHeading, Time } from '../components/page.js';
+import { Loaded, Notice, PageHeading, Time } from '../components/page.js';
 
 /** Shows a revision in Seed Bible, with the files that would be published. */
 export function PreviewPage({ revisionId }: { revisionId: string }) {
     const query = useRevision(revisionId);
     return (
         <Loaded query={query}>
-            {({ revision: { resourceId, number } }) => (
+            {({ revision: { kind, resourceId, number } }) => (
                 <>
                     <PageHeading
                         title={`Preview of ${resourceId}, version ${number}`}
@@ -20,9 +21,46 @@ export function PreviewPage({ revisionId }: { revisionId: string }) {
                             Version {number}
                         </Link>
                     </PageHeading>
-                    <SeedBible revisionId={revisionId} />
+                    <Preview
+                        revisionId={revisionId}
+                        kind={kind}
+                        id={resourceId}
+                    />
                 </>
             )}
+        </Loaded>
+    );
+}
+
+function Preview({
+    revisionId,
+    kind,
+    id,
+}: Pick<Schemas['Resource'], 'kind' | 'id'> & { revisionId: string }) {
+    const query = api.useQuery('get', '/v1/resources/{kind}/{id}', {
+        params: { path: { kind, id } },
+    });
+    return (
+        <Loaded query={query}>
+            {(resource) =>
+                isRestricted(resource) ? (
+                    <Notice>
+                        <p>
+                            Seed Bible needs a link that everyone can open. That
+                            isn’t possible for {id}, because it isn’t approved
+                            for the Free Use Bible API.{' '}
+                            <Link
+                                to="/revisions/$revisionId/changes"
+                                params={{ revisionId }}
+                            >
+                                See the changes instead
+                            </Link>
+                        </p>
+                    </Notice>
+                ) : (
+                    <SeedBible revisionId={revisionId} />
+                )
+            }
         </Loaded>
     );
 }

@@ -12,9 +12,13 @@ import {
     ResourceKindSchema,
     ResourceSchema,
     ResourceStatusSchema,
+    ResourceTargetSchema,
     RevokeApprovalSchema,
     RevokedSchema,
+    SetTargetsSchema,
+    TargetsResultSchema,
     toJson,
+    toResourceTarget,
     UpdateResourceSchema,
 } from '../../api-schemas.js';
 import { ApprovalIdSchema, GroupIdSchema } from '../../ids.js';
@@ -30,7 +34,9 @@ import { resourceTarget, type ServiceContext } from '../../services/context.js';
 import {
     adoptResource,
     deleteResource,
+    listResourceTargets,
     restoreResource,
+    setTargets,
     unpublishResource,
 } from '../../services/publishing.js';
 import {
@@ -61,7 +67,7 @@ export const resourceTools = [
         name: 'list_resources',
         title: 'List resources',
         description:
-            "List the published translations, commentaries and datasets, and the drafts of the user's groups.",
+            "List the translations, commentaries and datasets of the free API, and everything of the user's groups.",
         kind: 'read',
         operations: ['listResources'],
         input: z.object({
@@ -99,7 +105,7 @@ export const resourceTools = [
         name: 'create_resource',
         title: 'Create a resource',
         description:
-            "Create a draft in a group. The ID is what people use in the public API, so choose it with the user. It can't be changed after the first publish. Only translations can have revisions so far.",
+            'Create a draft in a group. The ID is what people use in the public API, so choose it with the user. It can\'t be changed after the first publish. Ask the user which APIs it is for: `targets` is ["free", "private"] if everyone may use it, and ["private"] if it can\'t be redistributed. Only translations can have revisions so far.',
         kind: 'write',
         operations: ['createResource'],
         input: CreateResourceSchema,
@@ -123,10 +129,56 @@ export const resourceTools = [
             toJson(await updateResource(service, key, changes)),
     }),
     defineTool({
+        name: 'list_resource_targets',
+        title: 'See where a resource is',
+        description:
+            'List the APIs, whether the resource should be in them, which revision they have, and the address of its books.json there.',
+        kind: 'read',
+        operations: ['listResourceTargets'],
+        input: z.object(resourceKey),
+        output: z.object({ targets: z.array(ResourceTargetSchema) }),
+        run: async (service, key) => ({
+            targets: (await listResourceTargets(service, key)).map(
+                toResourceTarget
+            ),
+        }),
+    }),
+    defineTool({
+        name: 'set_resource_targets',
+        title: 'Choose the APIs of a resource',
+        description:
+            "Choose the APIs that a resource is in. If it's published, a job adds the live revision to the new ones, and takes it out of the others. Adding the free API to something that was only private always needs an admin's approval. Needs `confirm` if it's published.",
+        kind: 'destructive',
+        operations: ['setResourceTargets'],
+        input: SetTargetsSchema.extend({ ...resourceKey, confirm }),
+        output: TargetsResultSchema,
+        run: async (service, { confirm, targets, ...key }) => {
+            const { status, liveTargets } = await getResource(service, key);
+            if (status === 'published' && !confirm) {
+                return await askFirst(
+                    service,
+                    key,
+                    'resource.publish',
+                    `${resourceTarget(key.kind, key.id)} is in these APIs now: ${liveTargets.join(', ')}. It would be in these instead: ${targets.join(', ')}. Everyone can read what is in "free", and apps stop working with what is taken out of an API. Ask the user first, then call this again with confirm: true.`
+                );
+            }
+            const { resource, job, approval } = await setTargets(
+                service,
+                key,
+                targets
+            );
+            return {
+                resource: toJson(resource),
+                job: job && toJson(job),
+                approval: approval && toJson(approval),
+            };
+        },
+    }),
+    defineTool({
         name: 'unpublish_resource',
         title: 'Unpublish a resource',
         description:
-            'Take a resource out of the public API. Apps that use it stop working. Its revisions stay, so it can be published again. Needs `confirm`.',
+            'Take a resource out of every API. Apps that use it stop working. Its revisions stay, so it can be published again. Needs `confirm`.',
         kind: 'destructive',
         operations: ['unpublishResource'],
         input: z.object({ ...resourceKey, confirm }),
@@ -138,7 +190,7 @@ export const resourceTools = [
                       service,
                       key,
                       'resource.publish',
-                      `${resourceTarget(key.kind, key.id)} would be removed from the public API. Apps that use it would stop working. Ask the user first, then call this again with confirm: true.`
+                      `${resourceTarget(key.kind, key.id)} would be removed from every API. Apps that use it would stop working. Ask the user first, then call this again with confirm: true.`
                   ),
     }),
     defineTool({

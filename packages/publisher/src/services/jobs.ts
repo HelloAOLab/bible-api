@@ -69,7 +69,10 @@ export async function assertNoActivePublish(
 export async function insertJob(
     tx: Transaction,
     { kind, id }: ResourceKey,
-    values: Pick<typeof jobs.$inferInsert, 'type' | 'revisionId' | 'createdBy'>
+    values: Pick<
+        typeof jobs.$inferInsert,
+        'type' | 'revisionId' | 'publishTo' | 'removeFrom' | 'createdBy'
+    >
 ): Promise<Job> {
     await assertNoActiveJob(tx, { kind, id });
     const [job] = await tx

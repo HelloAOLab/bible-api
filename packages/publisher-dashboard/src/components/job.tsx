@@ -8,6 +8,7 @@ const DOING = {
     publish: 'Publishing… This takes a few minutes for a whole Bible.',
     unpublish: 'Taking it out of the API…',
     delete: 'Deleting it…',
+    retarget: 'Changing which APIs it’s in…',
 } as const satisfies Record<Job['type'], string>;
 
 const FAILED = {
@@ -15,6 +16,7 @@ const FAILED = {
     publish: 'Publishing failed.',
     unpublish: 'It could not be taken out of the API.',
     delete: 'It could not be deleted.',
+    retarget: 'It could not be changed in every API.',
 } as const satisfies Record<Job['type'], string>;
 
 /** Shows how a job is going. When it's over, everything that it may have changed is loaded again. */

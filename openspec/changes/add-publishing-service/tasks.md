@@ -198,9 +198,11 @@ There is only one environment for now: the Worker that was set up as staging pub
 -   [ ] 6.4 Cut-over: configure `publisher` on the production destination, run the CLI sync, and verify
 -   [ ] 6.5 Onboard the pilot group
 -   [x] 6.6 `helloao publisher import-sources`: register what is in a bucket, move it to a group, and import the sources of its translations. A version whose content the API has already counts as published, without uploading anything
+-   [x] 6.7 Publish targets (design decision 9b): the Free Use Bible API and the private API, chosen for each translation, with their own status, retries and approval. `import-sources` registers both buckets
 
 **Acceptance criteria**
 
+-   [x] AC6.0 A translation that is only for the private API never gets into the free one, its lists or its cache, and nobody outside of its group can read it, its sources or its preview (`test/targets.spec.ts`).
 -   [ ] AC6.1 With the production IAM credentials, a write or delete outside `ao-bible-api/api/*` and `ao-bible-api/preview/*` is denied.
 -   [ ] AC6.2 Point-in-time recovery is on for the production Supabase project, and the restore drill from AC2.11 passes against production exports.
 -   [ ] AC6.3 Each alert in 6.2 has been triggered once on staging and reached the on-call channel.

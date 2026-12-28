@@ -190,6 +190,7 @@ describe('personal access tokens', () => {
             kind: 'translation',
             id: newTranslationId(),
             groupId,
+            targets: ['free', 'private'],
         });
         expect(response).toMatchObject({
             status: 403,
@@ -210,6 +211,7 @@ describe('personal access tokens', () => {
                 kind: 'translation',
                 id: newTranslationId(),
                 groupId: id,
+                targets: ['free', 'private'],
             });
         expect((await create(groupId)).status).toBe(201);
         expect(await create(other.groupId)).toMatchObject({

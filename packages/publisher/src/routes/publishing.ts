@@ -9,9 +9,13 @@ import {
     PublishResultSchema,
     RejectApprovalSchema,
     ResourceSchema,
+    ResourceTargetSchema,
     RevokeApprovalSchema,
     RevokedSchema,
+    SetTargetsSchema,
+    TargetsResultSchema,
     toJson,
+    toResourceTarget,
 } from '../api-schemas.js';
 import { ApprovalIdSchema, RevisionIdSchema } from '../ids.js';
 import {
@@ -22,8 +26,10 @@ import {
 } from '../services/approvals.js';
 import {
     adoptResource,
+    listResourceTargets,
     publishRevision,
     restoreResource,
+    setTargets,
     unpublishResource,
 } from '../services/publishing.js';
 import {
@@ -77,10 +83,71 @@ export function registerPublishingRoutes(app: App) {
 
     app.openapi(
         createRoute({
+            method: 'get',
+            path: '/v1/resources/{kind}/{id}/targets',
+            operationId: 'listResourceTargets',
+            summary: 'List the APIs, and what they have of a resource',
+            security,
+            request: { params: resourceParams },
+            responses: {
+                200: json(
+                    z.object({ targets: z.array(ResourceTargetSchema) }),
+                    'The APIs'
+                ),
+                ...ERRORS,
+                ...NOT_FOUND,
+            },
+        }),
+        async (c) => {
+            const targets = await listResourceTargets(
+                c.var.service,
+                c.req.valid('param')
+            );
+            return c.json({ targets: targets.map(toResourceTarget) }, 200);
+        }
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'put',
+            path: '/v1/resources/{kind}/{id}/targets',
+            operationId: 'setResourceTargets',
+            summary: 'Choose the APIs that a resource is in',
+            description:
+                "If it's published, a job adds the live revision to the new ones, and takes it out of the others. Adding the Free Use Bible API to something that was published without it always needs an admin's approval. Then the response has the request, and nothing changes yet.",
+            security,
+            request: { params: resourceParams, body: body(SetTargetsSchema) },
+            responses: {
+                200: json(TargetsResultSchema, 'The resource'),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+                ...UNAVAILABLE,
+            },
+        }),
+        async (c) => {
+            const { resource, job, approval } = await setTargets(
+                c.var.service,
+                c.req.valid('param'),
+                c.req.valid('json').targets
+            );
+            return c.json(
+                {
+                    resource: toJson(resource),
+                    job: job && toJson(job),
+                    approval: approval && toJson(approval),
+                },
+                200
+            );
+        }
+    );
+
+    app.openapi(
+        createRoute({
             method: 'post',
             path: '/v1/resources/{kind}/{id}/unpublish',
             operationId: 'unpublishResource',
-            summary: 'Take a resource out of the API. Its revisions stay',
+            summary: 'Take a resource out of every API. Its revisions stay',
             security,
             request: { params: resourceParams },
             responses: {

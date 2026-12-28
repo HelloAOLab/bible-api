@@ -57,9 +57,15 @@ export interface LiveApi {
 
 export interface ImportSourcesOptions {
     /**
-     * The bucket that has the API, such as "s3://ao-bible-api". The publisher has to publish to the same one.
+     * The APIs that the publisher publishes to. If a translation is in more than one of them, it's compared with each.
      */
-    destination: string;
+    apis: {
+        /**
+         * The bucket that has the API, such as "s3://ao-bible-api". The publisher has to publish to the same one.
+         */
+        destination: string;
+        live: LiveApi;
+    }[];
 
     /**
      * The publisher. Only needed without dryRun.
@@ -82,8 +88,6 @@ export interface ImportSourcesOptions {
      */
     report: string;
 
-    live: LiveApi;
-
     /**
      * How long to wait before asking for the state of a job again.
      */
@@ -91,22 +95,30 @@ export interface ImportSourcesOptions {
 }
 
 /**
- * - "same" means that the API has the same content.
- * - "different" means that it doesn't. The version is imported, but not published.
+ * - "same" means that every API that lists the translation has the same content.
+ * - "different" means that at least one of them doesn't. The version is imported, but doesn't count as published there.
  * - "failed" means that the source could not be read or imported.
  */
 export type ImportStatus = 'same' | 'different' | 'failed';
+
+export interface ComparedApi {
+    status: 'same' | 'different';
+    summary?: string;
+    differences?: LiveDifferences;
+}
 
 export interface ImportedSource {
     source: string;
     status: ImportStatus;
     /**
+     * The result for each API that lists the translation, by its destination.
+     */
+    apis?: Record<string, ComparedApi>;
+    /**
      * What the source, the code that reads it, and the API were when it was compared.
      */
     fingerprint?: string;
     contentSha256?: string;
-    summary?: string;
-    differences?: LiveDifferences;
     error?: string;
     /**
      * The version in the publisher.
@@ -117,17 +129,25 @@ export interface ImportedSource {
 export interface ImportSourcesReport {
     translations: Record<string, ImportedSource>;
     /**
-     * The translations of the API that none of the sources has. The publisher keeps them the way that they are.
+     * The translations of the APIs that none of the sources has. The publisher keeps them the way that they are.
      */
     withoutSource: string[];
     /**
-     * The sources that are not in the API. They are not imported.
+     * The sources that are in none of the APIs. They are not imported.
      */
     notInApi: string[];
     /**
-     * The folders in the bucket that the API doesn't list.
+     * The folders in the buckets that the API doesn't list.
      */
     unknownFolders: string[];
+    /**
+     * The translations, commentaries and datasets that don't have the same hash in every API that lists them.
+     */
+    differentBetweenApis: string[];
+    /**
+     * What each API doesn't have, but another one does, by its destination.
+     */
+    missing: Record<string, string[]>;
 }
 
 /**
@@ -141,10 +161,21 @@ const LISTS = [
 
 const listPath = (name: string) => `/api/available_${name}.json`;
 
+interface Api {
+    destination: string;
+    live: LiveApi;
+    /**
+     * The lists that it had at the start.
+     */
+    lists: Map<string, string>;
+    items: LiveItem[];
+}
+
 /**
- * Something that the API lists.
+ * Something that an API lists.
  */
 interface LiveItem extends SyncItem {
+    api: Api;
     folder: string;
     sha256: string;
     merged: Record<string, unknown>;
@@ -208,28 +239,47 @@ export async function importSources(
     options: ImportSourcesOptions
 ): Promise<ImportSourcesReport> {
     const logger = log.getLogger();
-    const { live } = options;
     Object.assign(globalThis, { DOMParser, Element, Node });
 
     const sources = await findSources(paths);
-    const before = await readLists(live);
-    const items = parseLists(before);
-    const known = new Map(items.map((item) => [keyOf(item), item]));
+    const apis = await Promise.all(options.apis.map(loadApi));
+    /** Everything, with the APIs that have it. */
+    const known = new Map<string, LiveItem[]>();
+    for (const item of apis.flatMap((api) => api.items)) {
+        known.set(keyOf(item), [...(known.get(keyOf(item)) ?? []), item]);
+    }
     const wanted = [...sources.keys()].filter((id) =>
         known.has(`translation:${id}`)
     );
-    logger.log(
-        `The API has ${items.length} items. There are sources for ${wanted.length} of its translations.`
-    );
+    for (const { destination, items } of apis) {
+        logger.log(`${destination} has ${items.length} items.`);
+    }
+    logger.log(`There are sources for ${wanted.length} of the translations.`);
 
-    const report = await loadReport(options.report);
-    report.withoutSource = items
-        .filter((i) => i.kind === 'translation' && !sources.has(i.id))
-        .map((i) => i.id);
-    report.notInApi = [...sources.keys()].filter(
-        (id) => !known.has(`translation:${id}`)
-    );
-    report.unknownFolders = await findUnknownFolders(live, items);
+    const report: ImportSourcesReport = {
+        translations: await loadResults(options.report),
+        withoutSource: [...known.values()]
+            .map(([item]) => item)
+            .filter((i) => i.kind === 'translation' && !sources.has(i.id))
+            .map((i) => i.id),
+        notInApi: [...sources.keys()].filter(
+            (id) => !known.has(`translation:${id}`)
+        ),
+        unknownFolders: (
+            await Promise.all(apis.map(findUnknownFolders))
+        ).flat(),
+        differentBetweenApis: [...known]
+            .filter(([, items]) => new Set(items.map((i) => i.sha256)).size > 1)
+            .map(([key]) => key),
+        missing: Object.fromEntries(
+            apis.map((api) => [
+                api.destination,
+                [...known]
+                    .filter(([, items]) => items.every((i) => i.api !== api))
+                    .map(([key]) => key),
+            ])
+        ),
+    };
     const save = () =>
         writeFile(options.report, JSON.stringify(report, null, 4));
     await save();
@@ -240,21 +290,21 @@ export async function importSources(
             throw new Error('The publisher is missing.');
         }
         target = await connect(options.publisher, options);
-        await registerItems(target, live, items);
-        await assertUnchanged(live, before);
-        await moveToGroup(target, items, new Set(wanted));
+        // All of them before anything is adopted, because the publisher doesn't let the CLI change it after that.
+        await registerItems(target, apis);
+        await assertUnchanged(apis);
+        await moveToGroup(target, known, new Set(wanted));
     }
 
     let done = 0;
     await forEach(wanted, async (id) => {
-        const item = known.get(`translation:${id}`)!;
+        const items = known.get(`translation:${id}`)!;
         const candidates = sources.get(id)!;
         let result: ImportedSource;
         try {
             const compared = await compareSources(
                 candidates,
-                item,
-                live,
+                items,
                 report.translations[id]
             );
             result = compared.result;
@@ -282,15 +332,25 @@ export async function importSources(
     });
 
     if (target) {
-        await assertUnchanged(live, before);
-        await assertAllKnown(target, items);
+        await assertUnchanged(apis);
+        await assertAllKnown(target, apis);
     }
-    logSummary(report, wanted, items, !!options.dryRun);
+    logSummary(report, wanted, known, !!options.dryRun);
     return report;
 }
 
-const describe = ({ error, summary }: ImportedSource) =>
-    error || summary ? ` (${error ?? summary})` : '';
+function describe({ error, apis = {} }: ImportedSource): string {
+    const results = Object.entries(apis);
+    const text =
+        error ??
+        results
+            .filter(([, { status }]) => status !== 'same')
+            .map(([destination, { summary }]) =>
+                results.length > 1 ? `${destination}: ${summary}` : summary
+            )
+            .join('; ');
+    return text && ` (${text})`;
+}
 
 /**
  * Finds the translations, by their ID. The same one can be in more than one folder.
@@ -329,7 +389,20 @@ async function getConfig(p: string): Promise<LoadedSyncConfig> {
     };
 }
 
-async function readLists(live: LiveApi): Promise<Map<string, string>> {
+async function loadApi({
+    destination,
+    live,
+}: ImportSourcesOptions['apis'][number]): Promise<Api> {
+    const lists = await readLists(destination, live);
+    const api: Api = { destination, live, lists, items: [] };
+    api.items = parseLists(api);
+    return api;
+}
+
+async function readLists(
+    destination: string,
+    live: LiveApi
+): Promise<Map<string, string>> {
     const result = new Map<string, string>();
     for (const [, name] of LISTS) {
         const text = await live.read(listPath(name));
@@ -338,7 +411,7 @@ async function readLists(live: LiveApi): Promise<Map<string, string>> {
         }
     }
     if (!result.has('translations')) {
-        throw new Error('There is no API at the destination.');
+        throw new Error(`There is no API at ${destination}.`);
     }
     return result;
 }
@@ -346,16 +419,17 @@ async function readLists(live: LiveApi): Promise<Map<string, string>> {
 /**
  * Gets everything that the API lists. Makes sure that the publisher would make the same lists from it.
  */
-function parseLists(lists: Map<string, string>): LiveItem[] {
+function parseLists(api: Api): LiveItem[] {
     const items: LiveItem[] = [];
     for (const [kind, name, folder] of LISTS) {
-        const text = lists.get(name);
+        const text = api.lists.get(name);
         if (text === undefined) {
             continue;
         }
         const list = JSON.parse(text);
         const found = (list[name] as { id: string; sha256?: string }[]).map(
             (entry): LiveItem => ({
+                api,
                 kind,
                 id: entry.id,
                 folder: `${folder}${entry.id}/`,
@@ -372,7 +446,7 @@ function parseLists(lists: Map<string, string>): LiveItem[] {
         );
         if (rebuilt && !isEqual(rebuilt.content, list)) {
             throw new Error(
-                `${listPath(name)} would not stay the same. Something else than the CLI has made it.`
+                `${listPath(name)} in ${api.destination} would not stay the same. Something else than the CLI has made it.`
             );
         }
         items.push(...found);
@@ -380,16 +454,21 @@ function parseLists(lists: Map<string, string>): LiveItem[] {
     return items;
 }
 
-async function assertUnchanged(live: LiveApi, before: Map<string, string>) {
-    const after = await readLists(live);
-    for (const [name, text] of before) {
-        if (
-            after.get(name) !== text &&
-            !isEqual(JSON.parse(after.get(name) ?? 'null'), JSON.parse(text))
-        ) {
-            throw new Error(
-                `${listPath(name)} has changed since the start. Someone may have published something. Run the command again to check it.`
-            );
+async function assertUnchanged(apis: Api[]) {
+    for (const { destination, live, lists } of apis) {
+        const after = await readLists(destination, live);
+        for (const [name, text] of lists) {
+            if (
+                after.get(name) !== text &&
+                !isEqual(
+                    JSON.parse(after.get(name) ?? 'null'),
+                    JSON.parse(text)
+                )
+            ) {
+                throw new Error(
+                    `${listPath(name)} in ${destination} has changed since the start. Someone may have published something. Run the command again to check it.`
+                );
+            }
         }
     }
     log.getLogger().log('The lists of the API are the same as before.');
@@ -398,10 +477,7 @@ async function assertUnchanged(live: LiveApi, before: Map<string, string>) {
 /**
  * Finds folders of items that nothing lists any more. The publisher doesn't know about them, so it never deletes them.
  */
-async function findUnknownFolders(
-    live: LiveApi,
-    items: LiveItem[]
-): Promise<string[]> {
+async function findUnknownFolders({ live, items }: Api): Promise<string[]> {
     const known = new Set<string>([
         ...items.map((i) => i.folder),
         ...LISTS.map(([, , folder]) => folder),
@@ -412,30 +488,28 @@ async function findUnknownFolders(
     return folders.flat().filter((folder) => !known.has(folder));
 }
 
-async function loadReport(file: string): Promise<ImportSourcesReport> {
-    const empty = {
-        translations: {},
-        withoutSource: [],
-        notInApi: [],
-        unknownFolders: [],
-    };
+/**
+ * Loads the results of an earlier run.
+ */
+async function loadResults(
+    file: string
+): Promise<ImportSourcesReport['translations']> {
     return existsSync(file)
-        ? { ...empty, ...JSON.parse(await readFile(file, 'utf-8')) }
-        : empty;
+        ? (JSON.parse(await readFile(file, 'utf-8')).translations ?? {})
+        : {};
 }
 
 /**
  * The publisher, and what it knows.
  */
 interface Target extends PublisherClient {
-    destination: string;
     group: string | null;
     pollMs: number;
 }
 
 async function connect(
     config: PublisherConfig,
-    { destination, group, pollMs = 3000 }: ImportSourcesOptions
+    { group, pollMs = 3000 }: ImportSourcesOptions
 ): Promise<Target> {
     const { client, check } = createClient(config);
     const me = check(await client.GET('/v1/me'));
@@ -449,7 +523,7 @@ async function connect(
                 : 'The token has to belong to an admin of the publisher.'
         );
     }
-    const target = { client, check, destination, group: null, pollMs };
+    const target = { client, check, group: null, pollMs };
     return {
         ...target,
         // Before anything is changed, so that a typo is noticed.
@@ -471,7 +545,10 @@ async function findGroup(
     return group.id;
 }
 
-async function listPublications({ client, check, destination }: Target) {
+async function listPublications(
+    { client, check }: Target,
+    { destination }: Api
+) {
     const { publications } = check(
         await client.GET('/v1/system/publications', {
             params: { query: { destination } },
@@ -483,59 +560,80 @@ async function listPublications({ client, check, destination }: Target) {
 /**
  * Tells the publisher what is in the bucket. Before it knows everything, it doesn't change the lists.
  */
-async function registerItems(target: Target, live: LiveApi, items: LiveItem[]) {
+async function registerItems(target: Target, apis: Api[]) {
     const logger = log.getLogger();
-    const { client, check, destination } = target;
-    const publications = await listPublications(target);
-    const listed = new Set(items.map(keyOf));
-    const gone = [...publications.keys()].filter((key) => !listed.has(key));
-    if (gone.length > 0) {
-        throw new Error(
-            `The publisher has these, but the API doesn't list them: ${gone.join(', ')}.`
-        );
-    }
-    const changed = items.filter((item) => {
-        const other = publications.get(keyOf(item));
-        return (
-            !other || (other.origin === 'cli' && other.sha256 !== item.sha256)
-        );
-    });
-    logger.log(`Telling the publisher about ${changed.length} items`);
-    await forEach(changed, async ({ kind, id, folder, sha256, merged }) => {
-        const files = await live.listFiles(folder);
-        if (files.length === 0) {
-            throw new Error(`The API lists ${id}, but ${folder} is empty.`);
-        }
-        const result = await client.PUT('/v1/system/publications/{kind}/{id}', {
-            params: { path: { kind, id } },
-            body: {
-                destination,
-                sha256,
-                generatorVersion: UNKNOWN_VERSION,
-                files,
-                merged,
-            },
-        });
-        if (!result.response.ok) {
+    const { client, check } = target;
+    const changed: LiveItem[] = [];
+    // This also makes sure that the publisher knows all of the buckets.
+    for (const api of apis) {
+        const publications = await listPublications(target, api);
+        const listed = new Set(api.items.map(keyOf));
+        const gone = [...publications.keys()].filter((key) => !listed.has(key));
+        if (gone.length > 0) {
             throw new Error(
-                `Could not register ${id}: ${result.error?.error.message ?? result.response.status}`
+                `The publisher has these, but ${api.destination} doesn't list them: ${gone.join(', ')}.`
             );
         }
-    });
-    check(
-        await client.POST('/v1/system/destinations/{destination}/rebuild', {
-            params: { path: { destination } },
-        })
+        for (const item of api.items) {
+            const other = publications.get(keyOf(item));
+            if (
+                !other ||
+                (other.origin === 'cli' && other.sha256 !== item.sha256)
+            ) {
+                changed.push(item);
+            }
+        }
+    }
+    logger.log(`Telling the publisher about ${changed.length} items`);
+    await forEach(
+        changed,
+        async ({ api, kind, id, folder, sha256, merged }) => {
+            const { destination, live } = api;
+            const files = await live.listFiles(folder);
+            if (files.length === 0) {
+                throw new Error(
+                    `${destination} lists ${id}, but ${folder} is empty.`
+                );
+            }
+            const result = await client.PUT(
+                '/v1/system/publications/{kind}/{id}',
+                {
+                    params: { path: { kind, id } },
+                    body: {
+                        destination,
+                        sha256,
+                        generatorVersion: UNKNOWN_VERSION,
+                        files,
+                        merged,
+                    },
+                }
+            );
+            if (!result.response.ok) {
+                throw new Error(
+                    `Could not register ${id} in ${destination}: ${result.error?.error.message ?? result.response.status}`
+                );
+            }
+        }
     );
+    for (const { destination } of apis) {
+        check(
+            await client.POST('/v1/system/destinations/{destination}/rebuild', {
+                params: { path: { destination } },
+            })
+        );
+    }
 }
 
-async function assertAllKnown(target: Target, items: LiveItem[]) {
-    const publications = await listPublications(target);
-    const missing = items.filter((item) => !publications.has(keyOf(item)));
-    if (missing.length > 0 || publications.size !== items.length) {
-        throw new Error(
-            `The publisher has ${publications.size} items, but the API has ${items.length}. Missing: ${missing.map(keyOf).join(', ') || 'none'}.`
-        );
+async function assertAllKnown(target: Target, apis: Api[]) {
+    for (const api of apis) {
+        const { destination, items } = api;
+        const publications = await listPublications(target, api);
+        const missing = items.filter((item) => !publications.has(keyOf(item)));
+        if (missing.length > 0 || publications.size !== items.length) {
+            throw new Error(
+                `The publisher has ${publications.size} items for ${destination}, but there are ${items.length}. Missing: ${missing.map(keyOf).join(', ') || 'none'}.`
+            );
+        }
     }
 }
 
@@ -561,14 +659,13 @@ async function listResources({ client, check }: Target): Promise<Resource[]> {
  */
 async function moveToGroup(
     target: Target,
-    items: LiveItem[],
+    known: Map<string, LiveItem[]>,
     withSource: Set<string>
 ) {
     const { client, check } = target;
     const groupId = target.group ?? (await findGroup(target, CORE_GROUP));
-    const listed = new Set(items.map(keyOf));
     const resources = (await listResources(target)).filter(
-        (r) => listed.has(keyOf(r)) && r.origin === 'cli'
+        (r) => known.has(keyOf(r)) && r.origin === 'cli'
     );
     const isAdopted = (r: Resource) =>
         r.kind === 'translation' && withSource.has(r.id);
@@ -598,12 +695,11 @@ async function moveToGroup(
 }
 
 /**
- * Compares the sources of a translation with the API, and chooses the one that it was made from.
+ * Compares the sources of a translation with the APIs that have it, and chooses the one that they were made from.
  */
 async function compareSources(
     candidates: DiscoveredSource[],
-    item: LiveItem,
-    live: LiveApi,
+    items: LiveItem[],
     previous: ImportedSource | undefined
 ): Promise<{ result: ImportedSource; files: InputFile[] }> {
     const options: {
@@ -614,7 +710,7 @@ async function compareSources(
     for (const source of candidates) {
         const files = await loadTranslationFiles(source.fullPath);
         if (files && files.length > 0) {
-            const fingerprint = getFingerprint(source, files, item);
+            const fingerprint = getFingerprint(source, files, items);
             if (
                 previous?.fingerprint === fingerprint &&
                 previous.source === source.path &&
@@ -627,56 +723,76 @@ async function compareSources(
         }
     }
     const errors: string[] = [];
-    const different: { result: ImportedSource; files: InputFile[] }[] = [];
-    let liveFile: CompleteTranslation | null = null;
+    let best: {
+        result: ImportedSource;
+        files: InputFile[];
+        same: number;
+    } | null = null;
+    const liveFiles = new Map<LiveItem, CompleteTranslation>();
     for (const { source, files, fingerprint } of options) {
         // Parsing takes seconds without a pause. This lets the others go on in between.
         await sleep(0);
         try {
             const next = generate(files);
+            const contentSha256 = next.translation.sha256 as string;
+            const apis: Record<string, ComparedApi> = {};
+            for (const item of items) {
+                const { destination } = item.api;
+                // The hash covers all of the content.
+                if (contentSha256 === item.sha256) {
+                    apis[destination] = { status: 'same' };
+                    continue;
+                }
+                const live = liveFiles.get(item) ?? (await readComplete(item));
+                liveFiles.set(item, live);
+                const differences = compareWithLive(live, next);
+                apis[destination] = {
+                    status: 'different',
+                    summary: differences
+                        ? describeDifferences(differences)
+                        : 'only the hash is different',
+                    ...(differences && { differences }),
+                };
+            }
+            const same = Object.values(apis).filter(
+                (a) => a.status === 'same'
+            ).length;
             const result: ImportedSource = {
                 source: source.path,
-                status: 'same',
+                status: same === items.length ? 'same' : 'different',
+                apis,
                 fingerprint,
-                contentSha256: next.translation.sha256 as string,
+                contentSha256,
             };
-            // The hash covers all of the content.
-            if (result.contentSha256 === item.sha256) {
+            if (result.status === 'same') {
                 return { result, files };
             }
-            liveFile ??= await readComplete(live, item);
-            const differences = compareWithLive(liveFile, next);
-            result.status = 'different';
-            result.summary = differences
-                ? describeDifferences(differences)
-                : 'only the hash is different';
-            if (differences) {
-                result.differences = differences;
+            if (!best || same > best.same) {
+                best = { result, files, same };
             }
-            different.push({ result, files });
         } catch (err) {
             errors.push(
                 `${source.path}: ${(err as Error)?.message ?? String(err)}`
             );
         }
     }
-    if (!different[0]) {
+    if (!best) {
         throw new Error(errors.join('; ') || 'There are no files.');
     }
-    return different[0];
+    return best;
 }
 
 function getFingerprint(
     { settings }: DiscoveredSource,
     files: InputFile[],
-    { sha256 }: LiveItem
+    items: LiveItem[]
 ): string {
     return createHash('sha256')
         .update(
             JSON.stringify([
                 getProcessorVersion('translation', getCodeHashes()),
                 settings,
-                sha256,
+                items.map((i) => [i.api.destination, i.sha256]),
                 files[0].metadata,
                 files.map((f) => [path.basename(f.name ?? ''), f.sha256]),
             ])
@@ -684,10 +800,10 @@ function getFingerprint(
         .digest('hex');
 }
 
-async function readComplete(live: LiveApi, { folder }: LiveItem) {
-    const text = await live.read(`${folder}complete.json`);
+async function readComplete({ api, folder }: LiveItem) {
+    const text = await api.live.read(`${folder}complete.json`);
     if (text === null) {
-        throw new Error(`The API has no ${folder}complete.json.`);
+        throw new Error(`${api.destination} has no ${folder}complete.json.`);
     }
     return JSON.parse(text) as CompleteTranslation;
 }
@@ -905,13 +1021,15 @@ async function uploadFiles(
 function logSummary(
     report: ImportSourcesReport,
     ids: string[],
-    items: LiveItem[],
+    known: Map<string, LiveItem[]>,
     dryRun: boolean
 ) {
     const logger = log.getLogger();
     const count = (status: ImportStatus) =>
         ids.filter((id) => report.translations[id]?.status === status).length;
-    const others = items.filter((i) => i.kind !== 'translation').length;
+    const others = [...known.values()].filter(
+        ([item]) => item.kind !== 'translation'
+    ).length;
     const lines = [
         `${count('same')} translations are the same as in the API${dryRun ? '' : ', and are now managed by the publisher'}.`,
         `${count('different')} are different${dryRun ? '' : '. Their sources are imported, but not published'}.`,
@@ -923,6 +1041,18 @@ function logSummary(
         lines.push(
             `${report.unknownFolders.length} folders in the bucket are not listed by the API.`
         );
+    }
+    if (report.differentBetweenApis.length > 0) {
+        lines.push(
+            `${report.differentBetweenApis.length} items are not the same in every API: ${report.differentBetweenApis.join(', ')}.`
+        );
+    }
+    for (const [destination, missing] of Object.entries(report.missing)) {
+        if (missing.length > 0) {
+            lines.push(
+                `${destination} doesn't have ${missing.length} items that another API has.`
+            );
+        }
     }
     for (const line of lines) {
         logger.log(line);

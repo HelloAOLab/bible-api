@@ -264,7 +264,12 @@ function CheckboxesField({
     label,
     hint,
     options,
-}: FieldProps & { options: readonly (Option & { hint?: string })[] }) {
+    adjust = (next) => next,
+}: FieldProps & {
+    options: readonly (Option & { hint?: string })[];
+    /** Changes what is ticked, for choices that depend on each other. */
+    adjust?: (next: string[], previous: string[]) => string[];
+}) {
     const { field, inputProps, notes } = useField<string[]>(hint);
     const { value: ticked } = field.state;
     return (
@@ -277,15 +282,21 @@ function CheckboxesField({
                         <Field orientation="horizontal" key={value}>
                             <Checkbox
                                 id={id}
+                                aria-invalid={inputProps['aria-invalid']}
                                 aria-describedby={
                                     hint ? `${id}-hint` : undefined
                                 }
                                 checked={ticked.includes(value)}
                                 onCheckedChange={(checked) => {
                                     field.handleChange(
-                                        checked
-                                            ? [...ticked, value]
-                                            : ticked.filter((v) => v !== value)
+                                        adjust(
+                                            checked
+                                                ? [...ticked, value]
+                                                : ticked.filter(
+                                                      (v) => v !== value
+                                                  ),
+                                            ticked
+                                        )
                                     );
                                 }}
                             />

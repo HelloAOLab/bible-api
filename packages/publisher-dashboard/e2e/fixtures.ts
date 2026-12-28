@@ -128,6 +128,15 @@ export const DETAILS = {
     'Address of the license': 'https://berean.bible/licensing.htm',
 } as const;
 
+/** Chooses where a new translation is published. A publisher with only one API doesn't ask. */
+export async function chooseApis(page: Page, name = 'Free Use Bible API') {
+    await expect(page.getByLabel('Group')).toBeVisible();
+    const checkbox = page.getByRole('checkbox', { name });
+    if (await checkbox.isVisible()) {
+        await checkbox.check();
+    }
+}
+
 export async function fillInDetails(page: Page) {
     for (const [label, value] of Object.entries(DETAILS)) {
         await page.getByLabel(label, { exact: true }).fill(value);

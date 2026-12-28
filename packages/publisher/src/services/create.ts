@@ -1,6 +1,6 @@
 import { getWorkflows, startJob } from '../maintenance/jobs.js';
 import { CODE_HASHES } from '../processor-version.js';
-import { getDestination } from '../publishing/destination.js';
+import { getDestination, listTargets } from '../publishing/destination.js';
 import type { RequestEnv } from '../routes/common.js';
 import { UploadSigner } from '../storage/upload-signer.js';
 import type { ServiceContext } from './context.js';
@@ -27,7 +27,8 @@ export function createService(
             secretAccessKey: env.R2_SECRET_ACCESS_KEY,
         }),
         startJob: (job) => startJob(getWorkflows(env), job),
-        getDestination: (signal) => getDestination(env, signal),
+        targets: listTargets(env),
+        getDestination: (target, signal) => getDestination(env, target, signal),
         codeHashes: CODE_HASHES,
         mailer: createMailer({
             from: env.INVITE_FROM,

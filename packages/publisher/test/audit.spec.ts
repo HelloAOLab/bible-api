@@ -210,7 +210,12 @@ const CHANGES: Record<string, () => Promise<Change>> = {
         return {
             user: editor,
             path: '/v1/resources',
-            body: { kind: 'translation', id, groupId },
+            body: {
+                kind: 'translation',
+                id,
+                groupId,
+                targets: ['free', 'private'],
+            },
             action: 'resource.create',
             groupId,
             target: `translation/${id}`,
@@ -252,6 +257,18 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             body: { groupId: to.groupId },
             action: 'resource.move',
             groupId: from.groupId,
+            target: `translation/${id}`,
+        };
+    },
+    async setResourceTargets() {
+        const { groupId, editor } = await createTestGroup();
+        const { id, path } = await createTestResource(groupId, editor);
+        return {
+            user: editor,
+            path: `${path}/targets`,
+            body: { targets: ['private'] },
+            action: 'resource.set_targets',
+            groupId,
             target: `translation/${id}`,
         };
     },

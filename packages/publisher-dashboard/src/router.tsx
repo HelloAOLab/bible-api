@@ -191,7 +191,13 @@ const newResourceRoute = createRoute({
         group: z.uuid().optional().catch(undefined),
     }),
     component: function NewResource() {
-        return <NewResourcePage group={newResourceRoute.useSearch().group} />;
+        const { config } = newResourceRoute.useRouteContext();
+        return (
+            <NewResourcePage
+                group={newResourceRoute.useSearch().group}
+                available={config.targets}
+            />
+        );
     },
 });
 
@@ -208,13 +214,7 @@ const resourceRoute = createRoute({
     path: '/resources/$kind/$id',
     params: resourceParams,
     component: function Resource() {
-        const { config } = resourceRoute.useRouteContext();
-        return (
-            <ResourcePage
-                {...resourceRoute.useParams()}
-                apiUrl={config.apiUrl}
-            />
-        );
+        return <ResourcePage {...resourceRoute.useParams()} />;
     },
 });
 
@@ -223,7 +223,13 @@ const resourceSettingsRoute = createRoute({
     path: '/resources/$kind/$id/settings',
     params: resourceParams,
     component: function ResourceSettings() {
-        return <ResourceSettingsPage {...resourceSettingsRoute.useParams()} />;
+        const { config } = resourceSettingsRoute.useRouteContext();
+        return (
+            <ResourceSettingsPage
+                {...resourceSettingsRoute.useParams()}
+                available={config.targets}
+            />
+        );
     },
 });
 

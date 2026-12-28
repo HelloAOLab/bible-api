@@ -4,13 +4,13 @@ import { GUIDE_NAMES, GUIDES, guideUri } from './guides.js';
 import { registerTool } from './tool.js';
 import { TOOLS } from './tools/index.js';
 
-const INSTRUCTIONS = `Manages translations in the Free Use Bible API, which anyone can use without a key.
+const INSTRUCTIONS = `Manages translations in the Free Use Bible API ("free"), which anyone can use without a key, and in a private API ("private"), which also has translations that can't be redistributed. Never tell anyone outside of its group what is only in the private one.
 
 A resource (such as the translation "eng_kjv") belongs to a group. It has revisions, and one of them can be live.
 
 To publish a new translation:
 1. whoami, to find the group. get_guide "metadata-schema", "licenses", "source-formats" and "book-ids".
-2. create_resource with an ID that the user agrees to.
+2. create_resource with an ID and targets that the user agrees to.
 3. create_revision, then put_revision_file for metadata.json and each book (or import_revision_from_url).
 4. submit_revision, then get_job until it's over, then get_revision to read the report. Fix errors in a new revision.
 5. get_preview for "books.json" and a chapter, and diff_revision.

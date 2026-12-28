@@ -41,7 +41,9 @@ Every operation of the REST API SHALL have a tool, or be on an explicit list of 
 | `update_group` | Owner or admin | |
 | `invite_group_member`, `list_group_invites`, `revoke_group_invite`, `set_group_member_role`, `remove_group_member` | Owner or admin | destructive (revoke, remove) |
 | `list_resources`, `get_resource` | Filter by group, kind, status and text. Includes the live revision and the status | read-only |
-| `create_resource` | Kind, ID and group | |
+| `create_resource` | Kind, ID, group and targets | |
+| `list_resource_targets` | The APIs, and which version they have | read-only |
+| `set_resource_targets` | Requires `confirm: true` if it's published | destructive |
 | `update_resource` | Who can see the sources, or a new ID before the first publish | |
 | `create_revision` | Start a revision. Optional `fromVersion` to start from an earlier source version's files, and `message` | |
 | `list_revisions` | The revisions of a resource | read-only |

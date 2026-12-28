@@ -1,3 +1,4 @@
+import { describeTargets } from '@helloao/publisher/targets.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { api, type Schemas } from '../api/client.js';
 import { Buttons, ConfirmButton } from '../components/action.js';
@@ -6,6 +7,7 @@ import { Loaded, PageHeading, Time, VersionNote } from '../components/page.js';
 import { ReasonButton } from '../components/reason.js';
 import { Nav, NavLink, useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
+import { listTargetNames } from '../components/targets.js';
 
 type Approval = Schemas['ApprovalRequest'];
 
@@ -26,6 +28,10 @@ const COLUMNS = helper.columns([
     helper.accessor('message', {
         header: 'What changed',
         cell: ({ getValue }) => <VersionNote message={getValue()} />,
+    }),
+    helper.accessor('targets', {
+        header: 'For',
+        cell: ({ getValue }) => listTargetNames(getValue()),
     }),
     helper.accessor('requestedAt', {
         header: 'Asked for',
@@ -55,7 +61,9 @@ export function ApprovalsPage({ state }: { state: Approval['state'] }) {
             <PageHeading title="Approvals" />
             <p>
                 An admin looks at each new translation before it is published
-                for the first time, and again if its approval is revoked.
+                for the first time, and again if its approval is revoked. The
+                same goes for something that was only in the private API, and is
+                meant for the Free Use Bible API now.
             </p>
             <Nav label="Approvals">
                 {(Object.keys(STATES) as Approval['state'][]).map((s) => (
@@ -162,8 +170,10 @@ function Decision({ approval }: { approval: Approval }) {
                         }}
                     >
                         <p>
-                            It is published right away. Later versions don’t
-                            need an approval, unless you revoke this one.
+                            It is published to{' '}
+                            {describeTargets(approval.targets)}, right away.
+                            Later versions don’t need an approval, unless you
+                            revoke this one.
                         </p>
                     </ConfirmButton>
                     <ReasonButton

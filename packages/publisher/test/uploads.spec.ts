@@ -611,6 +611,7 @@ describe('who can upload', () => {
                 kind: 'commentary',
                 id,
                 groupId,
+                targets: ['free', 'private'],
             })
         );
         expect(

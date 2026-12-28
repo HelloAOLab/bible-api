@@ -20,7 +20,7 @@ This is the log of changes for the Free Use Bible API.
 
 -   Added `usfmToUsx()` to `@helloao/tools`, which converts USFM to USX that `USXParser` can parse.
 -   `generateDataset()` now needs `Element` and `Node` as globals for USFM files, like it already did for USX files.
--   Added the `publisher import-sources` command to the CLI, which moves an API that the CLI has uploaded to the publisher, with the sources of its translations.
+-   Added the `publisher import-sources` command to the CLI, which moves one or more APIs that the CLI has uploaded to the publisher, with the sources of their translations.
 -   Deprecated `UsfmParser` in `@helloao/tools`. Use `usfmToUsx()` with `USXParser` instead. It will be removed in the next major version.
 
 ## V1.16.0

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import {
     bsbFiles,
+    chooseApis,
     expect,
     fillInDetails,
     newId,
@@ -33,6 +34,7 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         await page.getByRole('link', { name: 'Translations' }).click();
         await page.getByRole('link', { name: 'New translation' }).click();
         await page.getByLabel('ID', { exact: true }).fill(id);
+        await chooseApis(page);
         await page.getByRole('button', { name: 'Create translation' }).click();
         await expect(
             page.getByRole('heading', { name: `${id}, version 1` })
@@ -75,9 +77,9 @@ test('publishes the BSB, goes back a version, and makes a token @deployed', asyn
         await expect(page.getByText('It isn’t in the API yet')).toBeVisible();
         await publish(page, 'Publish');
         await page.getByRole('link', { name: id, exact: true }).click();
-        await expect(page.getByLabel('List of books')).toHaveValue(
-            new RegExp(`^https://.+/api/${id}/books\\.json$`)
-        );
+        await expect(
+            page.getByLabel('List of books in the Free Use Bible API')
+        ).toHaveValue(new RegExp(`^https://.+/api/${id}/books\\.json$`));
     });
 
     await test.step('publish a second version', async () => {

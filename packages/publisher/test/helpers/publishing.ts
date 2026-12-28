@@ -7,7 +7,14 @@ import type {
 } from '../../src/api-schemas.js';
 import { getDestination } from '../../src/publishing/destination.js';
 import type { PublishContext } from '../../src/publishing/publish.js';
-import { api, bucket, client, type TestUser } from './publisher.js';
+import type { PublishTarget } from '../../src/targets.js';
+import {
+    api,
+    bucket,
+    client,
+    privateBucket,
+    type TestUser,
+} from './publisher.js';
 import {
     createTranslation,
     expectOk,
@@ -83,16 +90,17 @@ export function listedIds(): string[] {
 }
 
 /** What the steps of the workflow get. */
-export function publishContext(): PublishContext {
+export function publishContext(target: PublishTarget = 'free'): PublishContext {
     const { db, staging, sources } = importContext();
     return {
         db,
         staging,
         sources,
         codeHashes: null,
-        url: bucket.url,
+        target,
+        url: (target === 'free' ? bucket : privateBucket).url,
         getDestination: (signal) => {
-            const destination = getDestination(env, signal);
+            const destination = getDestination(env, target, signal);
             if (!destination) {
                 throw new Error('There is no destination');
             }

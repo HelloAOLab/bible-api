@@ -13,6 +13,8 @@ import { withdrawApprovals } from './approvals.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
 import { assertNoActiveJob } from './jobs.js';
+import { isRestricted, type PublishTarget } from '../targets.js';
+import { checkTargets } from './publishing.js';
 import { parseResourceId } from './resource-ids.js';
 import { supersedeRevisions } from './revisions.js';
 
@@ -38,8 +40,11 @@ export interface ListResources {
 const byKey = ({ kind, id }: ResourceKey) =>
     and(eq(resources.kind, kind), eq(resources.id, id));
 
+/** Everyone can see what is in the free API. The private one has things that aren't meant for everyone. */
+const isPublic = sql`'free' = any(${resources.liveTargets})`;
+
 /**
- * Lists the published resources of every group, and all resources of the groups that the principal can read.
+ * Lists the public resources of every group, and all resources of the groups that the principal can read.
  * Deleted resources are only listed when asked for.
  */
 export async function listResources(
@@ -56,10 +61,7 @@ export async function listResources(
             and(
                 readable === 'all'
                     ? undefined
-                    : or(
-                          eq(resources.status, 'published'),
-                          inArray(resources.groupId, readable)
-                      ),
+                    : or(isPublic, inArray(resources.groupId, readable)),
                 input.groupId && eq(resources.groupId, input.groupId),
                 input.kind && eq(resources.kind, input.kind),
                 input.status
@@ -97,7 +99,7 @@ export async function getResource(
     if (!resource) {
         throw new PublisherError({ code: 'not_found', what: 'resource' });
     }
-    if (resource.status !== 'published') {
+    if (!resource.liveTargets.includes('free')) {
         authorizeFor(ctx.principal, 'resource.read_draft', resource);
     }
     return resource;
@@ -105,16 +107,28 @@ export async function getResource(
 
 export async function createResource(
     ctx: ServiceContext,
-    input: { kind: ResourceKind; id: string; groupId: GroupId }
+    input: {
+        kind: ResourceKind;
+        id: string;
+        groupId: GroupId;
+        targets: readonly PublishTarget[];
+    }
 ): Promise<Resource> {
     const { kind, groupId } = input;
     authorizeFor(ctx.principal, 'resource.create', { groupId });
     const id = parseResourceId(kind, input.id);
+    const targets = checkTargets(ctx, groupId, input.targets);
     return await mutate(ctx, async (tx) => {
         await lockActiveGroup(tx, groupId, 'share');
         const [resource] = await tx
             .insert(resources)
-            .values({ kind, id, groupId, createdBy: ctx.principal.userId })
+            .values({
+                kind,
+                id,
+                groupId,
+                targets,
+                createdBy: ctx.principal.userId,
+            })
             .onConflictDoNothing()
             .returning();
         if (!resource) {
@@ -126,6 +140,7 @@ export async function createResource(
                 action: 'resource.create',
                 target: resourceTarget(kind, id),
                 groupId,
+                details: { targets },
             },
         };
     });
@@ -173,6 +188,12 @@ export async function updateResource(
                     : parseResourceId(key.kind, input.id);
             const visibility =
                 input.sourcesVisibility ?? resource.sourcesVisibility;
+            if (
+                input.sourcesVisibility === 'public' &&
+                isRestricted(resource)
+            ) {
+                throw new PublisherError({ code: 'private_only' });
+            }
             if (id !== key.id) {
                 if (resource.status !== 'draft' || resource.approvedAt) {
                     throw new PublisherError({ code: 'id_locked' });

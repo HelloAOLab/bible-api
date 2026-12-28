@@ -28,11 +28,24 @@ import {
 } from '../../src/ids.js';
 
 // Spec files run at the same time and share the database, so each one publishes to its own destination.
-Object.assign(env, { S3_BUCKET: `test-${crypto.randomUUID()}` });
+Object.assign(env, {
+    S3_BUCKET: `test-${crypto.randomUUID()}`,
+    PRIVATE_S3_BUCKET: `private-${crypto.randomUUID()}`,
+});
 
-/** The bucket that the API is served from. */
+/** A bucket that an API is served from. */
 export class FakeBucket {
-    readonly url = `s3://${env.S3_BUCKET}`;
+    readonly url: string;
+    readonly host: string;
+
+    constructor(
+        name: string,
+        readonly distributionId: string
+    ) {
+        this.url = `s3://${name}`;
+        this.host = `${name}.s3.${env.S3_REGION}.amazonaws.com`;
+    }
+
     readonly files = new Map<string, { text: string; hash: string }>();
     /** Every change, in order. */
     readonly log: { method: 'PUT' | 'DELETE' | 'CLEAR'; path: string }[] = [];
@@ -42,8 +55,6 @@ export class FakeBucket {
     cdnFailure: (() => Response) | null = null;
     /** Can make a request fail. */
     intercept: (method: string, path: string) => Response | null = () => null;
-
-    readonly host = `${env.S3_BUCKET}.s3.${env.S3_REGION}.amazonaws.com`;
 
     json(path: string): unknown {
         return JSON.parse(this.files.get(path)?.text ?? 'null');
@@ -117,7 +128,12 @@ export class FakeBucket {
         return new Response(null, { status: 405 });
     }
 }
-export const bucket = new FakeBucket();
+export const bucket = new FakeBucket(env.S3_BUCKET, 'TESTDISTRIBUTION');
+export const privateBucket = new FakeBucket(
+    env.PRIVATE_S3_BUCKET,
+    'PRIVATEDISTRIBUTION'
+);
+const BUCKETS = [bucket, privateBucket];
 
 /** The parts that tests need of a real Supabase project and of Amazon SES. */
 export interface SentEmail {
@@ -209,14 +225,16 @@ export function useFakeServices() {
                               { status: 400 }
                           );
                 }
-                if (new URL(request.url).host === bucket.host) {
-                    return await bucket.respond(request);
-                }
-                if (
-                    request.url ===
-                    'https://cloudfront.amazonaws.com/2020-05-31/distribution/TESTDISTRIBUTION/invalidation'
-                ) {
-                    return await bucket.clearCache(request);
+                for (const b of BUCKETS) {
+                    if (new URL(request.url).host === b.host) {
+                        return await b.respond(request);
+                    }
+                    if (
+                        request.url ===
+                        `https://cloudfront.amazonaws.com/2020-05-31/distribution/${b.distributionId}/invalidation`
+                    ) {
+                        return await b.clearCache(request);
+                    }
                 }
                 const website = fakes.websites.get(request.url);
                 if (website) {
@@ -312,6 +330,8 @@ export async function createTestResource(
     const kind: ResourceKind = values.kind ?? 'translation';
     const id = values.id ?? ResourceIdSchema.parse(newTranslationId());
     await db.insert(resources).values({
+        targets: ['free'],
+        liveTargets: values.status === 'published' ? ['free'] : [],
         ...values,
         kind,
         id,

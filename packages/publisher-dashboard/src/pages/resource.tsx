@@ -1,5 +1,10 @@
-import { folderOf } from '@helloao/publisher/api-paths.js';
 import { revisionMessage } from '@helloao/publisher/inputs.js';
+import {
+    isRestricted,
+    sortTargets,
+    TARGET_NAMES,
+    type PublishTarget,
+} from '@helloao/publisher/targets.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { z } from 'zod';
@@ -25,6 +30,12 @@ import {
 } from '../components/page.js';
 import { useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
+import {
+    adjustTargets,
+    chosenTargets,
+    listTargetNames,
+    targetOptions,
+} from '../components/targets.js';
 import { StatusBadge } from './resources.js';
 
 type Resource = Schemas['Resource'];
@@ -173,7 +184,7 @@ function mergeVersions(
         .sort((a, b) => b.number - a.number);
 }
 
-export function ResourcePage({ kind, id, apiUrl }: Key & { apiUrl: string }) {
+export function ResourcePage({ kind, id }: Key) {
     const { can } = useMe();
     const query = api.useQuery(
         'get',
@@ -212,6 +223,9 @@ export function ResourcePage({ kind, id, apiUrl }: Key & { apiUrl: string }) {
                         {resource.origin === 'cli' && (
                             <Badge>Managed by AO Lab’s tools</Badge>
                         )}
+                        {!resource.targets.includes('free') && (
+                            <Badge>Only for the private API</Badge>
+                        )}
                     </Badges>
                     {resource.origin === 'cli' && isMember && (
                         <Notice>
@@ -219,7 +233,7 @@ export function ResourcePage({ kind, id, apiUrl }: Key & { apiUrl: string }) {
                             changed here.
                         </Notice>
                     )}
-                    <Address resource={resource} apiUrl={apiUrl} />
+                    <Addresses resource={resource} />
                     {isMember ? (
                         <Versions resource={resource} canChange={canChange} />
                     ) : (
@@ -231,31 +245,96 @@ export function ResourcePage({ kind, id, apiUrl }: Key & { apiUrl: string }) {
     );
 }
 
+/** Whether an API doesn't have what it should have. */
+export const needsPublish = (
+    { isSelected, publication }: Schemas['ResourceTarget'],
+    revisionId: string | null
+) =>
+    isSelected
+        ? !publication || publication.revisionId !== revisionId
+        : publication !== null;
+
+export const useResourceTargets = ({ kind, id }: Key) =>
+    api.useQuery(
+        'get',
+        '/v1/resources/{kind}/{id}/targets',
+        { params: { path: { kind, id } } },
+        WATCH
+    );
+
 /** Where apps get it from. */
-function Address({ resource, apiUrl }: { resource: Resource; apiUrl: string }) {
-    const { kind, id, status } = resource;
+function Addresses({ resource }: { resource: Resource }) {
+    const { can } = useMe();
+    const query = useResourceTargets(resource);
+    const { status, liveRevisionId } = resource;
+    const canPublish =
+        resource.origin === 'publisher' && can('resource.publish', resource);
     if (status === 'deleted') {
         return null;
     }
-    const url = `${apiUrl}${folderOf(kind, id)}books.json`;
     return (
-        <Section title="Address in the API">
-            {status === 'published' ? (
+        <Loaded query={query}>
+            {({ targets }) => (
                 <>
-                    <CopyField label="List of books" value={url} />
-                    <p>
-                        <a href={url} target="_blank" rel="noreferrer">
-                            Open the list of books
-                        </a>
-                    </p>
+                    {targets
+                        .filter((t) => t.isSelected || t.publication)
+                        .map((t) => (
+                            <Section
+                                key={t.target}
+                                title={`Address in the ${TARGET_NAMES[t.target]}`}
+                            >
+                                <Address target={t} />
+                                {canPublish &&
+                                    liveRevisionId &&
+                                    needsPublish(t, liveRevisionId) && (
+                                        <Notice tone="warning">
+                                            <p>
+                                                This API doesn’t have the
+                                                current version. If nothing is
+                                                being published now,{' '}
+                                                <Link
+                                                    to="/revisions/$revisionId/publish"
+                                                    params={{
+                                                        revisionId:
+                                                            liveRevisionId,
+                                                    }}
+                                                >
+                                                    publish it again
+                                                </Link>
+                                                .
+                                            </p>
+                                        </Notice>
+                                    )}
+                            </Section>
+                        ))}
                 </>
-            ) : (
-                <p>
-                    Once it’s published, it will be at{' '}
-                    <code className="wrap-anywhere">{url}</code>
-                </p>
             )}
-        </Section>
+        </Loaded>
+    );
+}
+
+function Address({
+    target: { target, booksUrl, publication },
+}: {
+    target: Schemas['ResourceTarget'];
+}) {
+    return publication ? (
+        <>
+            <CopyField
+                label={`List of books in the ${TARGET_NAMES[target]}`}
+                value={booksUrl}
+            />
+            <p>
+                <a href={booksUrl} target="_blank" rel="noreferrer">
+                    Open the list of books
+                </a>
+            </p>
+        </>
+    ) : (
+        <p>
+            Once it’s published, it will be at{' '}
+            <code className="wrap-anywhere">{booksUrl}</code>
+        </p>
     );
 }
 
@@ -420,7 +499,14 @@ function NewVersion({
     );
 }
 
-export function ResourceSettingsPage({ kind, id }: Key) {
+export function ResourceSettingsPage({
+    kind,
+    id,
+    available,
+}: Key & {
+    /** The APIs that can be published to. */
+    available: readonly PublishTarget[];
+}) {
     const { can } = useMe();
     const query = api.useQuery('get', '/v1/resources/{kind}/{id}', {
         params: { path: { kind, id } },
@@ -442,6 +528,15 @@ export function ResourceSettingsPage({ kind, id }: Key) {
                             </Link>
                         </PageHeading>
                         {canChange && <SettingsForm resource={resource} />}
+                        {!isDeleted &&
+                            resource.origin === 'publisher' &&
+                            available.length > 1 &&
+                            can('resource.publish', resource) && (
+                                <Targets
+                                    resource={resource}
+                                    available={available}
+                                />
+                            )}
                         {can('resource.adopt', resource) &&
                             resource.origin === 'cli' && (
                                 <ChangeGroup resource={resource} type="adopt" />
@@ -465,6 +560,7 @@ function SettingsForm({ resource }: { resource: Resource }) {
     // It can't be changed once people use it.
     const canRename =
         resource.status === 'draft' && resource.approvedAt === null;
+    const canShare = !isRestricted(resource);
     const update = api.useMutation('patch', '/v1/resources/{kind}/{id}', {
         onSuccess: async ({ kind, id }) => {
             if (id !== resource.id) {
@@ -494,13 +590,20 @@ function SettingsForm({ resource }: { resource: Resource }) {
                 .mutateAsync({
                     params: { path: { kind: resource.kind, id: resource.id } },
                     body: {
-                        sourcesVisibility: value.isPublic ? 'public' : 'group',
+                        ...(canShare && {
+                            sourcesVisibility: value.isPublic
+                                ? 'public'
+                                : 'group',
+                        }),
                         ...(id !== resource.id && { id }),
                     },
                 })
                 .catch(() => undefined);
         },
     });
+    if (!canRename && !canShare) {
+        return null;
+    }
     return (
         <Section>
             <form.AppForm>
@@ -515,17 +618,110 @@ function SettingsForm({ resource }: { resource: Resource }) {
                             )}
                         </form.AppField>
                     )}
-                    <form.AppField name="isPublic">
-                        {(field) => (
-                            <field.CheckboxField
-                                label="Everyone can download the uploaded files"
-                                hint="Otherwise only the group can. This includes every version."
-                            />
-                        )}
-                    </form.AppField>
+                    {canShare && (
+                        <form.AppField name="isPublic">
+                            {(field) => (
+                                <field.CheckboxField
+                                    label="Everyone can download the uploaded files"
+                                    hint="Otherwise only the group can. This includes every version."
+                                />
+                            )}
+                        </form.AppField>
+                    )}
                     <ErrorNotice error={update.error} />
                     {update.isSuccess && <Notice tone="good">Saved.</Notice>}
                     <form.SubmitButton>Save</form.SubmitButton>
+                </form.Form>
+            </form.AppForm>
+        </Section>
+    );
+}
+
+/** Chooses the APIs that a resource is in. */
+function Targets({
+    resource,
+    available,
+}: {
+    resource: Resource;
+    available: readonly PublishTarget[];
+}) {
+    const { me } = useMe();
+    const update = api.useMutation('put', '/v1/resources/{kind}/{id}/targets');
+    const isPublished = resource.status === 'published';
+    const save = (targets: PublishTarget[]) =>
+        update.mutateAsync({
+            params: { path: { kind: resource.kind, id: resource.id } },
+            body: { targets },
+        });
+    const form = useAppForm({
+        defaultValues: { targets: [...resource.targets] },
+        validationLogic: checkOnSubmit,
+        validators: { onDynamic: z.object({ targets: chosenTargets }) },
+        onSubmit: ({ value }) => save(value.targets).catch(() => undefined),
+    });
+    const { job, approval } = update.data ?? {};
+    return (
+        <Section title="Where it’s published">
+            <form.AppForm>
+                <form.Form label="Where it’s published">
+                    <form.AppField name="targets">
+                        {(field) => (
+                            <field.CheckboxesField
+                                label="APIs"
+                                options={targetOptions(available)}
+                                adjust={(next, previous) =>
+                                    adjustTargets(
+                                        next,
+                                        previous,
+                                        available,
+                                        me.isAdmin
+                                    )
+                                }
+                            />
+                        )}
+                    </form.AppField>
+                    {job ? (
+                        <JobProgress jobId={job.id} />
+                    ) : approval ? (
+                        <Notice>
+                            An admin has to approve this first. Nothing changes
+                            until then.
+                        </Notice>
+                    ) : (
+                        update.isSuccess && <Notice tone="good">Saved.</Notice>
+                    )}
+                    <form.Subscribe selector={(s) => s.values.targets}>
+                        {(targets) =>
+                            isPublished && targets.length > 0 ? (
+                                <ConfirmButton
+                                    label="Change the APIs"
+                                    title={`Change which APIs ${resource.id} is in?`}
+                                    confirmLabel="Change them"
+                                    action={update}
+                                    onConfirm={(close) => {
+                                        save(targets).then(
+                                            close,
+                                            () => undefined
+                                        );
+                                    }}
+                                >
+                                    <p>
+                                        It will be in:{' '}
+                                        {listTargetNames(sortTargets(targets))}.
+                                        Apps that get it from another one stop
+                                        working with it.
+                                    </p>
+                                </ConfirmButton>
+                            ) : (
+                                <>
+                                    <ErrorNotice error={update.error} />
+                                    <form.SubmitButton>
+                                        Save the APIs
+                                    </form.SubmitButton>
+                                </>
+                            )
+                        }
+                    </form.Subscribe>
                 </form.Form>
             </form.AppForm>
         </Section>

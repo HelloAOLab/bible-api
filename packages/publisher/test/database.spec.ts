@@ -63,8 +63,8 @@ describe.each(['anon', 'authenticated'])('as the %s role', (role) => {
             const translation = await createTranslation();
             await importFiles(translation, { 'GEN.usfm': usfm('GEN') });
             const { id, editor: requester } = translation;
-            await client`insert into approvals (kind, resource_id, revision_id, state, requested_by)
-                select 'translation', ${id}, id, 'rejected', ${requester.userId}
+            await client`insert into approvals (kind, resource_id, revision_id, targets, state, requested_by)
+                select 'translation', ${id}, id, '{free}', 'rejected', ${requester.userId}
                 from revisions where resource_id = ${id}`;
             const url = `s3://${id}`;
             await client`insert into destinations (url) values (${url})`;

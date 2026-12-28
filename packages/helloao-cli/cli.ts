@@ -1131,9 +1131,9 @@ async function start() {
                 'It can be stopped and run again. The environment variable PUBLISHER_TOKEN has to have an access token of an admin, with the scopes "read", "write" and "admin".'
         )
         .option(
-            '--destination <url>',
-            'The bucket that has the API.',
-            's3://ao-bible-api'
+            '--destination <url...>',
+            'The buckets that have the APIs that the publisher publishes to. Give all of them at once.',
+            ['s3://ao-bible-api']
         )
         .option('--publisher <url>', 'The URL of the publisher.')
         .option(
@@ -1145,8 +1145,8 @@ async function start() {
             'Only compare the sources with the API. Needs no publisher.'
         )
         .option(
-            '--api <url>',
-            'For --dry-run: read the API from this website instead of the bucket, such as https://bible.helloao.org. Needs no AWS credentials, but can be a day behind.'
+            '--api <url...>',
+            'For --dry-run: read the APIs from these websites instead of the buckets, such as https://bible.helloao.org. Needs no AWS credentials, but can be a day behind.'
         )
         .option(
             '--report <file>',
@@ -1163,14 +1163,19 @@ async function start() {
                 throw new Error('Use --publisher or --dry-run.');
             }
             const report = await importSources(paths, {
-                destination: options.destination,
+                apis: options.api
+                    ? options.api.map((url: string) => ({
+                          destination: url,
+                          live: createWebApi(url),
+                      }))
+                    : options.destination.map((url: string) => ({
+                          destination: url,
+                          live: createLiveApi(url, options),
+                      })),
                 publisher: options.publisher && { url: options.publisher },
                 group: options.group,
                 dryRun: options.dryRun,
                 report: options.report,
-                live: options.api
-                    ? createWebApi(options.api)
-                    : createLiveApi(options.destination, options),
             });
             if (
                 Object.values(report.translations).some(

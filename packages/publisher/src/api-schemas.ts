@@ -17,6 +17,7 @@ import {
     resources,
     resourceStatus,
     revisions,
+    publishTarget,
     sourcesVisibility,
     sourceVersions,
     tokenScope,
@@ -45,6 +46,7 @@ import {
     tokenName,
 } from './inputs.js';
 import { LIMITS, type LimitName } from './limits.js';
+import type { ResourceTarget } from './services/publishing.js';
 
 // The bodies of the requests and responses. The columns come from the database schema,
 // and only the ones that are picked here are ever returned.
@@ -88,6 +90,9 @@ export const ConfigSchema = z
         supabaseUrl: z.url(),
         supabasePublishableKey: z.string().openapi({
             description: 'Empty if signing in is not set up',
+        }),
+        targets: z.array(z.enum(publishTarget.enumValues)).openapi({
+            description: 'The APIs that can be published to',
         }),
         mcpUrl: z.url().openapi({
             description: 'What people enter in an MCP client',
@@ -235,6 +240,20 @@ export const ResourceSchema = createSelectSchema(resources, {
     updatedAt: timestamp,
 }).openapi('Resource');
 
+const PublishTargetSchema = z.enum(publishTarget.enumValues).openapi({
+    description:
+        'An API: "free" is the Free Use Bible API, which is open to everyone. "private" also has what can\'t be redistributed',
+});
+const targets = z
+    .array(PublishTargetSchema)
+    .min(1)
+    .max(publishTarget.enumValues.length)
+    .openapi({
+        description:
+            'The APIs to publish to. Everything in "free" has to be in "private" too, unless an admin makes an exception. Only choose "free" if the license lets everyone use it',
+        example: ['free', 'private'],
+    });
+
 const newResourceId = z.string().openapi({
     description:
         'The ID in the public API. For translations, an ISO 639-3 language code, an underscore, and 2 to 12 lowercase letters or digits. For others, 2 to 64 lowercase letters, digits and dashes',
@@ -246,8 +265,35 @@ export const CreateResourceSchema = z
         kind: ResourceKindSchema,
         id: newResourceId,
         groupId: GroupIdSchema,
+        targets,
     })
     .openapi('CreateResource');
+
+export const SetTargetsSchema = z
+    .strictObject({ targets })
+    .openapi('SetTargets');
+
+export const ResourceTargetSchema = z
+    .object({
+        target: PublishTargetSchema,
+        isSelected: z.boolean().openapi({
+            description: 'Whether the resource should be there',
+        }),
+        booksUrl: z.url().openapi({
+            description:
+                'Where the books.json of the resource is once it is published',
+        }),
+        publication: z
+            .object({
+                revisionId: RevisionIdSchema.nullable().openapi({
+                    description: 'Null if the CLI has published it',
+                }),
+                publishedAt: timestamp,
+            })
+            .nullable()
+            .openapi({ description: 'What is there now' }),
+    })
+    .openapi('ResourceTarget');
 
 export const UpdateResourceSchema = z
     .strictObject({
@@ -308,6 +354,10 @@ export const PublishResultSchema = z
         }),
     })
     .openapi('PublishResult');
+
+export const TargetsResultSchema = PublishResultSchema.extend({
+    resource: ResourceSchema,
+}).openapi('TargetsResult');
 
 export const ApprovedSchema = z
     .object({ approval: ApprovalSchema, job: JobSchema })
@@ -660,6 +710,10 @@ export function toJson<T extends object>(row: T): Json<T> {
             value instanceof Date ? value.toISOString() : value,
         ])
     ) as Json<T>;
+}
+
+export function toResourceTarget({ publication, ...target }: ResourceTarget) {
+    return { ...target, publication: publication && toJson(publication) };
 }
 
 /** A revision without what only the publisher itself needs. */

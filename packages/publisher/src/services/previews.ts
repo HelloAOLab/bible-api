@@ -7,8 +7,10 @@ import { authorizeFor } from '../policy.js';
 import { Build } from '../publishing/build.js';
 import { getBuildSource } from '../publishing/publish.js';
 import { replaceText } from '../storage/streams.js';
+import { isRestricted } from '../targets.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { createLinkToken, type LinkType } from './links.js';
+import type { Resource } from './resources.js';
 import { findRevision } from './revisions.js';
 
 /**
@@ -50,6 +52,13 @@ export const PREVIEW_LINK: LinkType<typeof TargetSchema> = {
     target: TargetSchema,
 };
 
+/** Everyone who has a link can read what it leads to, so what can't be redistributed has none. */
+function assertShareable(resource: Resource) {
+    if (isRestricted(resource)) {
+        throw new PublisherError({ code: 'private_only' });
+    }
+}
+
 const SEED_BIBLE_URL = 'https://seedbible.org/';
 
 /** Makes a link to the preview of a revision, which works without a credential. */
@@ -58,6 +67,7 @@ export async function createPreviewLink(
     revisionId: RevisionId
 ): Promise<{ booksUrl: string; seedBibleUrl: string; expiresAt: Date }> {
     const { revision, resource } = await findRevision(ctx.db, revisionId);
+    assertShareable(resource);
     const folder = folderOf(resource.kind, resource.id);
     const read = async (path: string) =>
         await new Response(
@@ -104,6 +114,9 @@ export async function readLinkedPreview(
     /** Starts with `/preview/{token}/api/`. */
     path: string
 ): Promise<string | ReadableStream<Uint8Array>> {
+    // It can have changed since the link was made.
+    const { resource } = await findRevision(ctx.db, revisionId);
+    assertShareable(resource);
     const own = `/preview/${revisionId}/`;
     const linked = `/preview/${token}/`;
     const file = await readPreview(ctx, revisionId, path.replace(linked, own));

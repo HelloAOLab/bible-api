@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import {
     book,
+    chooseApis,
     checkAccessibility,
     createAdmin,
     createGroup,
@@ -13,10 +14,16 @@ import {
 } from './fixtures.js';
 
 /** Starts a new translation, and stops at the page where files are uploaded. */
-async function createTranslation(page: Page, id: string, group: string) {
+async function createTranslation(
+    page: Page,
+    id: string,
+    group: string,
+    api?: string
+) {
     await page.goto('/resources/new');
     await page.getByLabel('ID', { exact: true }).fill(id);
     await page.getByLabel('Group').selectOption(group);
+    await chooseApis(page, api);
     await page.getByRole('button', { name: 'Create translation' }).click();
     await expect(
         page.getByRole('heading', { name: `${id}, version 1` })
@@ -139,7 +146,7 @@ test('a translation can be published with only the keyboard', async ({
 
     /** Presses Tab until something with this name has the focus. */
     const tabTo = async (
-        role: 'link' | 'button' | 'textbox' | 'combobox',
+        role: 'link' | 'button' | 'textbox' | 'combobox' | 'checkbox',
         name: string
     ) => {
         const target = page.getByRole(role, { name, exact: true });
@@ -171,7 +178,11 @@ test('a translation can be published with only the keyboard', async ({
     await press('link', name);
     await press('link', 'New translation');
     await type('ID', id);
+    await tabTo('checkbox', 'Free Use Bible API');
+    await page.keyboard.press('Space');
     await page.keyboard.press('Enter');
+    // Enter doesn't send a form from a checkbox.
+    await press('button', 'Create translation');
 
     // The input opens the file chooser of the system, which can't be used from here.
     await expect(page.getByLabel('Add files')).toBeVisible();
@@ -283,9 +294,9 @@ test('an admin approves a new translation, and revokes it later', async ({
     await expect(page.getByText('In the API now')).toBeVisible({
         timeout: 60_000,
     });
-    await expect(page.getByLabel('List of books')).toHaveValue(
-        `https://api.test/api/${id}/books.json`
-    );
+    await expect(
+        page.getByLabel('List of books in the Free Use Bible API')
+    ).toHaveValue(`https://api.test/api/${id}/books.json`);
 
     await page.goto('/approvals');
     await page.getByRole('link', { name: 'Approved' }).click();
@@ -304,8 +315,94 @@ test('an admin approves a new translation, and revokes it later', async ({
     );
     await page.goto(`/resources/translation/${id}`);
     await expect(
-        page.getByText('Once it’s published, it will be at')
+        page.getByText(`https://api.test/api/${id}/books.json`)
     ).toBeVisible({ timeout: 60_000 });
+});
+
+test('a private translation stays private until an admin agrees', async ({
+    page,
+    local,
+}) => {
+    const owner = await local.signUp(`private-${newId()}@example.org`);
+    const name = `Private ${newId()}`.replace('_', ' ');
+    await createGroup(local, name, owner);
+    const id = newId();
+    const books = `/api/${id}/books.json`;
+    await signIn(page, owner);
+
+    await page.goto('/resources/new');
+    await page.getByLabel('ID', { exact: true }).fill(id);
+    await page.getByRole('button', { name: 'Create translation' }).click();
+    await expect(page.getByText('Choose at least one')).toBeVisible();
+    const free = page.getByRole('checkbox', { name: 'Free Use Bible API' });
+    const only = page.getByRole('checkbox', { name: 'Private API' });
+    await free.check();
+    await expect(only).toBeChecked();
+    await only.uncheck();
+    await expect(free).not.toBeChecked();
+    await checkAccessibility(page);
+
+    await createTranslation(page, id, name, 'Private API');
+    await submitBook(page);
+    await page.getByRole('link', { name: 'Preview' }).click();
+    await expect(page.getByText('That isn’t possible for')).toBeVisible();
+    await page.getByRole('link', { name: 'Version 1' }).click();
+    await page.getByRole('link', { name: 'Publish…' }).click();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(
+        page.getByText('It is published to the private API.')
+    ).toBeVisible();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    expect(local.privatelyPublished.has(books)).toBe(true);
+    expect(local.published.has(books)).toBe(false);
+
+    await page.goto(`/resources/translation/${id}`);
+    await expect(page.getByText('Only for the private API')).toBeVisible();
+    await expect(
+        page.getByLabel('List of books in the private API')
+    ).toHaveValue(`https://private.test${books}`);
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page.getByLabel('Everyone can download')).toBeHidden();
+    await free.check();
+    await page.getByRole('button', { name: 'Change the APIs' }).click();
+    await page.getByRole('button', { name: 'Change them' }).click();
+    await expect(
+        page.getByText('An admin has to approve this first.')
+    ).toBeVisible();
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+
+    await signIn(
+        page,
+        await createAdmin(local, `admin-${newId()}@example.org`)
+    );
+    await page.goto('/approvals');
+    await page.getByRole('button', { name: `Approve ${id}` }).click();
+    await expect(page.getByText('where everyone can read it')).toBeVisible();
+    await page.getByRole('button', { name: 'Approve and publish' }).click();
+    await expect
+        .poll(() => local.published.has(books), { timeout: 60_000 })
+        .toBe(true);
+    await page.goto(`/resources/translation/${id}`);
+    await expect(
+        page.getByLabel('List of books in the Free Use Bible API')
+    ).toHaveValue(`https://api.test${books}`, { timeout: 60_000 });
+
+    // An admin takes it out of the private one, which only they can do.
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await only.uncheck();
+    await expect(free).toBeChecked();
+    await page.getByRole('button', { name: 'Change the APIs' }).click();
+    await page.getByRole('button', { name: 'Change them' }).click();
+    await expect(page.getByText('Done.')).toBeVisible({ timeout: 60_000 });
+    expect(local.privatelyPublished.has(books)).toBe(false);
+    expect(local.published.has(books)).toBe(true);
 });
 
 test('mistakes are explained, and can be fixed in a new version', async ({

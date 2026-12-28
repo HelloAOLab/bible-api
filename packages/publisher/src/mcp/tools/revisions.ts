@@ -40,6 +40,7 @@ import {
     updateRevision,
 } from '../../services/revisions.js';
 import { limitBytes, readAll } from '../../storage/streams.js';
+import { describeTargets } from '../../targets.js';
 import { confirm, ConfirmationRequired, defineTool } from '../tool.js';
 import { DONE, DoneSchema, resourceKey, revisionKey } from './common.js';
 
@@ -316,7 +317,7 @@ export const revisionTools = [
         name: 'publish_revision',
         title: 'Publish a revision',
         description:
-            "Publish a revision to the public API, where everyone can see it. An earlier one can be published again to go back to it. The first publish of a resource may need an admin's approval. Then there is an `approval` instead of a `job`. Needs `confirm`.",
+            'Publish a revision to the APIs that the resource is for (its `targets`). Everyone can read what is in "free". An earlier one can be published again to go back to it. The first publish of a resource, or the first one to "free", may need an admin\'s approval. Then there is an `approval` instead of a `job`. Needs `confirm`.',
         kind: 'destructive',
         operations: ['publishRevision'],
         input: z.object({ ...revisionKey, confirm }),
@@ -326,7 +327,7 @@ export const revisionTools = [
                 const { resource } = await findRevision(service.db, revisionId);
                 authorizeFor(service.principal, 'resource.publish', resource);
                 throw new ConfirmationRequired(
-                    `This would publish ${resource.id} to the public API, where everyone can see it. Show the user what changes and ask them, then call this again with confirm: true.`,
+                    `This would publish ${resource.id} to ${describeTargets(resource.targets)}. Show the user what changes and ask them, then call this again with confirm: true.`,
                     {
                         resource: toJson(await getResource(service, resource)),
                         diff: await diffRevision(service, revisionId),

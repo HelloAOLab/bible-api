@@ -3,7 +3,6 @@ import type { Database } from '../db/client.js';
 import { jobs, type JobType } from '../db/schema.js';
 import type { JobId } from '../ids.js';
 import { abandonImport } from '../imports/import.js';
-import { abandonPublish, type PublishContext } from '../publishing/publish.js';
 import { isActive } from '../services/jobs.js';
 import type { ImportParams } from '../workflows/import-revision.js';
 import type { PublishParams } from '../workflows/publish-revision.js';
@@ -43,9 +42,8 @@ export async function startJob(
 export async function reconcileJobs(
     db: Database,
     workflows: Workflows,
-    withContext: (
-        run: (context: PublishContext) => Promise<void>
-    ) => Promise<void>
+    /** Ends a job that publishes something. */
+    abandonPublish: (jobId: JobId) => Promise<void>
 ): Promise<void> {
     const active = await db
         .select({ id: jobs.id, type: jobs.type })
@@ -68,7 +66,7 @@ export async function reconcileJobs(
             } else if (['errored', 'terminated', 'complete'].includes(status)) {
                 await (type === 'import'
                     ? abandonImport(db, id)
-                    : withContext((context) => abandonPublish(context, id)));
+                    : abandonPublish(id));
             }
         } catch (error) {
             // Go on with the others. The next run tries this one again.

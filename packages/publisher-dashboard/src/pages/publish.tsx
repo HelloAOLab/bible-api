@@ -1,3 +1,4 @@
+import { describeTargets } from '@helloao/publisher/targets.js';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, isActive, useRevision, type Schemas } from '../api/client.js';
@@ -14,7 +15,11 @@ import {
 } from '../components/page.js';
 import { DataTable } from '../components/table.js';
 import { BOOK_COLUMNS, describe, FieldChanges } from '../components/diff.js';
-import { publishability } from './resource.js';
+import {
+    needsPublish,
+    publishability,
+    useResourceTargets,
+} from './resource.js';
 
 type Diff = Schemas['RevisionDiff'];
 
@@ -56,14 +61,18 @@ function Publish({
         (a) => a.revisionId === revisionId
     );
     const jobId = publish.data?.job?.id ?? activeJobId;
-    const isLive = resource.data?.liveRevisionId === revisionId;
+    const targets = useResourceTargets({ kind, id });
+    // It can still be missing in one of the APIs, if that failed. Then it can be published again.
+    const isLive =
+        resource.data?.liveRevisionId === revisionId &&
+        !targets.data?.targets.some((t) => needsPublish(t, revisionId));
     // Publishing changes this, but the page is still about the same thing afterwards. Until then it follows the revision,
     // because the first one can be an old copy from the cache.
     const [startedAs, setStartedAs] =
         useState<ReturnType<typeof publishability>>(null);
     const isEarlier =
         (startedAs ?? publishability(revision)) === 'earlier' &&
-        !(isLive && !publish.data);
+        !(resource.data?.liveRevisionId === revisionId && !publish.data);
     const title = isEarlier
         ? `Go back to version ${number} of ${id}`
         : `Publish version ${number} of ${id}`;
@@ -97,13 +106,19 @@ function Publish({
                         title={`${title}?`}
                         action={publish}
                         onConfirm={(close) => {
-                            setStartedAs(publishability(revision));
+                            setStartedAs(isEarlier ? 'earlier' : 'new');
                             publish.mutate(
                                 { params: { path: { revisionId } } },
                                 { onSuccess: close }
                             );
                         }}
                     >
+                        {resource.data && (
+                            <p>
+                                It is published to{' '}
+                                {describeTargets(resource.data.targets)}.
+                            </p>
+                        )}
                         <p>
                             Every app that uses {id} gets this version. You can
                             go back to an earlier version at any time.
@@ -123,7 +138,7 @@ function Publish({
                     </p>
                 </Notice>
             )}
-            <ErrorNotice error={resource.error} />
+            <ErrorNotice error={resource.error ?? targets.error} />
         </>
     );
 }

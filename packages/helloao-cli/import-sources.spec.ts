@@ -26,6 +26,7 @@ import { syncWithConfig } from './sync';
 const FIXTURES = path.resolve(__dirname, 'test-fixtures', 'publishing');
 const LIST = '/api/available_translations.json';
 const DESTINATION = 's3://bucket';
+const OTHER = 's3://other-bucket';
 const GROUP = { id: 'group-1', slug: 'mine' };
 
 type Resource = { kind: string; id: string; origin: string; groupId: string };
@@ -43,7 +44,8 @@ let server: Server;
 let url: string;
 let logs: string[];
 let requests: string[];
-let publications: Map<string, PublisherSchemas['CliPublication']>;
+/** By destination, and then by item. */
+let destinations: Map<string, Map<string, PublisherSchemas['CliPublication']>>;
 let resources: Map<string, Resource>;
 let revisions: Map<string, Revision[]>;
 let liveRevisions: Map<string, string>;
@@ -51,13 +53,13 @@ let liveRevisions: Map<string, string>;
 let hashes: Map<string, string>;
 let hasUploadUrls: boolean;
 
-const file = (p: string) => path.join(dir, 'live', p);
-const live: LiveApi = {
+const file = (p: string, api = 'live') => path.join(dir, api, p);
+const createLive = (api: string): LiveApi => ({
     read: async (p) =>
-        existsSync(file(p)) ? readFileSync(file(p), 'utf-8') : null,
+        existsSync(file(p, api)) ? readFileSync(file(p, api), 'utf-8') : null,
     listFiles: async (folder) =>
         (
-            readdirSync(file(folder), {
+            readdirSync(file(folder, api), {
                 recursive: true,
                 withFileTypes: true,
             }) ?? []
@@ -65,20 +67,26 @@ const live: LiveApi = {
             .filter((f) => f.isFile())
             .map(
                 (f) =>
-                    `/${path.relative(file(''), path.join(f.parentPath, f.name))}`
+                    `/${path.relative(file('', api), path.join(f.parentPath, f.name))}`
             ),
     listFolders: async (folder) =>
-        existsSync(file(folder))
-            ? readdirSync(file(folder), { withFileTypes: true })
+        existsSync(file(folder, api))
+            ? readdirSync(file(folder, api), { withFileTypes: true })
                   .filter((f) => f.isDirectory())
                   .map((f) => `${folder}${f.name}/`)
             : [],
-};
+});
+const live = createLive('live');
+const getPublications = (destination = DESTINATION) =>
+    destinations.get(destination)!;
 
 async function respond(
     request: IncomingMessage
 ): Promise<[status: number, body?: unknown]> {
-    const { pathname } = new URL(request.url!, 'http://localhost');
+    const { pathname, searchParams } = new URL(
+        request.url!,
+        'http://localhost'
+    );
     const chunks: Buffer[] = [];
     for await (const chunk of request) {
         chunks.push(chunk);
@@ -98,6 +106,13 @@ async function respond(
         return [200, { resources: [...resources.values()], next: null }];
     }
     if (route === 'GET /v1/system/publications') {
+        const publications = destinations.get(searchParams.get('destination')!);
+        if (!publications) {
+            return [
+                422,
+                { error: { code: 'unknown_destination', message: '' } },
+            ];
+        }
         return [
             200,
             {
@@ -114,7 +129,7 @@ async function respond(
     let match = /^\/v1\/system\/publications\/(\w+)\/([^/]+)$/.exec(pathname);
     if (match) {
         const [, kind, id] = match;
-        publications.set(`${kind}:${id}`, json());
+        getPublications(json().destination).set(`${kind}:${id}`, json());
         resources.set(`${kind}:${id}`, {
             kind,
             id,
@@ -186,8 +201,11 @@ async function respond(
             revision.contentSha256 = hashes.get(id) ?? null;
             revision.state = revision.contentSha256 ? 'ready' : 'failed';
             if (
-                publications.get(`translation:${id}`)?.sha256 ===
-                revision.contentSha256
+                [...destinations.values()].some(
+                    (p) =>
+                        p.get(`translation:${id}`)?.sha256 ===
+                        revision.contentSha256
+                )
             ) {
                 revision.state = 'published';
                 liveRevisions.set(id, revision.id);
@@ -233,7 +251,10 @@ beforeEach(async () => {
     cpSync(FIXTURES, path.join(dir, 'translations'), { recursive: true });
     logs = [];
     requests = [];
-    publications = new Map();
+    destinations = new Map([
+        [DESTINATION, new Map()],
+        [OTHER, new Map()],
+    ]);
     resources = new Map();
     revisions = new Map();
     liveRevisions = new Map();
@@ -270,11 +291,10 @@ const readList = (): { id: string; sha256: string }[] =>
 
 const run = (options: Partial<ImportSourcesOptions> = {}) =>
     importSources([path.join(dir, 'translations')], {
-        destination: DESTINATION,
+        apis: [{ destination: DESTINATION, live }],
         publisher: { url },
         group: GROUP.slug,
         report: path.join(dir, 'report.json'),
-        live,
         pollMs: 1,
         ...options,
     });
@@ -321,7 +341,7 @@ describe('importSources', () => {
         expect(
             [...resources.values()].every((r) => r.groupId === GROUP.id)
         ).toBe(true);
-        const publication = publications.get('translation:eng_gld')!;
+        const publication = getPublications().get('translation:eng_gld')!;
         expect(publication.destination).toBe(DESTINATION);
         expect(publication.files.sort()).toEqual(
             (await live.listFiles('/api/eng_gld/')).sort()
@@ -387,8 +407,12 @@ describe('importSources', () => {
         const report = await run();
         expect(statuses(report)).toEqual({ ...ALL_SAME, eng_gld: 'different' });
         expect(report.translations.eng_gld).toMatchObject({
-            summary: '1 different chapters (GEN 1)',
-            differences: { changedChapters: ['GEN 1'] },
+            apis: {
+                [DESTINATION]: {
+                    summary: '1 different chapters (GEN 1)',
+                    differences: { changedChapters: ['GEN 1'] },
+                },
+            },
         });
         expect(revisions.get('eng_gld')![0].state).toBe('ready');
         expect(liveRevisions.has('eng_gld')).toBe(false);
@@ -401,9 +425,8 @@ describe('importSources', () => {
         const report = await importSources(
             [path.join(dir, 'translations'), other],
             {
-                destination: DESTINATION,
+                apis: [{ destination: DESTINATION, live }],
                 report: path.join(dir, 'report.json'),
-                live,
                 dryRun: true,
             }
         );
@@ -462,6 +485,79 @@ describe('importSources', () => {
         writeFileSync(file(LIST), JSON.stringify({ ...list, extra: 1 }));
         await expect(run()).rejects.toThrow('would not stay the same');
         expect(requests).toEqual([]);
+    });
+
+    describe('with more than one API', () => {
+        const apis = [
+            { destination: DESTINATION, live },
+            { destination: OTHER, live: createLive('other-live') },
+        ];
+        const setIds = (api: string, ids: string[], sha256?: string) => {
+            const list = JSON.parse(readFileSync(file(LIST, api), 'utf-8'));
+            list.translations = list.translations
+                .filter((t: { id: string }) => ids.includes(t.id))
+                .map((t: { id: string }) =>
+                    sha256 && t.id === 'eng_gld' ? { ...t, sha256 } : t
+                );
+            writeFileSync(file(LIST, api), JSON.stringify(list));
+        };
+
+        beforeEach(() => {
+            cpSync(file('', 'live'), file('', 'other-live'), {
+                recursive: true,
+            });
+        });
+
+        it('should register all of them first, and compare with each', async () => {
+            // One is only in the second API, and one has changed since it was uploaded there.
+            setIds('live', ['eng_gld', 'eng_gux']);
+            setIds(
+                'other-live',
+                ['eng_gld', 'eng_gux', 'heb_gld'],
+                'a'.repeat(64)
+            );
+            const report = await run({ apis });
+            expect(statuses(report)).toEqual({
+                ...ALL_SAME,
+                eng_gld: 'different',
+            });
+            expect(report.translations.eng_gld.apis).toMatchObject({
+                [DESTINATION]: { status: 'same' },
+                [OTHER]: {
+                    status: 'different',
+                    summary: 'only the hash is different',
+                },
+            });
+            expect(Object.keys(report.translations.heb_gld.apis!)).toEqual([
+                OTHER,
+            ]);
+            expect(report).toMatchObject({
+                differentBetweenApis: ['translation:eng_gld'],
+                missing: {
+                    [DESTINATION]: ['translation:heb_gld'],
+                    [OTHER]: [],
+                },
+            });
+            expect(getPublications().has('translation:heb_gld')).toBe(false);
+            expect(getPublications(OTHER).has('translation:heb_gld')).toBe(
+                true
+            );
+
+            const last = requests.findLastIndex((r) =>
+                r.startsWith('PUT /v1/system')
+            );
+            const adopt = requests.findIndex((r) => r.endsWith('/adopt'));
+            expect(adopt).toBeGreaterThan(last);
+            expect(requests.filter((r) => r.endsWith('/rebuild'))).toHaveLength(
+                2
+            );
+        });
+
+        it('should stop before anything if the publisher does not know one', async () => {
+            destinations.delete(OTHER);
+            await expect(run({ apis })).rejects.toThrow();
+            expect(resources.size).toBe(0);
+        });
     });
 
     it('should stop if the group does not exist', async () => {

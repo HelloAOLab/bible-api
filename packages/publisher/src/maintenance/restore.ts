@@ -18,6 +18,7 @@ import {
     UserIdSchema,
     type UserId,
 } from '../ids.js';
+import { PUBLISH_TARGETS } from '../targets.js';
 import type { ExportedTable, ExportManifest } from './export.js';
 
 const BATCH_SIZE = 500;
@@ -41,6 +42,8 @@ const ResourceRow = createInsertSchema(resources, {
     approvedAt: nullableDate,
     // Exports from before phase 3 don't have it.
     deletedAt: nullableDate.optional(),
+    // Exports from before there was more than one API don't have it.
+    targets: z.array(z.enum(PUBLISH_TARGETS)).default(['free']),
     createdAt: date,
     updatedAt: date,
 });
@@ -130,6 +133,8 @@ export async function restoreSources(
                                     ? ('deleted' as const)
                                     : ('draft' as const),
                             liveRevisionId: null,
+                            liveTargets: [],
+                            approvedTargets: [],
                             approvedBy: null,
                             approvedAt: null,
                         }))

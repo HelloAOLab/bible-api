@@ -306,19 +306,36 @@ describe('permissions', () => {
             },
             {
                 name: 'create a resource with an ID that is taken',
-                rest: ['POST', '/v1/resources', { ...key, groupId }],
-                tool: ['create_resource', { ...key, groupId }],
+                rest: [
+                    'POST',
+                    '/v1/resources',
+                    { ...key, groupId, targets: ['free', 'private'] },
+                ],
+                tool: [
+                    'create_resource',
+                    { ...key, groupId, targets: ['free', 'private'] },
+                ],
             },
             {
                 name: 'create a resource with a bad ID',
                 rest: [
                     'POST',
                     '/v1/resources',
-                    { kind: 'translation', id: 'Bad ID', groupId },
+                    {
+                        kind: 'translation',
+                        id: 'Bad ID',
+                        groupId,
+                        targets: ['free', 'private'],
+                    },
                 ],
                 tool: [
                     'create_resource',
-                    { kind: 'translation', id: 'Bad ID', groupId },
+                    {
+                        kind: 'translation',
+                        id: 'Bad ID',
+                        groupId,
+                        targets: ['free', 'private'],
+                    },
                 ],
             },
             {
@@ -333,6 +350,23 @@ describe('permissions', () => {
                 name: 'move a resource',
                 rest: ['POST', `${resource.path}/move`, { groupId }],
                 tool: ['move_resource', { ...key, groupId }],
+            },
+            {
+                name: 'list the targets of a resource',
+                rest: ['GET', `${resource.path}/targets`],
+                tool: ['list_resource_targets', key],
+            },
+            {
+                name: 'set the targets of a resource',
+                rest: [
+                    'PUT',
+                    `${resource.path}/targets`,
+                    { targets: ['private'] },
+                ],
+                tool: [
+                    'set_resource_targets',
+                    { ...key, targets: ['private'] },
+                ],
             },
             {
                 name: 'adopt a resource',
@@ -571,6 +605,7 @@ describe('an agent', () => {
             kind: 'translation',
             id,
             groupId,
+            targets: ['free', 'private'],
         });
         const revisionId = await importWith(
             {

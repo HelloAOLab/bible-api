@@ -175,6 +175,21 @@ A publish SHALL upload the resource's new files first, then the merged files, an
 -   **WHEN** a new revision drops the book `TOB` and is published
 -   **THEN** the `TOB` chapter files are deleted only after the new `books.json` and `available_translations.json` are in the bucket
 
+### Requirement: Publish targets
+
+A resource SHALL have one or more targets, `free` (the Free Use Bible API) or `private` (the private API), which are chosen when it is created. A resource with the target `free` SHALL also have `private`, unless an admin makes an exception. Publishing SHALL send the same version to every target, and SHALL finish the others if one fails. A resource that was published without `free` SHALL need an admin's approval before it is published there. A resource that isn't meant and approved for `free` SHALL only be visible to its group and to admins, and SHALL NOT have preview links or public sources.
+
+#### Scenario: A private translation is made free
+
+-   **GIVEN** a translation that is only published in the private API, in a group that needs no approval
+-   **WHEN** an owner adds the target `free`
+-   **THEN** an approval request is created, and the free API doesn't change until an admin approves it
+
+#### Scenario: One target fails
+
+-   **WHEN** a version is published to both targets, and the bucket of the free API refuses it
+-   **THEN** the private API has the version, the job says which target failed, and publishing the version again only uploads to the free API
+
 ### Requirement: One writer of merged files
 
 For a destination with a publisher configured, the publisher SHALL be the only writer of the merged files. It SHALL build them from the merged fragments of every publication in that destination, from both the publisher and the CLI. Rebuilds SHALL take a lease on the destination, so that parallel rebuilds can't lose entries. The publisher SHALL refuse to publish to a bucket that already has merged files until the CLI has registered what it published there.

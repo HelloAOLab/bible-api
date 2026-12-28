@@ -121,6 +121,7 @@ describe('groups', () => {
                 kind: 'translation',
                 id: newTranslationId(),
                 groupId,
+                targets: ['free', 'private'],
             }),
             api(owner, 'DELETE', resourcePath),
         ]);

@@ -105,7 +105,7 @@ const SCOPES: Record<Scope, { label: string; description: string }> = {
     publish: {
         label: 'Publish',
         description:
-            'Put versions into the public API, take them out, and delete them',
+            'Put versions into the APIs, take them out, and delete them',
     },
     members: {
         label: 'Manage members',

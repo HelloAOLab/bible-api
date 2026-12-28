@@ -1,6 +1,7 @@
 import type { Scope } from './db/schema.js';
 import { LIMITS, type LimitName } from './limits.js';
 import type { JobId } from './ids.js';
+import { TARGET_NAMES, type PublishTarget } from './targets.js';
 
 /**
  * Every error that the publisher reports to its clients. The adapters turn them into responses (see `HTTP_STATUS`).
@@ -50,9 +51,12 @@ export type PublisherErrorInfo =
     | { code: 'approval_decided' }
     | { code: 'not_approved' }
     | { code: 'unknown_destination'; url: string }
-    | { code: 'publishing_unavailable' }
+    | { code: 'publishing_unavailable'; target: PublishTarget }
+    | { code: 'private_target_required' }
+    | { code: 'private_only' }
+    | { code: 'live_revision_unknown' }
     | { code: 'destination_busy' }
-    | { code: 'destination_not_synced' }
+    | { code: 'destination_not_synced'; target: PublishTarget }
     | { code: 'rate_limited' }
     | { code: 'internal' }
     | { code: 'auth_unavailable' };
@@ -163,11 +167,17 @@ export function errorMessage(info: PublisherErrorInfo): string {
         case 'unknown_destination':
             return `This publisher does not publish to ${info.url}.`;
         case 'publishing_unavailable':
-            return 'Publishing is not set up here.';
+            return `Publishing to the ${TARGET_NAMES[info.target]} is not set up here.`;
+        case 'private_target_required':
+            return 'Everything in the Free Use Bible API is in the private API too. Only an admin can make an exception.';
+        case 'private_only':
+            return "This is not possible for something that is only for the private API, or whose move to the Free Use Bible API isn't approved yet. People outside of its group could read it.";
+        case 'live_revision_unknown':
+            return "The CLI has published what is there now, so it isn't known which revision that is. Publish one first.";
         case 'destination_busy':
             return 'The lists of available resources are being rebuilt. Try again in a minute.';
         case 'destination_not_synced':
-            return "The bucket already has an API that the publisher doesn't know, so its lists would lose everything in it. Run the CLI's sync with the publisher in its config first.";
+            return `The bucket of the ${TARGET_NAMES[info.target]} already has an API that the publisher doesn't know, so its lists would lose everything in it. Run the CLI's sync with the publisher in its config first.`;
         case 'rate_limited':
             return 'Too many requests. Try again in a minute.';
         case 'internal':
@@ -225,6 +235,9 @@ export const HTTP_STATUS = {
     invalid_id: 422,
     validation_failed: 422,
     unknown_destination: 422,
+    private_target_required: 422,
+    private_only: 409,
+    live_revision_unknown: 409,
     rate_limited: 429,
     internal: 500,
     uploads_unavailable: 503,

@@ -362,7 +362,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List published resources, and your groups' drafts */
+        /** List the resources of the Free Use Bible API, and all of your groups' resources */
         get: operations['listResources'];
         put?: never;
         /** Create a draft resource in a group */
@@ -546,6 +546,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/resources/{kind}/{id}/targets': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the APIs, and what they have of a resource */
+        get: operations['listResourceTargets'];
+        /**
+         * Choose the APIs that a resource is in
+         * @description If it's published, a job adds the live revision to the new ones, and takes it out of the others. Adding the Free Use Bible API to something that was published without it always needs an admin's approval. Then the response has the request, and nothing changes yet.
+         */
+        put: operations['setResourceTargets'];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/resources/{kind}/{id}/unpublish': {
         parameters: {
             query?: never;
@@ -555,7 +576,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take a resource out of the API. Its revisions stay */
+        /** Take a resource out of every API. Its revisions stay */
         post: operations['unpublishResource'];
         delete?: never;
         options?: never;
@@ -878,6 +899,7 @@ export interface components {
             /** @enum {string} */
             state:
                 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'revoked';
+            targets: ('free' | 'private')[];
         };
         ApprovalRequest: components['schemas']['Approval'] & {
             /** @description What changed, according to who made the revision */
@@ -997,6 +1019,8 @@ export interface components {
             supabasePublishableKey: string;
             /** Format: uri */
             supabaseUrl: string;
+            /** @description The APIs that can be published to */
+            targets: ('free' | 'private')[];
         };
         Connection: {
             clientName: string;
@@ -1041,6 +1065,14 @@ export interface components {
              */
             id: string;
             kind: components['schemas']['ResourceKind'];
+            /**
+             * @description The APIs to publish to. Everything in "free" has to be in "private" too, unless an admin makes an exception. Only choose "free" if the license lets everyone use it
+             * @example [
+             *       "free",
+             *       "private"
+             *     ]
+             */
+            targets: ('free' | 'private')[];
         };
         CreateRevision: {
             /** @description Start with the files of this source version, so that only the changed ones have to be uploaded */
@@ -1110,6 +1142,9 @@ export interface components {
                     | 'invalid_id'
                     | 'validation_failed'
                     | 'unknown_destination'
+                    | 'private_target_required'
+                    | 'private_only'
+                    | 'live_revision_unknown'
                     | 'rate_limited'
                     | 'internal'
                     | 'uploads_unavailable'
@@ -1208,12 +1243,15 @@ export interface components {
             /** Format: uuid */
             createdBy: string;
             error: string | null;
+            failedTargets: ('free' | 'private')[];
             /** Format: date-time */
             finishedAt: string | null;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             kind: 'translation' | 'commentary' | 'dataset';
+            publishTo: ('free' | 'private')[];
+            removeFrom: ('free' | 'private')[];
             resourceId: string;
             /** Format: uuid */
             revisionId: string | null;
@@ -1222,7 +1260,7 @@ export interface components {
             stepsDone: number;
             stepsTotal: number | null;
             /** @enum {string} */
-            type: 'import' | 'publish' | 'unpublish' | 'delete';
+            type: 'import' | 'publish' | 'unpublish' | 'delete' | 'retarget';
         };
         Me: {
             displayName: string | null;
@@ -1361,6 +1399,7 @@ export interface components {
             approvedAt: string | null;
             /** Format: uuid */
             approvedBy: string | null;
+            approvedTargets: ('free' | 'private')[];
             /** Format: date-time */
             createdAt: string;
             /** Format: uuid */
@@ -1374,12 +1413,14 @@ export interface components {
             kind: 'translation' | 'commentary' | 'dataset';
             /** Format: uuid */
             liveRevisionId: string | null;
+            liveTargets: ('free' | 'private')[];
             /** @enum {string} */
             origin: 'publisher' | 'cli';
             /** @enum {string} */
             sourcesVisibility: 'group' | 'public';
             /** @enum {string} */
             status: 'draft' | 'published' | 'unpublished' | 'deleted';
+            targets: ('free' | 'private')[];
             /** Format: date-time */
             updatedAt: string;
         };
@@ -1391,6 +1432,30 @@ export interface components {
         ResourceKind: 'translation' | 'commentary' | 'dataset';
         /** @enum {string} */
         ResourceStatus: 'draft' | 'published' | 'unpublished' | 'deleted';
+        ResourceTarget: {
+            /**
+             * Format: uri
+             * @description Where the books.json of the resource is once it is published
+             */
+            booksUrl: string;
+            /** @description Whether the resource should be there */
+            isSelected: boolean;
+            /** @description What is there now */
+            publication: {
+                /** Format: date-time */
+                publishedAt: string;
+                /**
+                 * Format: uuid
+                 * @description Null if the CLI has published it
+                 */
+                revisionId: string | null;
+            } | null;
+            /**
+             * @description An API: "free" is the Free Use Bible API, which is open to everyone. "private" also has what can't be redistributed
+             * @enum {string}
+             */
+            target: 'free' | 'private';
+        };
         Revision: {
             contentSha256: string | null;
             /** Format: date-time */
@@ -1525,6 +1590,16 @@ export interface components {
         };
         /** @enum {string} */
         Scope: 'read' | 'write' | 'publish' | 'members' | 'admin';
+        SetTargets: {
+            /**
+             * @description The APIs to publish to. Everything in "free" has to be in "private" too, unless an admin makes an exception. Only choose "free" if the license lets everyone use it
+             * @example [
+             *       "free",
+             *       "private"
+             *     ]
+             */
+            targets: ('free' | 'private')[];
+        };
         SourceDetails: {
             files: components['schemas']['SourceFile'][];
             version: components['schemas']['SourceVersion'];
@@ -1560,6 +1635,9 @@ export interface components {
             /** @enum {string|null} */
             sourceFormat: 'usfm' | 'usx' | 'codex' | 'mixed' | null;
             totalBytes: number;
+        };
+        TargetsResult: components['schemas']['PublishResult'] & {
+            resource: components['schemas']['Resource'];
         };
         Token: {
             /** Format: date-time */
@@ -3429,6 +3507,15 @@ export interface operations {
                     'application/json': components['schemas']['Error'];
                 };
             };
+            /** @description A service that it needs is not set up, or is busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
         };
     };
     getResource: {
@@ -4442,6 +4529,166 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listResourceTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The APIs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        targets: components['schemas']['ResourceTarget'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    setResourceTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['SetTargets'];
+            };
+        };
+        responses: {
+            /** @description The resource */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['TargetsResult'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description A service that it needs is not set up, or is busy */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

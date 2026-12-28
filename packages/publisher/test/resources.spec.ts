@@ -21,7 +21,12 @@ describe('creating', () => {
     ])('accepts the %s ID %s', async (kind, id) => {
         const { groupId, editor } = await createTestGroup();
         expect(
-            await api(editor, 'POST', '/v1/resources', { kind, id, groupId })
+            await api(editor, 'POST', '/v1/resources', {
+                kind,
+                id,
+                groupId,
+                targets: ['free', 'private'],
+            })
         ).toMatchObject({
             status: 201,
             body: {
@@ -52,7 +57,12 @@ describe('creating', () => {
     ])('refuses the %s ID "%s"', async (kind, id) => {
         const { groupId, editor } = await createTestGroup();
         expect(
-            await api(editor, 'POST', '/v1/resources', { kind, id, groupId })
+            await api(editor, 'POST', '/v1/resources', {
+                kind,
+                id,
+                groupId,
+                targets: ['free', 'private'],
+            })
         ).toMatchObject({ status: 422, code: 'invalid_id' });
     });
 
@@ -67,6 +77,7 @@ describe('creating', () => {
                 kind,
                 id,
                 groupId: two.groupId,
+                targets: ['free', 'private'],
             })
         ).toMatchObject({ status: 409, code: 'id_taken' });
     });
@@ -82,6 +93,7 @@ describe('creating', () => {
                 kind: 'translation',
                 id,
                 groupId: two.groupId,
+                targets: ['free', 'private'],
             })
         ).toMatchObject({ status: 403, code: 'forbidden' });
         const admin = await createUser({ admin: true });
@@ -221,7 +233,12 @@ describe('changing', () => {
         expect((await api(editor, 'DELETE', path)).status).toBe(204);
         expect((await api(editor, 'DELETE', path)).status).toBe(404);
         expect(
-            await api(editor, 'POST', '/v1/resources', { kind, id, groupId })
+            await api(editor, 'POST', '/v1/resources', {
+                kind,
+                id,
+                groupId,
+                targets: ['free', 'private'],
+            })
         ).toMatchObject({ status: 409, code: 'id_taken' });
         const list = (query: string) =>
             api(editor, 'GET', `/v1/resources?group=${groupId}${query}`);

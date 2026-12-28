@@ -1,4 +1,5 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
+import { folderOf } from '../api-paths.js';
 import type { Transaction } from '../db/client.js';
 import {
     approvals,
@@ -14,6 +15,12 @@ import { Build, type BuildSource } from '../publishing/build.js';
 import type { Destination } from '../publishing/destination.js';
 import { wasBuilt } from '../publishing/merged-files.js';
 import { getBuildSource } from '../publishing/publish.js';
+import {
+    keepApproved,
+    needsApproval,
+    sortTargets,
+    type PublishTarget,
+} from '../targets.js';
 import { withdrawApprovals, type Approval } from './approvals.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
@@ -25,16 +32,20 @@ import {
 } from './jobs.js';
 import {
     assertNotDeleted,
+    getResource,
     lockResource,
     type Resource,
     type ResourceKey,
 } from './resources.js';
 import { findRevision, type Revision } from './revisions.js';
 
-export function requireDestination(ctx: ServiceContext): Destination {
-    const destination = ctx.getDestination();
+export function requireDestination(
+    ctx: ServiceContext,
+    target: PublishTarget
+): Destination {
+    const destination = ctx.getDestination(target);
     if (!destination) {
-        throw new PublisherError({ code: 'publishing_unavailable' });
+        throw new PublisherError({ code: 'publishing_unavailable', target });
     }
     return destination;
 }
@@ -43,15 +54,29 @@ export function requireDestination(ctx: ServiceContext): Destination {
  * Makes sure that the merged files can be rebuilt. If something else has filled the bucket, and hasn't told the
  * publisher what is in it, that would remove everything from the lists. Asks S3 only until the first rebuild.
  */
-export async function assertDestinationReady(ctx: ServiceContext) {
-    const { url, uploader } = requireDestination(ctx);
-    if (
-        !(await wasBuilt(ctx.db, url)) &&
-        (await uploader.exists('/api/available_translations.json'))
-    ) {
-        throw new PublisherError({ code: 'destination_not_synced' });
+export async function assertDestinationsReady(
+    ctx: ServiceContext,
+    targets: readonly PublishTarget[]
+) {
+    for (const target of targets) {
+        const { url, uploader } = requireDestination(ctx, target);
+        if (
+            !(await wasBuilt(ctx.db, url)) &&
+            (await uploader.exists('/api/available_translations.json'))
+        ) {
+            throw new PublisherError({
+                code: 'destination_not_synced',
+                target,
+            });
+        }
     }
 }
+
+/** Where the resource is, but shouldn't be. */
+const removedFrom = (
+    { liveTargets }: Resource,
+    targets: readonly PublishTarget[]
+) => liveTargets.filter((t) => !targets.includes(t));
 
 /** Locks a revision, and makes sure that it can be published. */
 export async function lockPublishable(
@@ -75,109 +100,303 @@ export async function lockPublishable(
 async function assertChanged(
     ctx: ServiceContext,
     tx: Transaction,
-    { kind, id }: ResourceKey,
+    { kind, id, targets, liveTargets }: Resource,
     source: BuildSource
 ) {
-    const [current] = await tx
+    const current = await tx
         .select()
         .from(publications)
         .where(
             and(
-                eq(publications.destination, requireDestination(ctx).url),
+                inArray(
+                    publications.destination,
+                    targets.map((t) => requireDestination(ctx, t).url)
+                ),
                 eq(publications.kind, kind),
                 eq(publications.resourceId, id)
             )
         );
     const { generatorVersion } = new Build(ctx.staging, source, ctx.codeHashes);
+    const upToDate = current.filter(
+        (p) =>
+            p.revisionId &&
+            !p.changingJobId &&
+            p.sha256 === source.contentSha256 &&
+            p.generatorVersion === generatorVersion
+    );
     if (
-        current?.revisionId &&
-        !current.changingJobId &&
-        current.sha256 === source.contentSha256 &&
-        current.generatorVersion === generatorVersion
+        upToDate.length === targets.length &&
+        liveTargets.length === targets.length
     ) {
         throw new PublisherError({ code: 'unchanged' });
     }
 }
 
+/** Replaces the open request of the resource. Admins shouldn't approve something that was replaced since. */
+async function requestApproval(
+    ctx: ServiceContext,
+    tx: Transaction,
+    key: ResourceKey,
+    revisionId: RevisionId,
+    targets: PublishTarget[]
+): Promise<Approval> {
+    await withdrawApprovals(tx, key);
+    const [approval] = await tx
+        .insert(approvals)
+        .values({
+            kind: key.kind,
+            resourceId: key.id,
+            revisionId,
+            targets,
+            requestedBy: ctx.principal.userId,
+        })
+        .returning();
+    if (!approval) {
+        throw new PublisherError({ code: 'internal' });
+    }
+    return approval;
+}
+
+export interface PublishResult {
+    job: Job | null;
+    approval: Approval | null;
+}
+
 /**
- * Publishes a revision. It can also be an earlier one (rollback).
- * The first publish of a resource can need an admin's approval. Then there is an approval request instead of a job.
+ * Publishes a revision to the resource's targets. It can also be an earlier one (rollback).
+ * That can need an admin's approval (see `needsApproval()`). Then there is an approval request instead of a job.
  */
 export async function publishRevision(
     ctx: ServiceContext,
     revisionId: RevisionId
-): Promise<{ job: Job | null; approval: Approval | null }> {
+): Promise<PublishResult> {
     const { principal } = ctx;
-    const { resource: key } = await findRevision(ctx.db, revisionId);
+    const { resource: found } = await findRevision(ctx.db, revisionId);
     // Before the check of the bucket, because it says something about it.
-    authorizeFor(principal, 'resource.publish', key);
-    await assertDestinationReady(ctx);
-    const result = await mutate<{ job: Job | null; approval: Approval | null }>(
+    authorizeFor(principal, 'resource.publish', found);
+    await assertDestinationsReady(ctx, found.targets);
+    const result = await mutate<PublishResult>(ctx, async (tx) => {
+        const resource = await lockResource(tx, found);
+        authorizeFor(principal, 'resource.publish', resource);
+        assertNotDeleted(resource);
+        const group = await lockActiveGroup(tx, resource.groupId, 'share');
+        const { revision, source } = await lockPublishable(ctx, tx, revisionId);
+        await assertChanged(ctx, tx, resource, source);
+
+        const { targets } = resource;
+        const audit = {
+            target: resourceTarget(resource.kind, resource.id),
+            groupId: resource.groupId,
+        };
+        const isAsking = needsApproval(resource, targets, group);
+        if (isAsking && !can(principal, 'resource.approve', resource).allowed) {
+            const approval = await requestApproval(
+                ctx,
+                tx,
+                resource,
+                revisionId,
+                targets
+            );
+            return {
+                result: { job: null, approval },
+                audit: {
+                    ...audit,
+                    action: 'approval.request',
+                    details: {
+                        number: revision.number,
+                        targets,
+                        approvalId: approval.id,
+                    },
+                },
+            };
+        }
+
+        const job = await insertJob(tx, resource, {
+            type: 'publish',
+            revisionId,
+            publishTo: targets,
+            removeFrom: removedFrom(resource, targets),
+            createdBy: principal.userId,
+        });
+        await withdrawApprovals(tx, resource);
+        await approveTargets(tx, resource, targets, isAsking ? ctx : null);
+        return {
+            result: { job, approval: null },
+            audit: {
+                ...audit,
+                action: 'resource.publish',
+                details: { number: revision.number, targets, jobId: job.id },
+            },
+        };
+    });
+    if (result.job) {
+        await startNewJob(ctx, result.job);
+    }
+    return result;
+}
+
+/** Remembers where the resource can be published from now on. */
+export async function approveTargets(
+    tx: Transaction,
+    { kind, id }: ResourceKey,
+    targets: PublishTarget[],
+    /** The admin who approved it. Null if nobody had to. */
+    approver: ServiceContext | null
+) {
+    await tx
+        .update(resources)
+        .set({
+            targets,
+            approvedTargets: targets,
+            updatedAt: new Date(),
+            ...(approver && {
+                approvedAt: new Date(),
+                approvedBy: approver.principal.userId,
+            }),
+        })
+        .where(and(eq(resources.kind, kind), eq(resources.id, id)));
+}
+
+/** Makes sure that the resource can have these targets, and puts them in order. */
+export function checkTargets(
+    ctx: ServiceContext,
+    groupId: GroupId,
+    input: readonly PublishTarget[]
+): PublishTarget[] {
+    const targets = sortTargets(input);
+    const available = ctx.targets.map((t) => t.target);
+    const missing = targets.find((t) => !available.includes(t));
+    if (missing) {
+        throw new PublisherError({
+            code: 'publishing_unavailable',
+            target: missing,
+        });
+    }
+    if (
+        targets.includes('free') &&
+        !targets.includes('private') &&
+        available.includes('private') &&
+        !can(ctx.principal, 'resource.approve', { groupId }).allowed
+    ) {
+        throw new PublisherError({ code: 'private_target_required' });
+    }
+    return targets;
+}
+
+/**
+ * Changes which APIs a resource should be in. If it's published, a job adds the live revision to the new ones, and takes
+ * it out of the others. Adding the free API can need an admin's approval, and nothing changes until then.
+ */
+export async function setTargets(
+    ctx: ServiceContext,
+    key: ResourceKey,
+    input: readonly PublishTarget[]
+): Promise<PublishResult & { resource: Resource }> {
+    const { principal } = ctx;
+    const found = await getResource(ctx, key);
+    authorizeFor(principal, 'resource.publish', found);
+    const added = input.filter((t) => !found.liveTargets.includes(t));
+    if (found.status === 'published') {
+        await assertDestinationsReady(ctx, added);
+    }
+    const result = await mutate<PublishResult & { resource: Resource }>(
         ctx,
         async (tx) => {
             const resource = await lockResource(tx, key);
             authorizeFor(principal, 'resource.publish', resource);
             assertNotDeleted(resource);
             const group = await lockActiveGroup(tx, resource.groupId, 'share');
-            const { revision, source } = await lockPublishable(
-                ctx,
-                tx,
-                revisionId
-            );
-            await assertChanged(ctx, tx, key, source);
-
+            const targets = checkTargets(ctx, resource.groupId, input);
+            await assertNoActivePublish(tx, key);
             const audit = {
                 target: resourceTarget(key.kind, key.id),
                 groupId: resource.groupId,
+                details: { from: resource.targets, to: targets },
             };
-            const needsApproval =
-                group.requiresApproval && !resource.approvedAt;
-            if (
-                needsApproval &&
-                !can(principal, 'resource.approve', resource).allowed
-            ) {
-                // Only the latest request counts. Admins shouldn't approve something that was replaced since.
-                await withdrawApprovals(tx, key);
-                const [approval] = await tx
-                    .insert(approvals)
-                    .values({
-                        kind: key.kind,
-                        resourceId: key.id,
-                        revisionId,
-                        requestedBy: principal.userId,
-                    })
-                    .returning();
-                if (!approval) {
-                    throw new PublisherError({ code: 'internal' });
-                }
-                return {
-                    result: { job: null, approval },
-                    audit: {
-                        ...audit,
-                        action: 'approval.request',
-                        details: {
-                            number: revision.number,
-                            approvalId: approval.id,
-                        },
-                    },
-                };
-            }
 
-            const job = await insertJob(tx, key, {
-                type: 'publish',
-                revisionId,
-                createdBy: principal.userId,
-            });
+            let job: Job | null = null;
+            let approver: ServiceContext | null = null;
+            if (resource.status === 'published') {
+                const publishTo = targets.filter(
+                    (t) => !resource.liveTargets.includes(t)
+                );
+                const removeFrom = removedFrom(resource, targets);
+                const { liveRevisionId: revisionId } = resource;
+                if (publishTo.length > 0) {
+                    if (!revisionId) {
+                        throw new PublisherError({
+                            code: 'live_revision_unknown',
+                        });
+                    }
+                    await lockPublishable(ctx, tx, revisionId);
+                    if (needsApproval(resource, targets, group)) {
+                        if (
+                            !can(principal, 'resource.approve', resource)
+                                .allowed
+                        ) {
+                            const approval = await requestApproval(
+                                ctx,
+                                tx,
+                                key,
+                                revisionId,
+                                targets
+                            );
+                            return {
+                                result: { resource, job: null, approval },
+                                audit: {
+                                    ...audit,
+                                    action: 'approval.request',
+                                    details: {
+                                        targets,
+                                        approvalId: approval.id,
+                                    },
+                                },
+                            };
+                        }
+                        approver = ctx;
+                    }
+                }
+                if (publishTo.length > 0 || removeFrom.length > 0) {
+                    job = await insertJob(tx, key, {
+                        type: 'retarget',
+                        revisionId,
+                        publishTo,
+                        removeFrom,
+                        createdBy: principal.userId,
+                    });
+                }
+            }
+            // A request that is still open was for the targets from before.
             await withdrawApprovals(tx, key);
-            if (needsApproval) {
-                await approveResource(tx, key, ctx);
+            if (approver) {
+                await approveTargets(tx, key, targets, approver);
+            } else {
+                await tx
+                    .update(resources)
+                    .set({
+                        targets,
+                        approvedTargets: keepApproved(resource, targets),
+                        updatedAt: new Date(),
+                    })
+                    .where(
+                        and(
+                            eq(resources.kind, key.kind),
+                            eq(resources.id, key.id)
+                        )
+                    );
             }
             return {
-                result: { job, approval: null },
+                result: {
+                    resource: await lockResource(tx, key),
+                    job,
+                    approval: null,
+                },
                 audit: {
                     ...audit,
-                    action: 'resource.publish',
-                    details: { number: revision.number, jobId: job.id },
+                    action: 'resource.set_targets',
+                    ...(job && {
+                        details: { ...audit.details, jobId: job.id },
+                    }),
                 },
             };
         }
@@ -188,18 +407,63 @@ export async function publishRevision(
     return result;
 }
 
-export async function approveResource(
-    tx: Transaction,
-    { kind, id }: ResourceKey,
-    { principal }: ServiceContext
-) {
-    await tx
-        .update(resources)
-        .set({ approvedAt: new Date(), approvedBy: principal.userId })
-        .where(and(eq(resources.kind, kind), eq(resources.id, id)));
+export interface ResourceTarget {
+    target: PublishTarget;
+    /** Whether it should be there. */
+    isSelected: boolean;
+    /** Where people get the first file of the resource. */
+    booksUrl: string;
+    /** What is there now. */
+    publication: {
+        /** Null if the CLI has published it. */
+        revisionId: RevisionId | null;
+        publishedAt: Date;
+    } | null;
 }
 
-/** Takes a resource out of the API. Its revisions stay, so it can be published again. */
+/** Lists the APIs, and what they have of the resource. People outside of its group only see the free one. */
+export async function listResourceTargets(
+    ctx: ServiceContext,
+    key: ResourceKey
+): Promise<ResourceTarget[]> {
+    const resource = await getResource(ctx, key);
+    const isMember = can(
+        ctx.principal,
+        'resource.read_draft',
+        resource
+    ).allowed;
+    const rows = await ctx.db
+        .select({
+            destination: publications.destination,
+            revisionId: publications.revisionId,
+            publishedAt: publications.publishedAt,
+        })
+        .from(publications)
+        .where(
+            and(
+                eq(publications.kind, key.kind),
+                eq(publications.resourceId, key.id)
+            )
+        );
+    return ctx.targets
+        .filter(({ target }) => isMember || target === 'free')
+        .map(({ target, url, apiUrl }) => {
+            const row = rows.find((r) => r.destination === url);
+            return {
+                target,
+                isSelected: resource.targets.includes(target),
+                booksUrl: `${apiUrl}${folderOf(key.kind, key.id)}books.json`,
+                publication: row
+                    ? {
+                          revisionId: row.revisionId,
+                          publishedAt: row.publishedAt,
+                      }
+                    : null,
+            };
+        });
+}
+
+/** Takes a resource out of every API. Its revisions stay, so it can be published again. */
 export async function unpublishResource(
     ctx: ServiceContext,
     key: ResourceKey
@@ -232,10 +496,13 @@ export async function insertUnpublishJob(
     resource: Resource,
     type: 'unpublish' | 'delete'
 ) {
-    requireDestination(ctx);
+    for (const target of resource.liveTargets) {
+        requireDestination(ctx, target);
+    }
     return await insertJob(tx, resource, {
         type,
         revisionId: resource.liveRevisionId,
+        removeFrom: resource.liveTargets,
         createdBy: ctx.principal.userId,
     });
 }
@@ -348,7 +615,8 @@ export async function adoptResource(
             values: {
                 origin: 'publisher',
                 groupId,
-                // Everyone can see it already.
+                // It's there already.
+                approvedTargets: resource.liveTargets,
                 approvedAt: new Date(),
                 approvedBy: ctx.principal.userId,
             },

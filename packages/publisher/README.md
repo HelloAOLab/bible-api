@@ -45,6 +45,22 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 
 `POST /v1/resources/translation/{id}/unpublish` takes it out of the API. `DELETE /v1/resources/translation/{id}` does that too, and hides it. An admin can bring it back with `…/restore`.
 
+## Which APIs a translation is in
+
+There are two targets, each with its own bucket, address and CloudFront distribution:
+
+- `free` is the Free Use Bible API, which everyone can use.
+- `private` also has the translations that can't be redistributed. It's only there once [it's set up](#setting-up-an-environment).
+
+Whoever creates a translation has to choose its `targets`. Everything in `free` has to be in `private` too, and only an admin can make an exception. `PUT /v1/resources/{kind}/{id}/targets` changes them, and `GET` on the same path shows which version each API has. If the translation is published, a job adds it to the new target, or takes it out of the old one, without touching the other.
+
+- A publish makes the files once, and sends them to every target. If one of them fails, the others still get the version. Publishing it again does the rest.
+- Something that was published without `free` needs an admin's approval before it goes there, in every group.
+- What isn't meant for `free`, or isn't approved for it, is only visible to its group and to admins. It has no preview links, because anyone could open those, and its source files can't be public.
+- Everyone who is signed in can see that there is a private API, but only gets its address for the translations of their own groups.
+
+The rules are in `src/targets.ts`.
+
 ## Connecting an agent
 
 The MCP server is at `/mcp`. In claude.ai, add its address as a custom connector. In Claude Code:
@@ -91,10 +107,10 @@ This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells t
     ```
 
 2. Create a personal access token of an admin with the scopes `read`, `write` and `admin`, and set it as the environment variable `PUBLISHER_TOKEN`.
-3. Import them. The AWS profile only has to read and list the bucket.
+3. Import them. The AWS profile only has to read and list the buckets. If the publisher has [more than one target](#which-apis-a-translation-is-in), give `--destination` the buckets of all of them. All of them are registered before anything is adopted, and that isn't possible afterwards.
 
     ```bash
-    npm run cli -- publisher import-sources ./sources/ebible ./sources/fetch-bible --publisher https://… --group my-group --profile aolabs
+    npm run cli -- publisher import-sources ./sources/ebible ./sources/fetch-bible --publisher https://… --group my-group --destination s3://ao-bible-api s3://my-private-bucket --profile aolabs
     ```
 
 The command:
@@ -106,9 +122,11 @@ The command:
 
 `import-sources.json` has the result of each translation:
 
-- `same`: the API has exactly this content, so the version counts as published. The publisher checks that itself, with the hash of the content.
-- `different`: the version is imported, but not published. The report says which books, chapters and fields are different. Usually the source has changed since it was uploaded. Publish it to update the API.
+- `same`: every API that lists the translation has exactly this content, so the version counts as published. The publisher checks that itself, with the hash of the content.
+- `different`: at least one of them doesn't have it. The version is imported, but doesn't count as published there. For each API, the report says which books, chapters and fields are different. Usually the source has changed since it was uploaded. Publish it to update the API.
 - `failed`: the report says why. The translation stays the way that it is.
+
+The report also lists what isn't the same in every API (`differentBetweenApis`), and what one of them doesn't have (`missing`). It can have the name of a private bucket, so don't commit it.
 
 It can be stopped and run again, and then only does what is missing. Don't sync or publish while it's running. If there is more than one source for a translation, it uses the one that the API was made from. Sources that the API doesn't have are left out.
 
@@ -264,13 +282,31 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     pnpm exec wrangler secret put S3_SECRET_ACCESS_KEY
     ```
 
-10. **The first admin.** They have to sign up first.
+10. **The private API** (optional). Without this step, `free` is the only target. The names are secrets, because this repository is public:
+
+    ```bash
+    pnpm exec wrangler secret put PRIVATE_S3_BUCKET
+    ```
+
+    ```bash
+    pnpm exec wrangler secret put PRIVATE_API_URL
+    ```
+
+    ```bash
+    pnpm exec wrangler secret put PRIVATE_CLOUDFRONT_DISTRIBUTION_ID
+    ```
+
+    - The bucket has to be in the same region and AWS account as the other one. Add it and its distribution to the policy of `fubapi-publisher`.
+    - If the CLI has filled the bucket, register it with `import-sources` together with the other one (see above).
+    - Never commit any of the three. For local development, they are in `.dev.vars`.
+
+11. **The first admin.** They have to sign up first.
 
     ```bash
     DATABASE_URL='postgres://…' pnpm db:seed-admin someone@example.org
     ```
 
-11. **Check it.** This checks `/healthz`, the latency, and that Supabase's Data API returns nothing. The settings are described at the top of the script.
+12. **Check it.** This checks `/healthz`, the latency, and that Supabase's Data API returns nothing. The settings are described at the top of the script.
 
     ```bash
     pnpm check:staging

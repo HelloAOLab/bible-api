@@ -18,7 +18,12 @@ it('works with the generated client', async () => {
     });
     const id = newTranslationId();
     const created = await publisher.POST('/v1/resources', {
-        body: { kind: 'translation', id, groupId },
+        body: {
+            kind: 'translation',
+            id,
+            groupId,
+            targets: ['free', 'private'],
+        },
     });
     expect(created.data).toMatchObject({ id, status: 'draft' });
 

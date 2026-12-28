@@ -10,21 +10,26 @@ import { jobType } from '../db/schema.js';
 import { JobIdSchema } from '../ids.js';
 import { CODE_HASHES } from '../processor-version.js';
 import {
-    abandonPublish,
+    abandonTarget,
     buildBook,
     claimFiles,
+    cleanUp,
     finishBuild,
     finishJob,
+    getJobTargets,
     planPublish,
     rebuild,
     recordPublish,
     recordUnpublish,
     uploadFiles,
+    type BuildContext,
+    type Failure,
     type PublishContext,
 } from '../publishing/publish.js';
-import { destinationUrl, getDestination } from '../publishing/destination.js';
+import { getDestination, listTargets } from '../publishing/destination.js';
 import { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
+import type { PublishTarget } from '../targets.js';
 
 export const PublishParamsSchema = z.object({
     jobId: JobIdSchema,
@@ -41,7 +46,13 @@ const RELIABLE = {
 /** Each book takes up memory. */
 const BOOKS_AT_ONCE = 2;
 
+/** Runs a step with its own database connection. */
 type RunStep = <T extends Rpc.Serializable<T>>(
+    name: string,
+    task: (context: BuildContext) => Promise<T>
+) => Promise<T>;
+/** The same, for a step that belongs to one target. */
+type RunTargetStep = <T extends Rpc.Serializable<T>>(
     name: string,
     task: (context: PublishContext) => Promise<T>
 ) => Promise<T>;
@@ -52,47 +63,94 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
         event: Readonly<WorkflowEvent<PublishParams>>,
         step: WorkflowStep
     ): Promise<void> {
-        const { jobId, type } = PublishParamsSchema.parse(event.payload);
+        const { jobId } = PublishParamsSchema.parse(event.payload);
+        const { env } = this;
         const run: RunStep = (name, task) =>
-            step.do(name, RELIABLE, () => withPublishContext(this.env, task));
-        try {
-            if (type === 'publish') {
-                await upload(jobId, run);
-            }
-            const request = await run('record', (context) =>
-                type === 'publish'
-                    ? recordPublish(context, jobId)
-                    : recordUnpublish(context, jobId)
-            );
-            if (request !== null) {
-                await run('rebuild-merged', (context) =>
-                    rebuild(context, request)
+            step.do(name, RELIABLE, () => withBuildContext(env, task));
+        const forTarget =
+            (target: PublishTarget): RunTargetStep =>
+            (name, task) =>
+                step.do(`${target}:${name}`, RELIABLE, () =>
+                    withPublishContext(env, target, task)
+                );
+
+        const { publishTo, removeFrom } = await run('targets', (context) =>
+            getJobTargets(context, jobId)
+        );
+        const failures: Failure[] = [];
+        const attempt = async (
+            target: PublishTarget,
+            work: (step: RunTargetStep) => Promise<void>
+        ) => {
+            const targetStep = forTarget(target);
+            try {
+                await work(targetStep);
+            } catch (error) {
+                console.error('The job failed', target, jobId, error);
+                failures.push(
+                    await targetStep('abandon', (context) =>
+                        abandonTarget(context, jobId)
+                    )
                 );
             }
-            await run('delete-stale', (context) => finishJob(context, jobId));
-        } catch (error) {
-            console.error('The job crashed', type, jobId, error);
-            await run('abandon', (context) => abandonPublish(context, jobId));
+        };
+
+        const bookIds =
+            publishTo.length > 0 ? await build(jobId, run) : new Error();
+        for (const [index, target] of publishTo.entries()) {
+            await attempt(target, async (step) => {
+                if (bookIds instanceof Error) {
+                    throw bookIds;
+                }
+                await upload(jobId, bookIds, index + 1, step);
+                await record(jobId, step, recordPublish);
+            });
         }
+        for (const target of removeFrom) {
+            await attempt(target, (step) =>
+                record(jobId, step, recordUnpublish)
+            );
+        }
+        await run('finish', (context) => finishJob(context, jobId, failures));
     }
 }
 
-/** Makes all files of the revision, and uploads the ones that changed. */
-async function upload(jobId: PublishParams['jobId'], step: RunStep) {
-    const { bookIds, built } = await step('plan', (context) =>
-        planPublish(context, jobId)
-    );
-    let done = 0;
-    if (!built) {
-        await mapConcurrently(bookIds, BOOKS_AT_ONCE, async (id) => {
-            await step(`build-book:${id}`, (context) =>
-                buildBook(context, jobId, id, done + 1)
+/** Makes all files of the revision. They are the same for every target. Returns the books, or why it didn't work. */
+async function build(
+    jobId: PublishParams['jobId'],
+    step: RunStep
+): Promise<string[] | Error> {
+    try {
+        const { bookIds, built } = await step('plan', (context) =>
+            planPublish(context, jobId)
+        );
+        if (!built) {
+            let done = 0;
+            await mapConcurrently(bookIds, BOOKS_AT_ONCE, async (id) => {
+                await step(`build-book:${id}`, (context) =>
+                    buildBook(context, jobId, id, done + 1)
+                );
+                done += 1;
+            });
+            await step('finish-build', (context) =>
+                finishBuild(context, jobId)
             );
-            done += 1;
-        });
-        await step('finish-build', (context) => finishBuild(context, jobId));
+        }
+        return bookIds;
+    } catch (error) {
+        return error instanceof Error ? error : new Error(String(error));
     }
-    done = bookIds.length;
+}
+
+/** Uploads the files that changed. */
+async function upload(
+    jobId: PublishParams['jobId'],
+    bookIds: string[],
+    /** How many times all books are done before this. */
+    rounds: number,
+    step: RunTargetStep
+) {
+    let done = bookIds.length * rounds;
     await step('claim-files', (context) => claimFiles(context, jobId));
     await mapConcurrently(bookIds, BOOKS_AT_ONCE, async (id) => {
         await step(`upload-book:${id}`, (context) =>
@@ -104,10 +162,24 @@ async function upload(jobId: PublishParams['jobId'], step: RunStep) {
         uploadFiles(context, jobId, null, done)
     );
 }
+
+/** Records the change, and updates everything that depends on it. */
+async function record(
+    jobId: PublishParams['jobId'],
+    step: RunTargetStep,
+    change: typeof recordPublish
+) {
+    const request = await step('record', (context) => change(context, jobId));
+    if (request !== null) {
+        await step('rebuild-merged', (context) => rebuild(context, request));
+    }
+    await step('delete-stale', (context) => cleanUp(context, jobId));
+}
+
 /** Runs something with its own database connection, which is closed afterwards. */
-export async function withPublishContext<T>(
+export async function withBuildContext<T>(
     env: Env,
-    run: (context: PublishContext) => Promise<T>
+    run: (context: BuildContext) => Promise<T>
 ): Promise<T> {
     const db = connect(env.HYPERDRIVE.connectionString);
     try {
@@ -120,16 +192,35 @@ export async function withPublishContext<T>(
                 env.STAGING_BUCKET
             ),
             codeHashes: CODE_HASHES,
-            url: destinationUrl(env),
-            getDestination: (signal) => {
-                const destination = getDestination(env, signal);
-                if (!destination) {
-                    throw new Error('The destination is not set up');
-                }
-                return destination;
-            },
         });
     } finally {
         await db.$client.end({ timeout: 5 });
     }
+}
+
+export async function withPublishContext<T>(
+    env: Env,
+    target: PublishTarget,
+    run: (context: PublishContext) => Promise<T>
+): Promise<T> {
+    const info = listTargets(env).find((t) => t.target === target);
+    if (!info) {
+        throw new Error(`The target ${target} is not set up`);
+    }
+    return await withBuildContext(
+        env,
+        async (context) =>
+            await run({
+                ...context,
+                target,
+                url: info.url,
+                getDestination: (signal) => {
+                    const destination = getDestination(env, target, signal);
+                    if (!destination) {
+                        throw new Error(`The target ${target} is not set up`);
+                    }
+                    return destination;
+                },
+            })
+    );
 }

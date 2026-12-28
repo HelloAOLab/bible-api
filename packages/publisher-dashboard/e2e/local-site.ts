@@ -46,6 +46,10 @@ export async function startLocalSite() {
     const supabase = await fakeSupabase(sql);
     /** What was published, by path. */
     const published = new Map<string, { text: string; hash: string }>();
+    const privatelyPublished = new Map<
+        string,
+        { text: string; hash: string }
+    >();
     /** The invites. */
     const emails: { to: string; text: string }[] = [];
 
@@ -63,6 +67,9 @@ export async function startLocalSite() {
         }
         if (hostname === 'e2e-api.s3.us-east-1.amazonaws.com') {
             return await respondAsS3(request, published);
+        }
+        if (hostname === 'e2e-private.s3.us-east-1.amazonaws.com') {
+            return await respondAsS3(request, privatelyPublished);
         }
         if (hostname === 'email.us-east-1.amazonaws.com') {
             const body = (await request.json()) as {
@@ -105,6 +112,9 @@ export async function startLocalSite() {
                     R2_STAGING_BUCKET_NAME: 'staging',
                 },
                 secrets: {
+                    PRIVATE_S3_BUCKET: 'e2e-private',
+                    PRIVATE_API_URL: 'https://private.test',
+                    PRIVATE_CLOUDFRONT_DISTRIBUTION_ID: '',
                     SES_ACCESS_KEY_ID: 'e2e',
                     SES_SECRET_ACCESS_KEY: 'e2e',
                     S3_ACCESS_KEY_ID: 'e2e',
@@ -122,6 +132,7 @@ export async function startLocalSite() {
         sql,
         emails,
         published,
+        privatelyPublished,
         signUp: supabase.signUp,
         confirmations: supabase.confirmations,
         /** Turns the address in an email into the one that the tests use. */

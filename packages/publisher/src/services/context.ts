@@ -5,9 +5,10 @@ import type { GroupId, ResourceId, TokenId, UserId } from '../ids.js';
 import type { Principal } from '../principal.js';
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import type { StartJob } from '../maintenance/jobs.js';
-import type { Destination } from '../publishing/destination.js';
+import type { Destination, TargetInfo } from '../publishing/destination.js';
 import type { SourceRepository } from '../storage/source-repository.js';
 import type { UploadSigner } from '../storage/upload-signer.js';
+import type { PublishTarget } from '../targets.js';
 import type { Mailer } from './mailer.js';
 
 /** What the services need to read things that can be public. Nobody has to be signed in for those. */
@@ -26,8 +27,13 @@ export interface ServiceContext extends ReadContext {
     readonly uploadSigner: UploadSigner | null;
     /** Starts the workflow of a new job. */
     readonly startJob: StartJob;
-    /** Gets the bucket that the API is served from, or null if this environment has no credentials for it. */
-    readonly getDestination: (signal?: AbortSignal) => Destination | null;
+    /** The APIs that this environment publishes to. */
+    readonly targets: readonly TargetInfo[];
+    /** Gets the bucket that an API is served from, or null if this environment has no credentials for it. */
+    readonly getDestination: (
+        target: PublishTarget,
+        signal?: AbortSignal
+    ) => Destination | null;
     /** Decide which files are up to date. Null in tests. */
     readonly codeHashes: CodeHashes | null;
     readonly mailer: Mailer;
@@ -62,6 +68,7 @@ export type AuditAction =
     | 'resource.unpublish'
     | 'resource.restore'
     | 'resource.adopt'
+    | 'resource.set_targets'
     | 'revision.share_preview'
     | 'approval.request'
     | 'approval.approve'

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import {
+    publications,
     resources,
     revisionFiles,
     revisions,
@@ -12,6 +13,7 @@ import { createZip } from '../imports/archive.js';
 import { authorizeFor } from '../policy.js';
 import { deleteBuilds } from '../publishing/build.js';
 import type { StoredFile } from '../storage/source-repository.js';
+import { isRestricted } from '../targets.js';
 import {
     mutate,
     resourceTarget,
@@ -67,7 +69,7 @@ async function authorizeRead({ db, principal }: ReadContext, key: ResourceKey) {
         .select()
         .from(resources)
         .where(and(eq(resources.kind, key.kind), eq(resources.id, key.id)));
-    if (resource?.sourcesVisibility === 'public') {
+    if (resource?.sourcesVisibility === 'public' && !isRestricted(resource)) {
         return;
     }
     if (!principal) {
@@ -179,7 +181,12 @@ export async function purgeSource(
         await assertNoActiveJob(tx, key);
         const version = await findVersion(tx, key, number, 'update');
         assertNotPurged(version);
-        if (resource.liveRevisionId === version.revisionId) {
+        const [published] = await tx
+            .select({ destination: publications.destination })
+            .from(publications)
+            .where(eq(publications.revisionId, version.revisionId))
+            .limit(1);
+        if (published || resource.liveRevisionId === version.revisionId) {
             // It would still be in the API.
             throw new PublisherError({ code: 'still_published' });
         }

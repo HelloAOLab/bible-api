@@ -309,6 +309,19 @@ Group members are trusted to update their own resources, but a new public ID sho
 
 An admin can **revoke** an approval, with a reason. In one transaction, the request becomes `revoked`, the resource loses its `approved_at`, and an unpublish job is queued if it's published. The next publish needs a new approval. It's refused while a job of the resource is running, because a publish that finishes would count as approved again. The ID stays locked, because people may link to it.
 
+### 9b. Publish targets
+
+There are two APIs: the Free Use Bible API, and a private one that also has translations that can't be redistributed. They are two **targets** of one Worker, `free` and `private`, each with a bucket, an address and a CloudFront distribution. The names of the private one are secrets, because the repository is public.
+
+- A resource has `targets` (where it should be), `live_targets` (where it is) and `approved_targets` (where it may go without an admin). Creating one needs an explicit choice. `free` without `private` is refused, unless an admin does it.
+- `publications` already has a row for each destination, so the version of each target is known. `live_revision_id` is the version of the resource as a whole.
+- A job has `publish_to` and `remove_from`. The workflow builds the files once, and then does each target on its own: claim, upload, record, rebuild the lists, delete. A target that fails doesn't stop the others. It ends up in `failed_targets`, and publishing the same version again only does what is missing.
+- Changing the targets of something that is published starts a `retarget` job, with the live revision. Nothing is imported again.
+- Adding `free` to something that was published without it always needs an approval, also in trusted groups. The request has the targets, and nothing changes before it's approved. Taking `free` out forgets its approval.
+- A resource is **restricted** unless it's meant for `free`, and approved for it once it isn't a draft any more. Restricted ones have no preview links, no public sources, and only their group and admins can see them.
+
+_Considered:_ a Worker and a database for each API. Then each version would have to be uploaded and approved twice, and nothing would make sure that both have the same one. _Considered:_ free-form targets in the database. The rules about what is public would then depend on data instead of types, and there is no third API.
+
 ### 10. The MCP server
 
 - Transport: Streamable HTTP at `/mcp`, stateless, through `createMcpHandler` of the MCP SDK (version 2), wrapped by `OAuthProvider`. The `agents` package isn't needed, because nothing is kept between requests. It also accepts `Authorization: Bearer fubp_…` PATs for headless agents.
@@ -333,6 +346,7 @@ POST   /v1/invites/{token}/accept
 GET    /v1/resources?group=&kind=&status=&q=
 POST   /v1/resources                    GET/PATCH/DELETE /v1/resources/{kind}/{id}
 POST   /v1/resources/{kind}/{id}/move   (admin)   POST …/adopt (admin)   POST …/restore (admin)
+GET/PUT /v1/resources/{kind}/{id}/targets
 GET/POST /v1/resources/{kind}/{id}/revisions
 GET    /v1/resources/{kind}/{id}/sources         GET  …/sources/{n}
 GET    /v1/resources/{kind}/{id}/sources/{n}/zip GET  …/sources/{n}/files/{path}

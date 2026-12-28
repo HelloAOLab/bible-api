@@ -30,6 +30,7 @@ import {
     NOT_FOUND,
     resourceParams,
     security,
+    UNAVAILABLE,
     type App,
 } from './common.js';
 
@@ -58,7 +59,8 @@ export function registerResourceRoutes(app: App) {
             method: 'get',
             path: '/v1/resources',
             operationId: 'listResources',
-            summary: "List published resources, and your groups' drafts",
+            summary:
+                "List the resources of the Free Use Bible API, and all of your groups' resources",
             security,
             request: {
                 query: z.object({
@@ -117,6 +119,7 @@ export function registerResourceRoutes(app: App) {
                 ...ERRORS,
                 ...NOT_FOUND,
                 ...CONFLICT,
+                ...UNAVAILABLE,
             },
         }),
         async (c) =>

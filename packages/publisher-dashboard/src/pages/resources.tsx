@@ -1,3 +1,4 @@
+import type { PublishTarget } from '@helloao/publisher/targets.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -17,6 +18,12 @@ import {
 } from '../components/page.js';
 import { useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
+import {
+    adjustTargets,
+    chosenTargets,
+    listTargetNames,
+    targetOptions,
+} from '../components/targets.js';
 
 type Resource = Schemas['Resource'];
 
@@ -49,6 +56,10 @@ const COLUMNS = helper.columns([
     helper.accessor('status', {
         header: 'Status',
         cell: ({ getValue }) => <StatusBadge status={getValue()} />,
+    }),
+    helper.accessor('targets', {
+        header: 'For',
+        cell: ({ getValue }) => listTargetNames(getValue()),
     }),
     helper.accessor('updatedAt', {
         header: 'Last change',
@@ -190,27 +201,45 @@ export function withoutUndefined<T extends object>(
     ) as { [K in keyof T]: Exclude<T[K], undefined> };
 }
 
-export function NewResourcePage({ group }: { group: string | undefined }) {
+export function NewResourcePage({
+    group,
+    available,
+}: {
+    group: string | undefined;
+    /** The APIs that can be published to. */
+    available: readonly PublishTarget[];
+}) {
     const { me } = useMe();
     const navigate = useNavigate();
     const [error, setError] = useState<unknown>(null);
     // Admins can use every group.
     const groups = api.useQuery('get', '/v1/groups');
     const form = useAppForm({
-        defaultValues: { id: '', groupId: group ?? me.groups[0]?.id ?? '' },
+        defaultValues: {
+            id: '',
+            groupId: group ?? me.groups[0]?.id ?? '',
+            // People have to think about it if there is a choice.
+            targets: available.length === 1 ? [...available] : [],
+        },
         validationLogic: checkOnSubmit,
         validators: {
             onDynamic: z.object({
                 id: z.string().trim().min(1, 'Choose an ID'),
                 groupId: z.string().min(1, 'Choose a group'),
+                targets: chosenTargets,
             }),
         },
-        onSubmit: async ({ value: { id, groupId } }) => {
+        onSubmit: async ({ value: { id, groupId, targets } }) => {
             setError(null);
             try {
                 const resource = unwrap(
                     await client.POST('/v1/resources', {
-                        body: { kind: 'translation', id: id.trim(), groupId },
+                        body: {
+                            kind: 'translation',
+                            id: id.trim(),
+                            groupId,
+                            targets: targets,
+                        },
                     })
                 );
                 const path = { kind: resource.kind, id: resource.id };
@@ -238,8 +267,8 @@ export function NewResourcePage({ group }: { group: string | undefined }) {
             </PageHeading>
             <Notice>
                 <p>
-                    Everything in the API can be used by anyone. Only add
-                    translations that you are allowed to publish.
+                    Everything in the Free Use Bible API can be used by anyone.
+                    Only add translations that you are allowed to publish.
                 </p>
             </Notice>
             <Loaded query={groups}>
@@ -269,6 +298,26 @@ export function NewResourcePage({ group }: { group: string | undefined }) {
                                         />
                                     )}
                                 </form.AppField>
+                                {available.length > 1 && (
+                                    <form.AppField name="targets">
+                                        {(field) => (
+                                            <field.CheckboxesField
+                                                label="Where to publish it"
+                                                options={targetOptions(
+                                                    available
+                                                )}
+                                                adjust={(next, previous) =>
+                                                    adjustTargets(
+                                                        next,
+                                                        previous,
+                                                        available,
+                                                        me.isAdmin
+                                                    )
+                                                }
+                                            />
+                                        )}
+                                    </form.AppField>
+                                )}
                                 <ErrorNotice error={error} />
                                 <form.SubmitButton>
                                     Create translation

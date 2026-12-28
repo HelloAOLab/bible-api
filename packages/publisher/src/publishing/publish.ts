@@ -1,5 +1,5 @@
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { folderOf } from '../api-paths.js';
 import type { Database, Transaction } from '../db/client.js';
 import {
@@ -9,16 +9,8 @@ import {
     resources,
     revisions,
     sourceVersionFiles,
-    type ResourceKind,
 } from '../db/schema.js';
-import type {
-    GroupId,
-    JobId,
-    ResourceId,
-    RevisionId,
-    Sha256,
-    UserId,
-} from '../ids.js';
+import type { GroupId, JobId, RevisionId, Sha256, UserId } from '../ids.js';
 import { parseMetadata } from '../imports/metadata.js';
 import {
     recordAudit,
@@ -28,6 +20,8 @@ import {
 import { isActive } from '../services/jobs.js';
 import type { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
+import type { ResourceKey } from '../services/resources.js';
+import { sortTargets, TARGET_NAMES, type PublishTarget } from '../targets.js';
 import { Build, type BuildSource } from './build.js';
 import type { Destination } from './destination.js';
 import {
@@ -41,11 +35,19 @@ import {
 // works, so all of them can be repeated. The order matters: first the resource's own files, then the merged files, and
 // only then are files deleted. So nobody who follows a link gets to a file that isn't there.
 
-export interface PublishContext {
+// A job can publish to several targets. Each one has its own steps, so if one fails, the others still get done.
+
+export interface BuildContext {
     readonly db: Database;
     readonly staging: R2Bucket;
     readonly sources: SourceRepository;
     readonly codeHashes: CodeHashes | null;
+}
+
+/** For the steps that belong to one target. */
+export interface PublishContext extends BuildContext {
+    readonly target: PublishTarget;
+    /** The URL of its bucket. */
     readonly url: string;
     readonly getDestination: (signal?: AbortSignal) => Destination;
 }
@@ -113,7 +115,7 @@ async function loadJob(db: Database | Transaction, jobId: JobId) {
 }
 
 async function loadBuild(
-    { db, staging, sources, codeHashes }: PublishContext,
+    { db, staging, sources, codeHashes }: BuildContext,
     jobId: JobId
 ) {
     const { job } = await loadJob(db, jobId);
@@ -146,6 +148,20 @@ async function setProgress(
         .where(and(eq(jobs.id, jobId), isActive));
 }
 
+export type JobTargets = Pick<
+    typeof jobs.$inferSelect,
+    'publishTo' | 'removeFrom'
+>;
+
+/** What the job does to which targets. */
+export async function getJobTargets(
+    { db }: BuildContext,
+    jobId: JobId
+): Promise<JobTargets> {
+    const { job } = await loadJob(db, jobId);
+    return { publishTo: job.publishTo, removeFrom: job.removeFrom };
+}
+
 export type PublishPlan = {
     bookIds: string[];
     /** Whether the files have been made before. */
@@ -153,21 +169,27 @@ export type PublishPlan = {
 };
 
 export async function planPublish(
-    ctx: PublishContext,
+    ctx: BuildContext,
     jobId: JobId
 ): Promise<PublishPlan> {
+    const { job } = await loadJob(ctx.db, jobId);
     const { build } = await loadBuild(ctx, jobId);
     const built = (await build.manifest()) !== null;
     if (!built) {
         await build.buildIndex();
     }
-    // Each book is built, then uploaded.
-    await setProgress(ctx.db, jobId, 0, build.bookIds.length * 2);
+    // Each book is built, then uploaded to each target.
+    await setProgress(
+        ctx.db,
+        jobId,
+        0,
+        build.bookIds.length * (1 + job.publishTo.length)
+    );
     return { bookIds: build.bookIds, built };
 }
 
 export async function buildBook(
-    ctx: PublishContext,
+    ctx: BuildContext,
     jobId: JobId,
     bookId: string,
     /** How many steps are done after this one. */
@@ -179,7 +201,7 @@ export async function buildBook(
 }
 
 export async function finishBuild(
-    ctx: PublishContext,
+    ctx: BuildContext,
     jobId: JobId
 ): Promise<void> {
     const { build } = await loadBuild(ctx, jobId);
@@ -187,10 +209,7 @@ export async function finishBuild(
     await build.finish();
 }
 
-const publicationOf = (
-    url: string,
-    { kind, id }: { kind: ResourceKind; id: ResourceId }
-) =>
+const publicationOf = (url: string, { kind, id }: ResourceKey) =>
     and(
         eq(publications.destination, url),
         eq(publications.kind, kind),
@@ -315,7 +334,7 @@ export async function uploadFiles(
 async function queueDeletes(
     tx: Transaction,
     url: string,
-    resource: { kind: ResourceKind; id: ResourceId },
+    resource: ResourceKey,
     paths: readonly string[],
     request: number
 ) {
@@ -348,11 +367,20 @@ async function lockForRecord(tx: Transaction, jobId: JobId) {
     return await loadJob(tx, jobId);
 }
 
-async function setLiveRevision(
+/**
+ * Updates the states of the revisions after what is published has changed. Returns the ones that are in an API now.
+ */
+async function updateRevisions(
     tx: Transaction,
-    { kind, id }: { kind: ResourceKind; id: ResourceId },
-    revisionId: RevisionId | null
-) {
+    { kind, id }: ResourceKey
+): Promise<RevisionId[]> {
+    const rows = await tx
+        .select({ revisionId: publications.revisionId })
+        .from(publications)
+        .where(
+            and(eq(publications.kind, kind), eq(publications.resourceId, id))
+        );
+    const live = rows.flatMap(({ revisionId }) => revisionId ?? []);
     await tx
         .update(revisions)
         .set({ state: 'superseded' })
@@ -361,51 +389,59 @@ async function setLiveRevision(
                 eq(revisions.kind, kind),
                 eq(revisions.resourceId, id),
                 eq(revisions.state, 'published'),
-                revisionId ? ne(revisions.id, revisionId) : undefined
+                notInArray(revisions.id, live)
             )
         );
-    if (revisionId) {
-        await tx
-            .update(revisions)
-            .set({ state: 'published' })
-            .where(eq(revisions.id, revisionId));
-    }
+    await tx
+        .update(revisions)
+        .set({ state: 'published' })
+        .where(inArray(revisions.id, live));
+    return live;
 }
 
 /**
- * When a group has adopted something that the CLI has published, nobody knows which revision is in the API. If a new one
- * has the content that is there already, it's that one. Nothing has to be uploaded.
+ * When a group has adopted something that the CLI has published, nobody knows which revision is in the APIs. If a new
+ * one has the content that is there already, it's that one. Nothing has to be uploaded.
  * Call it with the resource locked.
  */
-export async function matchPublication(
+export async function matchPublications(
     tx: Transaction,
-    url: string,
-    resource: { kind: ResourceKind; id: ResourceId; groupId: GroupId },
+    urls: readonly string[],
+    resource: ResourceKey & {
+        groupId: GroupId;
+        liveRevisionId: RevisionId | null;
+    },
     {
         revisionId,
         contentSha256,
         createdBy,
     }: { revisionId: RevisionId; contentSha256: Sha256; createdBy: UserId }
 ): Promise<void> {
-    const [matched] = await tx
+    const matched = await tx
         .update(publications)
         .set({ revisionId })
         .where(
             and(
-                publicationOf(url, resource),
+                inArray(publications.destination, urls),
+                eq(publications.kind, resource.kind),
+                eq(publications.resourceId, resource.id),
                 isNull(publications.revisionId),
                 isNull(publications.changingJobId),
                 eq(publications.sha256, contentSha256)
             )
         )
-        .returning({ id: publications.resourceId });
-    if (!matched) {
+        .returning({ destination: publications.destination });
+    if (matched.length === 0) {
         return;
     }
-    await setLiveRevision(tx, resource, revisionId);
+    await updateRevisions(tx, resource);
     await tx
         .update(resources)
-        .set({ liveRevisionId: revisionId, updatedAt: new Date() })
+        .set({
+            // Another one can be in another API.
+            liveRevisionId: resource.liveRevisionId ?? revisionId,
+            updatedAt: new Date(),
+        })
         .where(isResource(resource));
     await recordAudit(
         tx,
@@ -414,7 +450,10 @@ export async function matchPublication(
             action: 'publication.match',
             target: resourceTarget(resource.kind, resource.id),
             groupId: resource.groupId,
-            details: { revisionId },
+            details: {
+                revisionId,
+                destinations: matched.map((m) => m.destination),
+            },
         }
     );
 }
@@ -424,7 +463,7 @@ export async function recordPublish(
     ctx: PublishContext,
     jobId: JobId
 ): Promise<number | null> {
-    const { db, url } = ctx;
+    const { db, url, target } = ctx;
     const { build, source } = await loadBuild(ctx, jobId);
     const { files, merged } = await loadManifest(build);
     await ensureDestination(db, url);
@@ -463,12 +502,13 @@ export async function recordPublish(
                 ],
                 set: values,
             });
-        await setLiveRevision(tx, resource, source.revisionId);
+        await updateRevisions(tx, resource);
         await tx
             .update(resources)
             .set({
                 status: 'published',
                 liveRevisionId: source.revisionId,
+                liveTargets: sortTargets([...resource.liveTargets, target]),
                 approvedAt: resource.approvedAt ?? new Date(),
                 approvedBy: resource.approvedBy ?? job.createdBy,
                 updatedAt: new Date(),
@@ -478,6 +518,7 @@ export async function recordPublish(
             (path) => !(path in files)
         );
         await audit(tx, jobId, 'publication.publish', {
+            target,
             revisionId: source.revisionId,
             files: Object.keys(files).length,
             staleFiles: stale.length,
@@ -488,7 +529,7 @@ export async function recordPublish(
     });
 }
 
-const isResource = ({ kind, id }: { kind: ResourceKind; id: ResourceId }) =>
+const isResource = ({ kind, id }: ResourceKey) =>
     and(eq(resources.kind, kind), eq(resources.id, id));
 
 const isJobActive = ({ state }: typeof jobs.$inferSelect) =>
@@ -518,11 +559,12 @@ async function audit(
     );
 }
 
-/** Takes the resource out of the API. Its files are deleted once the merged files don't list it any more. */
+/** Takes the resource out of an API. Its files are deleted once the merged files don't list it any more. */
 export async function recordUnpublish(
-    { db, url }: PublishContext,
+    { db, url, target }: PublishContext,
     jobId: JobId
 ): Promise<number | null> {
+    await ensureDestination(db, url);
     return await db.transaction(async (tx) => {
         const { job, resource } = await lockForRecord(tx, jobId);
         if (!isJobActive(job)) {
@@ -532,19 +574,27 @@ export async function recordUnpublish(
             .delete(publications)
             .where(publicationOf(url, resource))
             .returning();
-        await setLiveRevision(tx, resource, null);
+        const live = await updateRevisions(tx, resource);
+        const liveTargets = resource.liveTargets.filter((t) => t !== target);
+        const isGone = liveTargets.length === 0;
         await tx
             .update(resources)
             .set({
-                liveRevisionId: null,
+                liveTargets,
+                liveRevisionId:
+                    live.find((id) => id === resource.liveRevisionId) ??
+                    live[0] ??
+                    null,
                 updatedAt: new Date(),
-                ...(job.type === 'delete'
-                    ? { status: 'deleted', deletedAt: new Date() }
-                    : { status: 'unpublished' }),
+                ...(isGone &&
+                    (job.type === 'delete'
+                        ? { status: 'deleted', deletedAt: new Date() }
+                        : { status: 'unpublished' })),
             })
             .where(isResource(resource));
         const files = Object.keys(previous?.files ?? {});
         await audit(tx, jobId, 'publication.unpublish', {
+            target,
             staleFiles: files.length,
         });
         const request = await requestRebuild(tx, url);
@@ -564,8 +614,8 @@ export async function rebuild(
     });
 }
 
-/** Clears the cache, deletes the files that are left over, and ends the job. */
-export async function finishJob(
+/** Clears the cache, and deletes the files that are left over. */
+export async function cleanUp(
     { db, getDestination }: PublishContext,
     jobId: JobId
 ): Promise<void> {
@@ -574,55 +624,73 @@ export async function finishJob(
     // Before files are deleted, so that an old list of books in the cache doesn't lead to one of them.
     await destination.cdn?.clear([`${folderOf(resource.kind, resource.id)}*`]);
     await deleteStaleFiles(db, destination);
+}
+
+/** How a target ended up after its steps failed. "unlisted" if only the merged files are not up to date yet. */
+export type Failure = { target: PublishTarget; state: 'failed' | 'unlisted' };
+
+/** Ends the job. The targets that aren't in `failures` are done. */
+export async function finishJob(
+    { db }: BuildContext,
+    jobId: JobId,
+    failures: readonly Failure[] = []
+): Promise<void> {
+    const { job } = await loadJob(db, jobId);
     await db
         .update(jobs)
         .set({
-            state: 'succeeded',
-            stepsDone: sql`coalesce(${jobs.stepsTotal}, 0)`,
             finishedAt: new Date(),
+            failedTargets: sortTargets(failures.map((f) => f.target)),
+            ...(failures.length === 0
+                ? {
+                      state: 'succeeded',
+                      stepsDone: sql`coalesce(${jobs.stepsTotal}, 0)`,
+                  }
+                : { state: 'failed', error: describeFailures(job, failures) }),
         })
         .where(and(eq(jobs.id, jobId), isActive));
 }
 
-/** Ends a job that crashed. */
-export async function abandonPublish(
+function describeFailures(
+    { publishTo, removeFrom }: JobTargets,
+    failures: readonly Failure[]
+): string {
+    const failed = failures.filter((f) => f.state === 'failed');
+    if (failed.length === 0) {
+        return 'It is done, except for the lists of everything that is available. They will be updated within an hour.';
+    }
+    const all = [...publishTo, ...removeFrom];
+    const names = failed.map((f) => `the ${TARGET_NAMES[f.target]}`);
+    return failed.length < all.length
+        ? `Something went wrong with ${names.join(' and ')}. The rest is done. Try again.`
+        : 'Something went wrong. Try again.';
+}
+
+/** Finds out how far a job got with a target before it crashed, and cleans up. */
+export async function abandonTarget(
     ctx: PublishContext,
     jobId: JobId
-): Promise<void> {
-    const { db, url } = ctx;
+): Promise<Failure> {
+    const { db, url, target } = ctx;
     const { job } = await loadJob(db, jobId);
-    const manifest =
-        job.type === 'publish'
-            ? await (await loadBuild(ctx, jobId)).build.manifest()
-            : null;
+    const isPublish = job.publishTo.includes(target);
+    const manifest = isPublish
+        ? await (await loadBuild(ctx, jobId)).build.manifest()
+        : null;
     await ensureDestination(db, url);
-    await db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
         const { job, resource } = await lockForRecord(tx, jobId);
-        if (!isJobActive(job)) {
-            return;
-        }
         const [current] = await tx
             .select()
             .from(publications)
             .where(publicationOf(url, resource));
-        const recorded =
-            job.type === 'publish'
-                ? current !== undefined &&
-                  current.revisionId === job.revisionId &&
-                  current.changingJobId === null &&
-                  current.publishedAt >= job.createdAt
-                : current === undefined;
-        await tx
-            .update(jobs)
-            .set({
-                state: 'failed',
-                error: recorded
-                    ? 'It is done, except for the lists of everything that is available. They will be updated within an hour.'
-                    : 'Something went wrong. Try again.',
-                finishedAt: new Date(),
-            })
-            .where(eq(jobs.id, jobId));
-        if (!recorded && manifest) {
+        const recorded = isPublish
+            ? current !== undefined &&
+              current.revisionId === job.revisionId &&
+              current.changingJobId === null &&
+              current.publishedAt >= job.createdAt
+            : current === undefined;
+        if (isJobActive(job) && !recorded && manifest) {
             // Some of these may have been uploaded, and nothing else would ever delete them.
             const extra = Object.keys(manifest.files).filter(
                 (path) => !(path in (current?.files ?? {}))
@@ -630,5 +698,27 @@ export async function abandonPublish(
             // Nothing links to them, so they don't have to wait for a rebuild.
             await queueDeletes(tx, url, resource, extra, 0);
         }
+        return { target, state: recorded ? 'unlisted' : 'failed' };
     });
 }
+
+/** Ends a job whose workflow is gone. */
+export async function abandonPublish(
+    ctx: BuildContext,
+    withTarget: WithTarget,
+    jobId: JobId
+): Promise<void> {
+    const { publishTo, removeFrom } = await getJobTargets(ctx, jobId);
+    const failures: Failure[] = [];
+    for (const target of [...publishTo, ...removeFrom]) {
+        failures.push(
+            await withTarget(target, (context) => abandonTarget(context, jobId))
+        );
+    }
+    await finishJob(ctx, jobId, failures);
+}
+
+export type WithTarget = <T>(
+    target: PublishTarget,
+    run: (context: PublishContext) => Promise<T>
+) => Promise<T>;

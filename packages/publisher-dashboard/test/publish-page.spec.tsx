@@ -42,9 +42,14 @@ it('offers to go back to a version that the cache has from before it was publish
                 ? Response.json(details('superseded'))
                 : pathname === '/v1/approvals'
                   ? Response.json({ approvals: [] })
-                  : pathname.startsWith('/v1/resources/')
-                    ? Response.json({ liveRevisionId: 'b' })
-                    : new Response(null, { status: 404 })
+                  : pathname.endsWith('/targets')
+                    ? Response.json({ targets: [] })
+                    : pathname.startsWith('/v1/resources/')
+                      ? Response.json({
+                            liveRevisionId: 'b',
+                            targets: ['free'],
+                        })
+                      : new Response(null, { status: 404 })
         );
     });
     const { queryKey } = api.queryOptions('get', '/v1/revisions/{revisionId}', {

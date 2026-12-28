@@ -33,6 +33,7 @@ import type {
     UserId,
 } from '../ids.js';
 import type { ParsedBook, Report } from '../imports/report.js';
+import { PUBLISH_TARGETS } from '../targets.js';
 
 /**
  * The control plane's tables. Run `pnpm db:generate` after changing them.
@@ -68,6 +69,8 @@ export const resourceStatus = pgEnum('resource_status', [
     'unpublished',
     'deleted',
 ]);
+/** The APIs that a resource can be in. See targets.ts. */
+export const publishTarget = pgEnum('publish_target', PUBLISH_TARGETS);
 export const sourcesVisibility = pgEnum('sources_visibility', [
     'group',
     'public',
@@ -98,6 +101,8 @@ export const jobType = pgEnum('job_type', [
     'publish',
     'unpublish',
     'delete',
+    /** Publishes the live revision to more targets, or takes it out of some. */
+    'retarget',
 ]);
 export const approvalState = pgEnum('approval_state', [
     'pending',
@@ -232,9 +237,22 @@ export const resources = pgTable(
         sourcesVisibility: sourcesVisibility('sources_visibility')
             .notNull()
             .default('group'),
+        /** The latest revision that was published. If that failed for a target, an earlier one can still be there. */
         liveRevisionId: uuid('live_revision_id')
             .$type<RevisionId>()
             .references((): AnyPgColumn => revisions.id),
+        /** The APIs that it should be in. */
+        targets: publishTarget('targets').array().notNull(),
+        /** The APIs that it is in. */
+        liveTargets: publishTarget('live_targets')
+            .array()
+            .notNull()
+            .default([]),
+        /** The APIs that it can be published to without an admin's approval. */
+        approvedTargets: publishTarget('approved_targets')
+            .array()
+            .notNull()
+            .default([]),
         approvedBy: uuid('approved_by')
             .$type<UserId>()
             .references(() => profiles.userId),
@@ -256,6 +274,11 @@ export const resources = pgTable(
     (t) => [
         primaryKey({ columns: [t.kind, t.id] }),
         index('resources_group_id_idx').on(t.groupId),
+        check(
+            'resources_live_targets_check',
+            sql`(${t.status} = 'published') = (cardinality(${t.liveTargets}) > 0)`
+        ),
+        check('resources_targets_check', sql`cardinality(${t.targets}) > 0`),
         appOnly(),
     ]
 );
@@ -422,6 +445,15 @@ export const jobs = pgTable(
         revisionId: uuid('revision_id')
             .$type<RevisionId>()
             .references(() => revisions.id),
+        /** The APIs that the files are uploaded to. */
+        publishTo: publishTarget('publish_to').array().notNull().default([]),
+        /** The APIs that it's taken out of. */
+        removeFrom: publishTarget('remove_from').array().notNull().default([]),
+        /** The ones of both that failed. The others are done, even if the job failed. */
+        failedTargets: publishTarget('failed_targets')
+            .array()
+            .notNull()
+            .default([]),
         state: jobState('state').notNull().default('queued'),
         stepsDone: integer('steps_done').notNull().default(0),
         stepsTotal: integer('steps_total'),
@@ -455,6 +487,8 @@ export const approvals = pgTable(
             .$type<RevisionId>()
             .notNull()
             .references(() => revisions.id),
+        /** The APIs that it's for. */
+        targets: publishTarget('targets').array().notNull(),
         state: approvalState('state').notNull().default('pending'),
         requestedBy: uuid('requested_by')
             .$type<UserId>()

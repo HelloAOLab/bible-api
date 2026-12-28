@@ -81,7 +81,12 @@ try {
         return found.id;
     });
     await step(`create ${id}`, () =>
-        call('create_resource', { kind: 'translation', id, groupId })
+        call('create_resource', {
+            kind: 'translation',
+            id,
+            groupId,
+            targets: ['free', 'private'],
+        })
     );
     created = true;
 

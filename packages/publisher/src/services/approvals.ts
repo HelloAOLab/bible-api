@@ -19,8 +19,8 @@ import {
     type Job,
 } from './jobs.js';
 import {
-    approveResource,
-    assertDestinationReady,
+    approveTargets,
+    assertDestinationsReady,
     insertUnpublishJob,
     lockPublishable,
 } from './publishing.js';
@@ -174,7 +174,14 @@ export async function approve(
     approvalId: ApprovalId
 ): Promise<{ approval: Approval; job: Job }> {
     authorize(ctx.principal, 'self.read');
-    await assertDestinationReady(ctx);
+    const [found] = await ctx.db
+        .select({ targets: approvals.targets })
+        .from(approvals)
+        .where(eq(approvals.id, approvalId));
+    // A missing request, or someone who isn't an admin, gets an error below.
+    if (found && ctx.principal.isAdmin) {
+        await assertDestinationsReady(ctx, found.targets);
+    }
     const result = await mutate(ctx, async (tx) => {
         const { key, resource, approval } = await lockApproval(
             ctx,
@@ -191,9 +198,13 @@ export async function approve(
         const job = await insertJob(tx, key, {
             type: 'publish',
             revisionId: approval.revisionId,
+            publishTo: approval.targets,
+            removeFrom: resource.liveTargets.filter(
+                (t) => !approval.targets.includes(t)
+            ),
             createdBy: approval.requestedBy,
         });
-        await approveResource(tx, key, ctx);
+        await approveTargets(tx, key, approval.targets, ctx);
         return {
             result: {
                 approval: await decide(ctx, tx, approvalId, {
@@ -208,6 +219,7 @@ export async function approve(
                 details: {
                     approvalId,
                     number: revision.number,
+                    targets: approval.targets,
                     jobId: job.id,
                 },
             },
@@ -264,7 +276,12 @@ export async function revoke(
                 : null;
         await tx
             .update(resources)
-            .set({ approvedAt: null, approvedBy: null, updatedAt: new Date() })
+            .set({
+                approvedAt: null,
+                approvedBy: null,
+                approvedTargets: [],
+                updatedAt: new Date(),
+            })
             .where(and(eq(resources.kind, key.kind), eq(resources.id, key.id)));
         return {
             result: {

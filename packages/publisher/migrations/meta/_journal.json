@@ -64,6 +64,13 @@
       "when": 1798058173342,
       "tag": "0008_approval_revoked",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798475637633,
+      "tag": "0009_targets",
+      "breakpoints": true
     }
   ]
 }

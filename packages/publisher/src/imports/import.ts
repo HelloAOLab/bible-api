@@ -12,7 +12,7 @@ import {
 } from '../db/schema.js';
 import type { JobId, Sha256 } from '../ids.js';
 import { LIMITS } from '../limits.js';
-import { matchPublication } from '../publishing/publish.js';
+import { matchPublications } from '../publishing/publish.js';
 import { recordAudit, resourceTarget } from '../services/context.js';
 import { isActive } from '../services/jobs.js';
 import {
@@ -44,8 +44,8 @@ export interface ImportContext {
     readonly sources: SourceRepository;
     /** Changes whenever the code does that parses files. */
     readonly processorVersion: string;
-    /** The bucket that the API is served from. */
-    readonly url: string;
+    /** The buckets that the APIs are served from. */
+    readonly urls: readonly string[];
 }
 
 async function loadJob(db: Database, jobId: JobId) {
@@ -373,7 +373,7 @@ export interface FileOutcome extends SourceFile {
 
 /** Writes the report, and makes the revision ready, or fails it. */
 export async function summarize(
-    { db, processorVersion, url }: ImportContext,
+    { db, processorVersion, urls }: ImportContext,
     jobId: JobId,
     manifest: Manifest,
     files: readonly FileOutcome[]
@@ -426,7 +426,7 @@ export async function summarize(
         issues.errorCount === 0 && metadata
             ? {
                   report,
-                  url,
+                  urls,
                   contentSha256: hashContent(metadata, books),
                   parsedBooks: books.map(({ bookId, key }) => ({
                       bookId,
@@ -445,13 +445,13 @@ async function finish(
     outcome:
         | {
               report: Report;
-              url: string;
+              urls: readonly string[];
               contentSha256: Sha256;
               parsedBooks: ParsedBook[];
           }
         | {
               report: Report;
-              url?: undefined;
+              urls?: undefined;
               contentSha256?: undefined;
               parsedBooks?: undefined;
           },
@@ -522,7 +522,7 @@ async function finish(
             })
             .where(eq(sourceVersions.revisionId, revision.id));
         if (outcome.contentSha256) {
-            await matchPublication(tx, outcome.url, resource, {
+            await matchPublications(tx, outcome.urls, resource, {
                 revisionId: revision.id,
                 contentSha256: outcome.contentSha256,
                 createdBy: job.createdBy,
