@@ -71,6 +71,7 @@ export type AuditAction =
     | 'publication.unpublish'
     | 'publication.sync'
     | 'publication.remove'
+    | 'publication.match'
     | 'destination.rebuild'
     | 'revision.create'
     | 'revision.update'

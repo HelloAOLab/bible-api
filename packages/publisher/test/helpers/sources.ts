@@ -18,6 +18,7 @@ import { connect } from '../../src/db/client.js';
 import { jobs } from '../../src/db/schema.js';
 import type { ResourceId } from '../../src/ids.js';
 import type { ImportContext } from '../../src/imports/import.js';
+import { destinationUrl } from '../../src/publishing/destination.js';
 import { SourceRepository } from '../../src/storage/source-repository.js';
 import {
     api,
@@ -218,5 +219,6 @@ export function importContext(): ImportContext {
             env.STAGING_BUCKET
         ),
         processorVersion: 'test',
+        url: destinationUrl(env),
     };
 }

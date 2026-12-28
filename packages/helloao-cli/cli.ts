@@ -47,6 +47,11 @@ import {
 } from './actions.js';
 import { getPrismaDb } from './db.js';
 import { parseJavaMemorySize } from './conversion.js';
+import {
+    createLiveApi,
+    createWebApi,
+    importSources,
+} from './import-sources.js';
 import { exportPublisherFragments, sync } from './sync.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
@@ -355,9 +360,8 @@ async function start() {
                     );
                     // @hey-api/openapi-ts is ESM-only, so it has to be imported dynamically
                     // to work from the CommonJS build of the CLI.
-                    const { createClient } = await import(
-                        '@hey-api/openapi-ts'
-                    );
+                    const { createClient } =
+                        await import('@hey-api/openapi-ts');
                     await createClient({
                         input: openApiPath,
                         output: {
@@ -1113,11 +1117,71 @@ async function start() {
             }
         });
 
-    program
+    const publisherCommand = program
         .command('publisher')
         .description(
             'Commands for destinations that are shared with the publisher.'
+        );
+
+    publisherCommand
+        .command('import-sources <paths...>')
+        .description(
+            'Imports the sources of the translations that are in the API into the publisher, and compares them with the API.\n' +
+                'Each path is a folder with translations, or a sync config. No file of the API is changed. A version only counts as published if the API has the same content already.\n' +
+                'It can be stopped and run again. The environment variable PUBLISHER_TOKEN has to have an access token of an admin, with the scopes "read", "write" and "admin".'
         )
+        .option(
+            '--destination <url>',
+            'The bucket that has the API.',
+            's3://ao-bible-api'
+        )
+        .option('--publisher <url>', 'The URL of the publisher.')
+        .option(
+            '--group <group>',
+            'The slug or ID of the group that gets everything. Defaults to "helloao-core", which is made for the user of the token.'
+        )
+        .option(
+            '--dry-run',
+            'Only compare the sources with the API. Needs no publisher.'
+        )
+        .option(
+            '--api <url>',
+            'For --dry-run: read the API from this website instead of the bucket, such as https://bible.helloao.org. Needs no AWS credentials, but can be a day behind.'
+        )
+        .option(
+            '--report <file>',
+            'Where to save the results.',
+            './import-sources.json'
+        )
+        .option('--profile <profile>', 'The AWS profile to use for S3.')
+        .option('--s3-region <region>', 'The AWS region of the bucket.')
+        .action(async (paths: string[], options: any) => {
+            if (options.api && !options.dryRun) {
+                throw new Error('--api only works with --dry-run.');
+            }
+            if (!options.publisher && !options.dryRun) {
+                throw new Error('Use --publisher or --dry-run.');
+            }
+            const report = await importSources(paths, {
+                destination: options.destination,
+                publisher: options.publisher && { url: options.publisher },
+                group: options.group,
+                dryRun: options.dryRun,
+                report: options.report,
+                live: options.api
+                    ? createWebApi(options.api)
+                    : createLiveApi(options.destination, options),
+            });
+            if (
+                Object.values(report.translations).some(
+                    (t) => t.status === 'failed'
+                )
+            ) {
+                process.exitCode = 1;
+            }
+        });
+
+    publisherCommand
         .command('export-fragments [config]')
         .description(
             'Records everything that the publisher has uploaded to the destinations in the given sync config.\n' +

@@ -190,11 +190,14 @@ Every phase also has to meet the **standing criteria**:
 **Goal:** the publisher manages the merged files of the production bucket, and a pilot group publishes its first translation.
 **Depends on:** phases 4 and 5.
 
+There is only one environment for now: the Worker that was set up as staging publishes to the production bucket. Its Worker, database and R2 buckets keep their names.
+
 -   [ ] 6.1 Runbook: secrets, IAM policy, Supabase (production project, point-in-time recovery), Hyperdrive, CDN invalidation, alerts, and the cut-over and rollback checklists
 -   [ ] 6.2 Monitoring and alerts: failed workflows, merged-file rebuild failures, GC and export failures, error rates, rate-limit hits
 -   [ ] 6.3 Security review: the policy module, upload limits, token handling, preview isolation and the IAM policy
 -   [ ] 6.4 Cut-over: configure `publisher` on the production destination, run the CLI sync, and verify
 -   [ ] 6.5 Onboard the pilot group
+-   [x] 6.6 `helloao publisher import-sources`: register what is in a bucket, move it to a group, and import the sources of its translations. A version whose content the API has already counts as published, without uploading anything
 
 **Acceptance criteria**
 
@@ -230,8 +233,6 @@ Every phase also has to meet the **standing criteria**:
 
 These aren't part of this change. Each one gets its own proposal with its own acceptance criteria.
 
--   Pushing the CLI's sourced translations into the source repository as `origin: 'cli'` versions.
 -   Typesense indexing of publisher-managed translations.
 -   Including publisher-managed resources in `bible.db` and `api.zip`.
 -   Audio uploads and audio timings.
--   Adopting the sourced translations (eBible, open.bible) into the publisher.

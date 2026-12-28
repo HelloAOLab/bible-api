@@ -12,6 +12,7 @@ import {
 } from '../db/schema.js';
 import type { JobId, Sha256 } from '../ids.js';
 import { LIMITS } from '../limits.js';
+import { matchPublication } from '../publishing/publish.js';
 import { recordAudit, resourceTarget } from '../services/context.js';
 import { isActive } from '../services/jobs.js';
 import {
@@ -43,6 +44,8 @@ export interface ImportContext {
     readonly sources: SourceRepository;
     /** Changes whenever the code does that parses files. */
     readonly processorVersion: string;
+    /** The bucket that the API is served from. */
+    readonly url: string;
 }
 
 async function loadJob(db: Database, jobId: JobId) {
@@ -370,7 +373,7 @@ export interface FileOutcome extends SourceFile {
 
 /** Writes the report, and makes the revision ready, or fails it. */
 export async function summarize(
-    { db, processorVersion }: ImportContext,
+    { db, processorVersion, url }: ImportContext,
     jobId: JobId,
     manifest: Manifest,
     files: readonly FileOutcome[]
@@ -423,6 +426,7 @@ export async function summarize(
         issues.errorCount === 0 && metadata
             ? {
                   report,
+                  url,
                   contentSha256: hashContent(metadata, books),
                   parsedBooks: books.map(({ bookId, key }) => ({
                       bookId,
@@ -438,11 +442,19 @@ export async function summarize(
 async function finish(
     db: Database,
     jobId: JobId,
-    outcome: {
-        report: Report;
-        contentSha256?: Sha256;
-        parsedBooks?: ParsedBook[];
-    },
+    outcome:
+        | {
+              report: Report;
+              url: string;
+              contentSha256: Sha256;
+              parsedBooks: ParsedBook[];
+          }
+        | {
+              report: Report;
+              url?: undefined;
+              contentSha256?: undefined;
+              parsedBooks?: undefined;
+          },
     version: Partial<
         Pick<
             typeof sourceVersions.$inferInsert,
@@ -460,6 +472,17 @@ async function finish(
         : [];
     const finishedAt = new Date();
     await db.transaction(async (tx) => {
+        // In the same order as everything else that locks both.
+        await tx
+            .select({ id: resources.id })
+            .from(resources)
+            .where(
+                and(
+                    eq(resources.kind, resource.kind),
+                    eq(resources.id, resource.id)
+                )
+            )
+            .for('update');
         const [job] = await tx
             .update(jobs)
             .set({
@@ -472,7 +495,7 @@ async function finish(
                 finishedAt,
             })
             .where(and(eq(jobs.id, jobId), isActive))
-            .returning({ id: jobs.id });
+            .returning({ id: jobs.id, createdBy: jobs.createdBy });
         if (!job) {
             // An earlier attempt has already done it.
             return;
@@ -498,6 +521,13 @@ async function finish(
                 contentSha256,
             })
             .where(eq(sourceVersions.revisionId, revision.id));
+        if (outcome.contentSha256) {
+            await matchPublication(tx, outcome.url, resource, {
+                revisionId: revision.id,
+                contentSha256: outcome.contentSha256,
+                createdBy: job.createdBy,
+            });
+        }
     });
 }
 

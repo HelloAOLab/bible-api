@@ -169,19 +169,18 @@ it('refuses to change resources that the CLI publishes', () => {
         'resource.update',
         'resource.delete',
         'resource.publish',
-        'resource.move',
     ] as const;
     for (const action of changes) {
         expect(
             can(principal('admin'), action, { groupId: GROUP, origin: 'cli' })
         ).toEqual({ allowed: false, reason: 'cli_managed' });
     }
-    expect(
-        can(principal('admin'), 'resource.adopt', {
-            groupId: GROUP,
-            origin: 'cli',
-        })
-    ).toEqual({ allowed: true });
+    // These only change who it belongs to.
+    for (const action of ['resource.adopt', 'resource.move'] as const) {
+        expect(
+            can(principal('admin'), action, { groupId: GROUP, origin: 'cli' })
+        ).toEqual({ allowed: true });
+    }
 });
 
 it('lists the groups that can be read', () => {

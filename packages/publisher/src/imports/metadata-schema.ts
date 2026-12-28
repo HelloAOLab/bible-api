@@ -68,9 +68,12 @@ export function checkMetadata(
             }),
         };
     }
-    const { id } = result.data;
+    const { id, license } = result.data;
     return {
-        metadata: result.data,
+        metadata: {
+            ...result.data,
+            ...(license && { license: inOrderOf(fields.license, license) }),
+        },
         issues:
             id === resourceId
                 ? []
@@ -82,6 +85,19 @@ export function checkMetadata(
                       },
                   ],
     };
+}
+
+/**
+ * The schema puts the fields in its own order. The hash of a translation depends on the order, and the CLI keeps the one
+ * of the file.
+ */
+function inOrderOf(input: unknown, license: License): License {
+    return Object.fromEntries(
+        Object.keys(input as License).map((key) => [
+            key,
+            license[key as keyof License],
+        ])
+    ) as License;
 }
 
 const free = {

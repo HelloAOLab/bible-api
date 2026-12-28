@@ -1,5 +1,5 @@
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { folderOf } from '../api-paths.js';
 import type { Database, Transaction } from '../db/client.js';
 import {
@@ -11,7 +11,14 @@ import {
     sourceVersionFiles,
     type ResourceKind,
 } from '../db/schema.js';
-import type { JobId, ResourceId, RevisionId } from '../ids.js';
+import type {
+    GroupId,
+    JobId,
+    ResourceId,
+    RevisionId,
+    Sha256,
+    UserId,
+} from '../ids.js';
 import { parseMetadata } from '../imports/metadata.js';
 import {
     recordAudit,
@@ -363,6 +370,53 @@ async function setLiveRevision(
             .set({ state: 'published' })
             .where(eq(revisions.id, revisionId));
     }
+}
+
+/**
+ * When a group has adopted something that the CLI has published, nobody knows which revision is in the API. If a new one
+ * has the content that is there already, it's that one. Nothing has to be uploaded.
+ * Call it with the resource locked.
+ */
+export async function matchPublication(
+    tx: Transaction,
+    url: string,
+    resource: { kind: ResourceKind; id: ResourceId; groupId: GroupId },
+    {
+        revisionId,
+        contentSha256,
+        createdBy,
+    }: { revisionId: RevisionId; contentSha256: Sha256; createdBy: UserId }
+): Promise<void> {
+    const [matched] = await tx
+        .update(publications)
+        .set({ revisionId })
+        .where(
+            and(
+                publicationOf(url, resource),
+                isNull(publications.revisionId),
+                isNull(publications.changingJobId),
+                eq(publications.sha256, contentSha256)
+            )
+        )
+        .returning({ id: publications.resourceId });
+    if (!matched) {
+        return;
+    }
+    await setLiveRevision(tx, resource, revisionId);
+    await tx
+        .update(resources)
+        .set({ liveRevisionId: revisionId, updatedAt: new Date() })
+        .where(isResource(resource));
+    await recordAudit(
+        tx,
+        { userId: createdBy, via: 'system', tokenId: null, clientName: null },
+        {
+            action: 'publication.match',
+            target: resourceTarget(resource.kind, resource.id),
+            groupId: resource.groupId,
+            details: { revisionId },
+        }
+    );
 }
 
 /** Records what was uploaded, and which files are left over. Returns the change that the merged files need. */

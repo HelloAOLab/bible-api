@@ -19,6 +19,7 @@ import {
 } from '../imports/import.js';
 import { Issues } from '../imports/report.js';
 import { PROCESSOR_VERSION } from '../processor-version.js';
+import { destinationUrl } from '../publishing/destination.js';
 import { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
 
@@ -108,6 +109,7 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                     env.STAGING_BUCKET
                 ),
                 processorVersion: PROCESSOR_VERSION,
+                url: destinationUrl(env),
             });
         } finally {
             await db.$client.end({ timeout: 5 });

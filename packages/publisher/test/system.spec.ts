@@ -5,6 +5,9 @@ import type {
     PublicationSchema,
     PublicationSummarySchema,
 } from '../src/api-schemas.js';
+import { hashContent } from '../src/imports/content-hash.js';
+import { TranslationMetadataSchema } from '../src/imports/metadata.js';
+import { parseSource } from '../src/imports/parse-source.js';
 import { SCHEDULES } from '../src/maintenance/scheduled.js';
 import {
     api,
@@ -55,6 +58,16 @@ async function register(id: string) {
     const publication = cliPublication(id);
     upload(publication.files);
     await expectOk(api(admin, 'PUT', pathOf(id), publication));
+}
+
+/** The hash that the CLI has for a translation with one book. */
+function hashOf(files: Record<'metadata.json' | 'GEN.usfm', Uint8Array>) {
+    const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+    const metadata = TranslationMetadataSchema.parse(
+        JSON.parse(decode(files['metadata.json']))
+    );
+    const { result } = parseSource(decode(files['GEN.usfm']), 'usfm', metadata);
+    return hashContent(metadata, result.books);
 }
 
 const filesOf = (id: string) => ({
@@ -184,6 +197,48 @@ describe('sharing a destination with the CLI', () => {
             translations: expect.arrayContaining([
                 expect.objectContaining({ id: first, name: 'Test' }),
             ]) as unknown,
+        });
+    });
+
+    it('finds out which revision the API already has', async () => {
+        const id = newTranslationId();
+        const files = (text: string) => ({
+            'metadata.json': metadataFile(id),
+            'GEN.usfm': usfm('GEN', text),
+        });
+        const { groupId, editor } = await createTestGroup();
+        const path = `/v1/resources/translation/${id}`;
+        const content = hashOf(files('Text'));
+        const publication = cliPublication(id, { sha256: content });
+        upload(publication.files, 'by the CLI');
+        await expectOk(api(admin, 'PUT', pathOf(id), publication));
+        await expectOk(api(admin, 'POST', `${path}/adopt`, { groupId }));
+
+        const other = await importFiles({ editor, path }, files('Other text'));
+        expect(other.revision.contentSha256).not.toBe(content);
+        expect(other.revision.state).toBe('ready');
+        expect(await expectOk(api(editor, 'GET', path))).toMatchObject({
+            liveRevisionId: null,
+        });
+
+        const { revision } = await importFiles({ editor, path }, files('Text'));
+        expect(revision).toMatchObject({
+            contentSha256: content,
+            state: 'published',
+        });
+        expect(await expectOk(api(editor, 'GET', path))).toMatchObject({
+            status: 'published',
+            liveRevisionId: revision.id,
+        });
+        // Nothing was uploaded.
+        for (const file of publication.files) {
+            expect(bucket.files.get(file)?.text).toBe('by the CLI');
+        }
+
+        // The other one can still replace it.
+        await publish(editor, other.revision.id);
+        expect(await expectOk(api(editor, 'GET', path))).toMatchObject({
+            liveRevisionId: other.revision.id,
         });
     });
 

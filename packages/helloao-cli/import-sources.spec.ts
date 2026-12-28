@@ -1,0 +1,520 @@
+/**
+ * Tests importing the sources of an API that the sync has uploaded into the publisher.
+ *
+ * A small server stands in for the publisher, like in publisher.spec.ts. That the real one gets the same content from
+ * the same files is checked by publisher-import.spec.ts, and that it finds out what is live by its own tests.
+ */
+import { createServer, IncomingMessage, Server } from 'node:http';
+import { AddressInfo } from 'node:net';
+import {
+    cpSync,
+    existsSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { log } from '@helloao/tools';
+import type { PublisherSchemas } from '@helloao/publisher-client';
+import { importSources, ImportSourcesOptions, LiveApi } from './import-sources';
+import { compareWithLive } from './live-compare';
+import { syncWithConfig } from './sync';
+
+const FIXTURES = path.resolve(__dirname, 'test-fixtures', 'publishing');
+const LIST = '/api/available_translations.json';
+const DESTINATION = 's3://bucket';
+const GROUP = { id: 'group-1', slug: 'mine' };
+
+type Resource = { kind: string; id: string; origin: string; groupId: string };
+type Revision = {
+    id: string;
+    number: number;
+    state: string;
+    message: string;
+    contentSha256: string | null;
+    files: Map<string, string>;
+};
+
+let dir: string;
+let server: Server;
+let url: string;
+let logs: string[];
+let requests: string[];
+let publications: Map<string, PublisherSchemas['CliPublication']>;
+let resources: Map<string, Resource>;
+let revisions: Map<string, Revision[]>;
+let liveRevisions: Map<string, string>;
+/** The hash that the publisher gets for a translation. */
+let hashes: Map<string, string>;
+let hasUploadUrls: boolean;
+
+const file = (p: string) => path.join(dir, 'live', p);
+const live: LiveApi = {
+    read: async (p) =>
+        existsSync(file(p)) ? readFileSync(file(p), 'utf-8') : null,
+    listFiles: async (folder) =>
+        (
+            readdirSync(file(folder), {
+                recursive: true,
+                withFileTypes: true,
+            }) ?? []
+        )
+            .filter((f) => f.isFile())
+            .map(
+                (f) =>
+                    `/${path.relative(file(''), path.join(f.parentPath, f.name))}`
+            ),
+    listFolders: async (folder) =>
+        existsSync(file(folder))
+            ? readdirSync(file(folder), { withFileTypes: true })
+                  .filter((f) => f.isDirectory())
+                  .map((f) => `${folder}${f.name}/`)
+            : [],
+};
+
+async function respond(
+    request: IncomingMessage
+): Promise<[status: number, body?: unknown]> {
+    const { pathname } = new URL(request.url!, 'http://localhost');
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+        chunks.push(chunk);
+    }
+    const text = Buffer.concat(chunks).toString('utf-8');
+    const route = `${request.method} ${pathname}`;
+    requests.push(route);
+    const json = () => JSON.parse(text);
+
+    if (route === 'GET /v1/me') {
+        return [200, { isAdmin: true, scopes: ['read', 'write', 'admin'] }];
+    }
+    if (route === 'GET /v1/groups') {
+        return [200, { groups: [GROUP] }];
+    }
+    if (route === 'GET /v1/resources') {
+        return [200, { resources: [...resources.values()], next: null }];
+    }
+    if (route === 'GET /v1/system/publications') {
+        return [
+            200,
+            {
+                publications: [...publications].map(([key, { sha256 }]) => ({
+                    ...resources.get(key),
+                    sha256,
+                })),
+            },
+        ];
+    }
+    if (pathname.endsWith('/rebuild')) {
+        return [200, { uploaded: [] }];
+    }
+    let match = /^\/v1\/system\/publications\/(\w+)\/([^/]+)$/.exec(pathname);
+    if (match) {
+        const [, kind, id] = match;
+        publications.set(`${kind}:${id}`, json());
+        resources.set(`${kind}:${id}`, {
+            kind,
+            id,
+            origin: 'cli',
+            groupId: 'core',
+        });
+        return [204];
+    }
+    match = /^\/v1\/resources\/(\w+)\/([^/]+)(?:\/(\w+))?$/.exec(pathname);
+    if (match) {
+        const [, kind, id, action] = match;
+        const resource = resources.get(`${kind}:${id}`)!;
+        const own = revisions.get(id) ?? [];
+        if (action === 'adopt') {
+            Object.assign(resource, { origin: 'publisher', ...json() });
+            return [200, resource];
+        }
+        if (action === 'move') {
+            Object.assign(resource, json());
+            return [200, resource];
+        }
+        if (action === 'revisions' && request.method === 'POST') {
+            const revision: Revision = {
+                id: `${id}-${own.length + 1}`,
+                number: own.length + 1,
+                state: 'open',
+                contentSha256: null,
+                files: new Map(),
+                ...json(),
+            };
+            revisions.set(id, [revision, ...own]);
+            return [201, revision];
+        }
+        if (action === 'revisions') {
+            return [200, { revisions: own }];
+        }
+        return [
+            200,
+            { ...resource, liveRevisionId: liveRevisions.get(id) ?? null },
+        ];
+    }
+    match = /^\/(?:v1\/revisions|upload)\/([^/]+)(?:\/(.+))?$/.exec(pathname);
+    if (match) {
+        const [, revisionId, action = ''] = match;
+        const [id] = revisionId.split('-');
+        const revision = revisions.get(id)!.find((r) => r.id === revisionId)!;
+        if (action === 'upload-urls') {
+            return hasUploadUrls
+                ? [
+                      200,
+                      {
+                          uploads: json().files.map((f: { path: string }) => ({
+                              path: f.path,
+                              url: `${url}/upload/${revisionId}/files/${f.path}`,
+                          })),
+                          expiresAt: '',
+                      },
+                  ]
+                : [
+                      503,
+                      { error: { code: 'uploads_unavailable', message: '' } },
+                  ];
+        }
+        if (action.startsWith('files/')) {
+            revision.files.set(action.slice('files/'.length), text);
+            return [204];
+        }
+        if (action === 'submit') {
+            revision.contentSha256 = hashes.get(id) ?? null;
+            revision.state = revision.contentSha256 ? 'ready' : 'failed';
+            if (
+                publications.get(`translation:${id}`)?.sha256 ===
+                revision.contentSha256
+            ) {
+                revision.state = 'published';
+                liveRevisions.set(id, revision.id);
+            }
+            return [202, {}];
+        }
+        return [
+            200,
+            {
+                revision: {
+                    ...revision,
+                    report: { errors: [{ path: 'a.usfm', message: 'Broken' }] },
+                },
+                files: [],
+                job: null,
+            },
+        ];
+    }
+    return [404, { error: { code: 'not_found', message: route } }];
+}
+
+beforeAll(async () => {
+    server = createServer((request, response) => {
+        void respond(request).then(([status, body]) => {
+            response.writeHead(status, { 'Content-Type': 'application/json' });
+            response.end(body === undefined ? undefined : JSON.stringify(body));
+        });
+    });
+    await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', resolve)
+    );
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(() => {
+    server.close();
+    log.setLogger(log.consoleLogger);
+    jest.restoreAllMocks();
+});
+
+beforeEach(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'helloao-import-'));
+    cpSync(FIXTURES, path.join(dir, 'translations'), { recursive: true });
+    logs = [];
+    requests = [];
+    publications = new Map();
+    resources = new Map();
+    revisions = new Map();
+    liveRevisions = new Map();
+    hasUploadUrls = true;
+    process.env.PUBLISHER_TOKEN = 'token';
+    const add = (message: unknown) => void logs.push(String(message));
+    log.setLogger({ log: add, warn: add, error: add });
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+
+    // The API, the way that the CLI uploads it.
+    const { errors } = await syncWithConfig(
+        {
+            baseDir: dir,
+            db: 'bible.db',
+            sources: [
+                { type: 'translations', path: 'translations' },
+                { type: 'verse-of-the-day' },
+            ],
+            destinations: [{ url: 'live' }],
+        },
+        { codeHashes: null }
+    );
+    expect(errors).toEqual([]);
+    hashes = new Map(readList().map((t) => [t.id, t.sha256]));
+});
+
+afterEach(() => {
+    delete process.env.PUBLISHER_TOKEN;
+    rmSync(dir, { recursive: true, force: true });
+});
+
+const readList = (): { id: string; sha256: string }[] =>
+    JSON.parse(readFileSync(file(LIST), 'utf-8')).translations;
+
+const run = (options: Partial<ImportSourcesOptions> = {}) =>
+    importSources([path.join(dir, 'translations')], {
+        destination: DESTINATION,
+        publisher: { url },
+        group: GROUP.slug,
+        report: path.join(dir, 'report.json'),
+        live,
+        pollMs: 1,
+        ...options,
+    });
+
+const statuses = ({
+    translations,
+}: {
+    translations: Record<string, { status: string }>;
+}) =>
+    Object.fromEntries(
+        Object.entries(translations)
+            .map(([id, { status }]) => [id, status])
+            .sort()
+    );
+
+const changeSource = () => {
+    const source = path.join(dir, 'translations', 'eng_gld', '01GENGLD.usfm');
+    writeFileSync(
+        source,
+        readFileSync(source, 'utf-8').replace(/(\\v 1 )/, '$1Changed ')
+    );
+};
+
+const ALL_SAME = { eng_gld: 'same', eng_gux: 'same', heb_gld: 'same' };
+
+describe('importSources', () => {
+    it('should register everything, and import the sources', async () => {
+        const report = await run();
+        expect(statuses(report)).toEqual(ALL_SAME);
+        expect(report).toMatchObject({
+            withoutSource: [],
+            notInApi: [],
+            unknownFolders: [],
+        });
+
+        expect([...resources.values()].map((r) => [r.id, r.origin])).toEqual(
+            expect.arrayContaining([
+                ['eng_gld', 'publisher'],
+                ['eng_gux', 'publisher'],
+                ['heb_gld', 'publisher'],
+                ['verse-of-the-day', 'cli'],
+            ])
+        );
+        expect(
+            [...resources.values()].every((r) => r.groupId === GROUP.id)
+        ).toBe(true);
+        const publication = publications.get('translation:eng_gld')!;
+        expect(publication.destination).toBe(DESTINATION);
+        expect(publication.files.sort()).toEqual(
+            (await live.listFiles('/api/eng_gld/')).sort()
+        );
+        expect(publication.files).toContain('/api/eng_gld/GEN/1.json');
+
+        const [revision] = revisions.get('eng_gld')!;
+        expect(report.translations.eng_gld.revisionId).toBe(revision.id);
+        expect([...revision.files.keys()].sort()).toEqual([
+            '01GENGLD.usfm',
+            '19PSAGLD.usfm',
+            '41MATGLD.usfm',
+            'metadata.json',
+        ]);
+        expect(revision.files.get('01GENGLD.usfm')).toBe(
+            readFileSync(path.join(FIXTURES, 'eng_gld/01GENGLD.usfm'), 'utf-8')
+        );
+        expect(JSON.parse(revision.files.get('metadata.json')!)).toMatchObject({
+            id: 'eng_gld',
+        });
+        // Everything is known before the lists are rebuilt, and before anything is imported.
+        const rebuild = requests.findIndex((r) => r.endsWith('/rebuild'));
+        expect(
+            requests
+                .slice(rebuild)
+                .filter((r) => r.startsWith('PUT /v1/system'))
+        ).toEqual([]);
+    });
+
+    it('should not repeat what is done', async () => {
+        await run();
+        requests.length = 0;
+        expect(statuses(await run())).toEqual(ALL_SAME);
+        // Also when the report is lost.
+        rmSync(path.join(dir, 'report.json'));
+        expect(statuses(await run())).toEqual(ALL_SAME);
+        expect(
+            requests.filter(
+                (r) => !r.startsWith('GET') && !r.endsWith('/rebuild')
+            )
+        ).toEqual([]);
+    });
+
+    it('should go on with a revision that an earlier run has started', async () => {
+        await run();
+        const [revision] = revisions.get('eng_gux')!;
+        Object.assign(revision, { state: 'open', contentSha256: null });
+        revision.files.clear();
+        await run();
+        expect(revisions.get('eng_gux')).toHaveLength(1);
+        expect(revision.state).toBe('published');
+        expect(revision.files.has('JHN.usx')).toBe(true);
+    });
+
+    it('should import what is different, and say what it is', async () => {
+        changeSource();
+        hashes.set('eng_gld', 'f'.repeat(64));
+        // The real publisher gets this one from the files. Here it has to be told.
+        const { contentSha256 } = (await run({ dryRun: true })).translations
+            .eng_gld;
+        hashes.set('eng_gld', contentSha256!);
+
+        const report = await run();
+        expect(statuses(report)).toEqual({ ...ALL_SAME, eng_gld: 'different' });
+        expect(report.translations.eng_gld).toMatchObject({
+            summary: '1 different chapters (GEN 1)',
+            differences: { changedChapters: ['GEN 1'] },
+        });
+        expect(revisions.get('eng_gld')![0].state).toBe('ready');
+        expect(liveRevisions.has('eng_gld')).toBe(false);
+    });
+
+    it('should choose the source that the API was made from', async () => {
+        const other = path.join(dir, 'other');
+        cpSync(path.join(dir, 'translations'), other, { recursive: true });
+        changeSource();
+        const report = await importSources(
+            [path.join(dir, 'translations'), other],
+            {
+                destination: DESTINATION,
+                report: path.join(dir, 'report.json'),
+                live,
+                dryRun: true,
+            }
+        );
+        expect(statuses(report)).toEqual(ALL_SAME);
+        expect(report.translations.eng_gld.source).toContain('other');
+        expect(requests).toEqual([]);
+    });
+
+    it('should fail when the publisher gets something else from the files', async () => {
+        hashes.set('eng_gld', 'f'.repeat(64));
+        hashes.delete('heb_gld');
+        const { translations } = await run();
+        expect(translations).toMatchObject({
+            eng_gld: {
+                status: 'failed',
+                error: expect.stringContaining('did not get the same content'),
+            },
+            eng_gux: { status: 'same' },
+            heb_gld: {
+                status: 'failed',
+                error: expect.stringContaining('a.usfm: Broken'),
+            },
+        });
+    });
+
+    it('should upload through the API without upload URLs', async () => {
+        hasUploadUrls = false;
+        expect(statuses(await run())).toEqual(ALL_SAME);
+        expect(revisions.get('eng_gux')![0].files.has('JHN.usx')).toBe(true);
+    });
+
+    it('should leave out what only one side has', async () => {
+        rmSync(path.join(dir, 'translations', 'heb_gld'), { recursive: true });
+        writeFileSync(
+            file(LIST),
+            JSON.stringify({
+                translations: readList().filter((t) => t.id !== 'eng_gux'),
+            })
+        );
+        const report = await run();
+        expect(report).toMatchObject({
+            withoutSource: ['heb_gld'],
+            notInApi: ['eng_gux'],
+            unknownFolders: ['/api/eng_gux/'],
+        });
+        expect(statuses(report)).toEqual({ eng_gld: 'same' });
+        expect(resources.get('translation:heb_gld')).toMatchObject({
+            origin: 'cli',
+            groupId: GROUP.id,
+        });
+        expect(resources.has('translation:eng_gux')).toBe(false);
+    });
+
+    it('should stop before anything if the lists would not stay the same', async () => {
+        const list = JSON.parse(readFileSync(file(LIST), 'utf-8'));
+        writeFileSync(file(LIST), JSON.stringify({ ...list, extra: 1 }));
+        await expect(run()).rejects.toThrow('would not stay the same');
+        expect(requests).toEqual([]);
+    });
+
+    it('should stop if the group does not exist', async () => {
+        await expect(run({ group: 'typo' })).rejects.toThrow('mine');
+        expect(resources.size).toBe(0);
+    });
+});
+
+describe('compareWithLive', () => {
+    const translation = () => ({
+        translation: { id: 'a', name: 'A', sha256: '1' },
+        books: ['GEN', 'EXO'].map((id) => ({
+            id,
+            name: id,
+            chapters: [1, 2].map((number) => ({
+                chapter: { number, content: [{ type: 'verse', number: 1 }] },
+                sha256: '1',
+            })),
+        })),
+    });
+
+    it('should ignore hashes and fields that are not written', () => {
+        const next = translation();
+        next.translation.sha256 = '2';
+        next.books[0].chapters[0].sha256 = '2';
+        Object.assign(next.translation, { licenseNotice: undefined });
+        expect(compareWithLive(translation(), next)).toBeNull();
+    });
+
+    it('should find every kind of difference', () => {
+        const old = translation();
+        const next = translation();
+        next.translation.name = 'B';
+        next.books[0].name = 'Genesis';
+        next.books[0].chapters[0].chapter.content[0].number = 2;
+        next.books[0].chapters[1].chapter.number = 3;
+        next.books[1].id = 'LEV';
+        expect(compareWithLive(old, next)).toEqual({
+            fields: ['name'],
+            missingBooks: ['EXO'],
+            extraBooks: ['LEV'],
+            bookFields: ['GEN.name'],
+            missingChapters: ['GEN 2'],
+            extraChapters: ['GEN 3'],
+            changedChapters: ['GEN 1'],
+        });
+    });
+
+    it('should notice another order of the books', () => {
+        const next = translation();
+        next.books.reverse();
+        expect(compareWithLive(translation(), next)?.fields).toEqual([
+            'order of the books',
+        ]);
+    });
+});

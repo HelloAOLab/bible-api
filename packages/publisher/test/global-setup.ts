@@ -55,9 +55,13 @@ export default async function setup(project: TestProject) {
 
     const url = await createDatabase(server, name);
     const restoredUrl = await createDatabase(server, restoredName);
-    await server.unsafe(
-        `ALTER ROLE publisher_app LOGIN PASSWORD '${APP_PASSWORD}'`
-    );
+    // Roles belong to the whole server, and another run may be changing this one too.
+    await server.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(7301)`;
+        await tx.unsafe(
+            `ALTER ROLE publisher_app LOGIN PASSWORD '${APP_PASSWORD}'`
+        );
+    });
     const appUrl = new URL(url);
     appUrl.username = 'publisher_app';
     appUrl.password = APP_PASSWORD;

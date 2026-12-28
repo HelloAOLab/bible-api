@@ -1,7 +1,10 @@
 import {
     S3Client,
     PutObjectCommand,
+    GetObjectCommand,
     HeadObjectCommand,
+    ListObjectsV2Command,
+    NoSuchKey,
     DeleteObjectsCommand,
     NotFound,
 } from '@aws-sdk/client-s3';
@@ -174,6 +177,86 @@ export class S3Uploader implements Uploader {
 
         await this._client.send(command);
         return true;
+    }
+}
+
+/**
+ * Reads the files of a bucket.
+ */
+export class S3Reader {
+    private _client: S3Client;
+
+    constructor(
+        private _bucketName: string,
+        credentials: AwsCredentialIdentity | Provider<AwsCredentialIdentity>,
+        region?: string
+    ) {
+        this._client = new S3Client({ region, credentials, maxAttempts: 10 });
+    }
+
+    /**
+     * Gets the text of a file, or null if there is none.
+     * @param path The path, such as "/api/available_translations.json".
+     */
+    async read(path: string): Promise<string | null> {
+        try {
+            const { Body } = await this._client.send(
+                new GetObjectCommand({
+                    Bucket: this._bucketName,
+                    Key: path.replace(/^\//, ''),
+                })
+            );
+            return (await Body?.transformToString('utf-8')) ?? null;
+        } catch (err) {
+            if (err instanceof NoSuchKey) {
+                return null;
+            }
+            throw err;
+        }
+    }
+
+    /**
+     * Lists the paths of all files in a folder and its folders.
+     * @param folder The path of the folder, such as "/api/BSB/".
+     */
+    async listFiles(folder: string): Promise<string[]> {
+        const paths: string[] = [];
+        for await (const page of this._list(folder)) {
+            for (const { Key } of page.Contents ?? []) {
+                paths.push(`/${Key}`);
+            }
+        }
+        return paths;
+    }
+
+    /**
+     * Lists the paths of the folders that are directly in a folder.
+     * @param folder The path of the folder, such as "/api/".
+     */
+    async listFolders(folder: string): Promise<string[]> {
+        const paths: string[] = [];
+        for await (const page of this._list(folder, '/')) {
+            for (const { Prefix } of page.CommonPrefixes ?? []) {
+                paths.push(`/${Prefix}`);
+            }
+        }
+        return paths;
+    }
+
+    private async *_list(folder: string, delimiter?: string) {
+        let token: string | undefined;
+        do {
+            const page = await this._client.send(
+                new ListObjectsV2Command({
+                    Bucket: this._bucketName,
+                    Prefix: folder.replace(/^\//, ''),
+                    Delimiter: delimiter,
+                    ContinuationToken: token,
+                })
+            );
+            yield page;
+            token = page.NextContinuationToken;
+        } while (token);
     }
 }
 

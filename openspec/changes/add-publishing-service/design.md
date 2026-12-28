@@ -192,18 +192,18 @@ Scopes narrow what a token can do. They never grant more than the user's role al
 
 Group membership has two roles. Product-wide there is one flag: `profiles.is_admin`.
 
-| Action                                                  | Admin                          | Group owner     | Group editor    | Any signed-in user     |
-| ------------------------------------------------------- | ------------------------------ | --------------- | --------------- | ---------------------- |
-| Read published resource metadata                        | ✓                              | ✓               | ✓               | ✓ (it's public anyway) |
-| Read drafts, revisions, reports, previews               | ✓                              | own group       | own group       | –                      |
-| Create resource, create/upload/submit revision          | ✓                              | own group       | own group       | –                      |
-| Publish, unpublish, roll back                           | ✓                              | own group\*     | own group\*     | –                      |
-| Delete resource (unpublish, then hide)                  | ✓                              | own group       | own group       | –                      |
-| Invite/remove members, change roles, group settings     | ✓                              | own group       | –               | –                      |
-| Create/archive groups, move a resource to another group | ✓                              | –               | –               | –                      |
-| Approve a group's first publish, or revoke an approval  | ✓                              | –               | –               | –                      |
-| Grant/revoke admin, read the full audit log             | ✓                              | own group's log | own group's log | –                      |
-| Modify `origin = 'cli'` resources                       | ✓ (by adopting it, decision 8) | –               | –               | –                      |
+| Action                                                  | Admin                                                       | Group owner     | Group editor    | Any signed-in user     |
+| ------------------------------------------------------- | ----------------------------------------------------------- | --------------- | --------------- | ---------------------- |
+| Read published resource metadata                        | ✓                                                           | ✓               | ✓               | ✓ (it's public anyway) |
+| Read drafts, revisions, reports, previews               | ✓                                                           | own group       | own group       | –                      |
+| Create resource, create/upload/submit revision          | ✓                                                           | own group       | own group       | –                      |
+| Publish, unpublish, roll back                           | ✓                                                           | own group\*     | own group\*     | –                      |
+| Delete resource (unpublish, then hide)                  | ✓                                                           | own group       | own group       | –                      |
+| Invite/remove members, change roles, group settings     | ✓                                                           | own group       | –               | –                      |
+| Create/archive groups, move a resource to another group | ✓                                                           | –               | –               | –                      |
+| Approve a group's first publish, or revoke an approval  | ✓                                                           | –               | –               | –                      |
+| Grant/revoke admin, read the full audit log             | ✓                                                           | own group's log | own group's log | –                      |
+| Modify `origin = 'cli'` resources                       | ✓ (by adopting it, decision 8; moving it needs no adoption) | –               | –               | –                      |
 
 \* subject to `requires_approval` (decision 9).
 

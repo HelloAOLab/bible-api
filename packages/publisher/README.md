@@ -80,6 +80,38 @@ Every operation of the REST API needs a tool, or a reason in `REST_ONLY` (`src/m
 - If someone syncs without the publisher in the config, the lists lose the publisher's translations. An hourly job repairs that.
 - To stop using the publisher, first run `helloao publisher export-fragments <config>`, then remove it from the config. The CLI then keeps listing the publisher's translations.
 
+## Moving an existing API to the publisher
+
+This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells the publisher what is there, puts all of it into one group, and gives the publisher the sources of the translations. No file of the API is changed.
+
+1. Compare the sources with the API first. This changes nothing, and needs neither the publisher nor AWS credentials. Each path is a folder with translations, or a sync config.
+
+    ```bash
+    npm run cli -- publisher import-sources ./sources/ebible ./sources/fetch-bible --dry-run --api https://bible.helloao.org
+    ```
+
+2. Create a personal access token of an admin with the scopes `read`, `write` and `admin`, and set it as the environment variable `PUBLISHER_TOKEN`.
+3. Import them. The AWS profile only has to read and list the bucket.
+
+    ```bash
+    npm run cli -- publisher import-sources ./sources/ebible ./sources/fetch-bible --publisher https://… --group my-group --profile aolabs
+    ```
+
+The command:
+
+- stops before it changes anything if the publisher would not make the same `available_*.json` files as the ones that are there,
+- registers every translation, commentary and dataset with its files, and checks that the lists are still the same,
+- moves them to the group. The translations that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
+- uploads each source as a version, and compares the result with the API.
+
+`import-sources.json` has the result of each translation:
+
+- `same`: the API has exactly this content, so the version counts as published. The publisher checks that itself, with the hash of the content.
+- `different`: the version is imported, but not published. The report says which books, chapters and fields are different. Usually the source has changed since it was uploaded. Publish it to update the API.
+- `failed`: the report says why. The translation stays the way that it is.
+
+It can be stopped and run again, and then only does what is missing. Don't sync or publish while it's running. If there is more than one source for a translation, it uses the one that the API was made from. Sources that the API doesn't have are left out.
+
 ## Development
 
 The tests need a PostgreSQL 16 server that the `postgres` user can sign in to. They make their own database and delete it afterwards.

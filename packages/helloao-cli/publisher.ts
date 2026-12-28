@@ -62,7 +62,7 @@ const CONCURRENCY = 5;
 /**
  * Sends a request again if the publisher is busy or can't be reached. Every request that the sync makes can be repeated.
  */
-async function fetchWithRetries(request: Request): Promise<Response> {
+export async function fetchWithRetries(request: Request): Promise<Response> {
     for (let attempt = 1; ; attempt++) {
         let failure: unknown;
         let wait = 1000 * 2 ** (attempt - 1);
@@ -71,7 +71,7 @@ async function fetchWithRetries(request: Request): Promise<Response> {
             if (response.status !== 429 && response.status < 500) {
                 return response;
             }
-            if (attempt >= ATTEMPTS) {
+            if (attempt >= ATTEMPTS || (await isPermanent(response))) {
                 return response;
             }
             const retryAfter = Number(response.headers.get('Retry-After'));
@@ -90,7 +90,64 @@ async function fetchWithRetries(request: Request): Promise<Response> {
     }
 }
 
-const keyOf = (item: SyncItem) => `${item.kind}:${item.id}`;
+/**
+ * Whether trying again doesn't help, because the publisher isn't set up for it.
+ */
+async function isPermanent(response: Response): Promise<boolean> {
+    return (
+        response.status === 503 &&
+        /"code":"(uploads|publishing)_unavailable"/.test(
+            await response.clone().text()
+        )
+    );
+}
+
+export const keyOf = (item: SyncItem) => `${item.kind}:${item.id}`;
+
+/**
+ * A client of the publisher's API, and a function that gets the data of its responses.
+ */
+export interface PublisherClient {
+    client: ReturnType<typeof createPublisherClient>;
+
+    /**
+     * Returns the data of a response. Throws if the request failed.
+     */
+    check<T>(result: {
+        data?: T;
+        error?: PublisherSchemas['Error'];
+        response: Response;
+    }): T;
+}
+
+/**
+ * Creates a client that signs in with the token from the environment.
+ * @param config The publisher.
+ */
+export function createClient(config: PublisherConfig): PublisherClient {
+    const tokenEnv = config.tokenEnv ?? 'PUBLISHER_TOKEN';
+    const token = process.env[tokenEnv];
+    if (!token) {
+        throw new Error(
+            `The environment variable ${tokenEnv} has no access token for the publisher.`
+        );
+    }
+    return {
+        client: createPublisherClient({
+            baseUrl: config.url.replace(/\/+$/, ''),
+            token,
+            fetch: fetchWithRetries as typeof fetch,
+        }),
+        check(result) {
+            if (!result.response.ok) {
+                throw new Error(
+                    `The publisher responded with ${result.response.status}: ${result.error?.error?.message ?? 'no details'}`
+                );
+            }
+            return result.data!;
+        },
+    };
+}
 
 /**
  * Connects to the publisher. Throws if it can't be reached, or if it uploads to another destination.
@@ -102,31 +159,7 @@ export async function connectPublisher(
     destination: string
 ): Promise<Publisher> {
     const logger = log.getLogger();
-    const tokenEnv = config.tokenEnv ?? 'PUBLISHER_TOKEN';
-    const token = process.env[tokenEnv];
-    if (!token) {
-        throw new Error(
-            `The environment variable ${tokenEnv} has no access token for the publisher.`
-        );
-    }
-    const client = createPublisherClient({
-        baseUrl: config.url.replace(/\/+$/, ''),
-        token,
-        fetch: fetchWithRetries as typeof fetch,
-    });
-
-    const check = <T>(result: {
-        data?: T;
-        error?: PublisherSchemas['Error'];
-        response: Response;
-    }): T => {
-        if (!result.response.ok) {
-            throw new Error(
-                `The publisher responded with ${result.response.status}: ${result.error?.error?.message ?? 'no details'}`
-            );
-        }
-        return result.data as T;
-    };
+    const { client, check } = createClient(config);
 
     const query = { destination };
     const { publications } = check(
@@ -216,8 +249,8 @@ export async function connectPublisher(
 /**
  * Runs the task for every item, a few at a time.
  */
-async function forEach<T>(
-    items: T[],
+export async function forEach<T>(
+    items: readonly T[],
     task: (item: T) => Promise<void>
 ): Promise<void> {
     const queue = items.values();

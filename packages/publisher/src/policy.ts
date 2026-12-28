@@ -125,7 +125,7 @@ export const REQUIREMENTS = {
         area: 'group',
         changesResource: true,
     },
-    'resource.move': { scope: 'admin', area: 'group', changesResource: true },
+    'resource.move': { scope: 'admin', area: 'group' },
     'resource.adopt': { scope: 'admin', area: 'group' },
     'resource.approve': { scope: 'admin', area: 'group' },
     'resource.restore': { scope: 'admin', area: 'group' },

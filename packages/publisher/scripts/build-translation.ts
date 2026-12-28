@@ -10,7 +10,7 @@ import { dirname, extname, join } from 'node:path';
 import { bookOrderMap } from '@helloao/tools/generation/book-order.js';
 import { RevisionIdSchema } from '../src/ids.js';
 import { hashContent } from '../src/imports/content-hash.js';
-import { TranslationMetadataSchema } from '../src/imports/metadata.js';
+import { checkMetadata } from '../src/imports/metadata-schema.js';
 import { parseSource } from '../src/imports/parse-source.js';
 import { saveParsed } from '../src/imports/parsed-files.js';
 import { Build } from '../src/publishing/build.js';
@@ -60,9 +60,18 @@ function write(path: string, content: string) {
     writeFileSync(file, content);
 }
 
-const metadata = TranslationMetadataSchema.parse(
-    JSON.parse(readFileSync(join(folder, 'metadata.json'), 'utf-8'))
-);
+function readMetadata(folder: string) {
+    const fields = JSON.parse(
+        readFileSync(join(folder, 'metadata.json'), 'utf-8')
+    ) as Record<string, unknown>;
+    const { metadata } = checkMetadata(fields, String(fields.id));
+    if (!metadata) {
+        throw new Error(`The metadata of ${folder} is not valid`);
+    }
+    return metadata;
+}
+
+const metadata = readMetadata(folder);
 const bucket = createBucket();
 const books: { id: string; sha256: string; key: string }[] = [];
 for (const name of readdirSync(folder)) {

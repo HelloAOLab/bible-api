@@ -77,6 +77,14 @@ async function prepare(name: string): Promise<string> {
                   ...(await loadMetadata(path.join(BIBLES, 'engwebp'))),
                   // Both are published in the same test.
                   id: 'ENGWEBP_USX',
+                  // The order of its fields is part of the hash.
+                  license: {
+                      publicDomain: true,
+                      copyleft: false,
+                      derivatives: 'allowed',
+                      commercialUse: 'allowed',
+                      attribution: 'not-required',
+                  },
               }
             : await loadMetadata(source);
     const files = path.join(source, 'usfm');
