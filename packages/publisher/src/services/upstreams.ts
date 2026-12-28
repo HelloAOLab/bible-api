@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import {
     resources,
@@ -42,6 +42,10 @@ export const NO_UPDATE = {
 
 const byKey = ({ kind, id }: ResourceKey) =>
     and(eq(resourceUpstreams.kind, kind), eq(resourceUpstreams.resourceId, id));
+
+/** Decides again about an update that has been waiting, because it may be possible to publish it now. */
+const RECONSIDER = sql`case when ${resourceUpstreams.state} = 'waiting'
+    then 'importing'::upstream_state else ${resourceUpstreams.state} end`;
 
 const upstreamColumns = {
     provider: resourceUpstreams.provider,
@@ -179,11 +183,7 @@ export async function connectUpstream(
                     .set({
                         mode,
                         userId,
-                        // It may be possible to publish what has been waiting so far.
-                        ...(mode === 'publish' &&
-                            upstream.state === 'waiting' && {
-                                state: 'importing',
-                            }),
+                        ...(mode === 'publish' && { state: RECONSIDER }),
                     })
                     .where(byKey(key));
                 return { details: input, result: false };
@@ -507,6 +507,51 @@ export async function connectMatching(
                 target: `group/${groupId}`,
                 groupId,
                 details: { mode, connected },
+            },
+        };
+    });
+}
+
+/**
+ * Changes what happens to the updates of every connected translation of a group. From then on, they are made on behalf
+ * of this user, like when they are connected one by one.
+ */
+export async function changeModes(
+    ctx: ServiceContext,
+    groupId: GroupId,
+    mode: UpdateMode,
+    { includeOff }: { includeOff: boolean }
+): Promise<{ changed: number }> {
+    authorize(ctx.principal, 'upstream.manage');
+    return await mutate(ctx, async (tx) => {
+        await lockActiveGroup(tx, groupId, 'share');
+        const rows = await tx
+            .update(resourceUpstreams)
+            .set({
+                mode,
+                userId: ctx.principal.userId,
+                ...(mode === 'publish' && { state: RECONSIDER }),
+            })
+            .from(resources)
+            .where(
+                and(
+                    eq(resources.kind, resourceUpstreams.kind),
+                    eq(resources.id, resourceUpstreams.resourceId),
+                    eq(resources.groupId, groupId),
+                    ne(resources.status, 'deleted'),
+                    ne(resourceUpstreams.mode, mode),
+                    includeOff ? undefined : ne(resourceUpstreams.mode, 'off')
+                )
+            )
+            .returning({ id: resourceUpstreams.resourceId });
+        const changed = rows.length;
+        return {
+            result: { changed },
+            audit: {
+                action: 'upstream.change_modes',
+                target: `group/${groupId}`,
+                groupId,
+                details: { mode, includeOff, changed },
             },
         };
     });

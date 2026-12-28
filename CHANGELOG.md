@@ -20,7 +20,7 @@ This is the log of changes for the Free Use Bible API.
 
 -   Added `usfmToUsx()` to `@helloao/tools`, which converts USFM to USX that `USXParser` can parse.
 -   `generateDataset()` now needs `Element` and `Node` as globals for USFM files, like it already did for USX files.
--   Added the `publisher import-sources` command to the CLI, which moves one or more APIs that the CLI has uploaded to the publisher, with the sources of their translations.
+-   Added the `publisher import-sources` command to the CLI, which moves one or more APIs that the CLI has uploaded to the publisher, with the sources of their translations. It also connects them with the websites that they come from (`--updates`), so that the publisher keeps them up to date.
 -   Added `@helloao/tools/sourcing/*.js`, with the lists, the metadata and the licenses of eBible, fetch.bible, the BSB, IBT and Wordproject that the CLI and the publisher use, and the converters for the EPUBs of IBT and the pages of Wordproject. Converting an EPUB needs much less memory now.
 -   Deprecated `UsfmParser` in `@helloao/tools`. Use `usfmToUsx()` with `USXParser` instead. It will be removed in the next major version.
 

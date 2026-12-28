@@ -629,6 +629,17 @@ export const ConnectMatchingSchema = z
     .strictObject({ groupId: GroupIdSchema, mode: updateModeSchema })
     .openapi('ConnectMatching');
 
+export const ChangeModesSchema = z
+    .strictObject({
+        groupId: GroupIdSchema,
+        mode: updateModeSchema,
+        includeOff: z
+            .boolean()
+            .default(false)
+            .openapi({ description: 'Also change the ones that are off' }),
+    })
+    .openapi('ChangeUpdateModes');
+
 export const RevisionDiffSchema = z
     .object({
         revisionId: RevisionIdSchema,

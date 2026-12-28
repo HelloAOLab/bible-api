@@ -451,6 +451,16 @@ test('a translation is added from eBible, and kept up to date', async ({
         .selectOption('Publish small updates automatically');
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expectSoon('Up to date');
+
+    // All of the group at once.
+    await page.goto('/updates/settings');
+    const whole = page.getByRole('form', { name: 'Change a whole group' });
+    await whole.getByLabel('Group').selectOption(group);
+    await whole
+        .getByLabel('When something changes')
+        .selectOption('Don’t look for updates');
+    await whole.getByRole('button', { name: 'Change them' }).click();
+    await expect(page.getByText('1 translation changed.')).toBeVisible();
 });
 
 test('a private translation stays private until an admin agrees', async ({

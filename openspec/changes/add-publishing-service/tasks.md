@@ -199,7 +199,7 @@ There is only one environment for now: the Worker that was set up as staging pub
 -   [ ] 6.5 Onboard the pilot group
 -   [x] 6.6 `helloao publisher import-sources`: register what is in a bucket, move it to a group, and import the sources of its translations. A version whose content the API has already counts as published, without uploading anything
 -   [x] 6.7 Publish targets (design decision 9b): the Free Use Bible API and the private API, chosen for each translation, with their own status, retries and approval. `import-sources` registers both buckets
--   [x] 6.8 Automatic updates from eBible, fetch.bible, the Berean Bible website, IBT, Wordproject and AO Lab's own repository (design decision 16): nightly checks, a merge that keeps changes that were made here, review or automatic publishing for each translation, drafts of new translations, and the dashboard pages and MCP tools for it
+-   [x] 6.8 Automatic updates from eBible, fetch.bible, the Berean Bible website, IBT, Wordproject and AO Lab's own repository (design decision 16): nightly checks, a merge that keeps changes that were made here, review or automatic publishing for each translation, drafts of new translations, and the dashboard pages and MCP tools for it. The import connects what it imports, and the mode of a whole group can be changed at once
 
 **Acceptance criteria**
 

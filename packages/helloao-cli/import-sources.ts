@@ -89,9 +89,20 @@ export interface ImportSourcesOptions {
     report: string;
 
     /**
+     * What happens when a translation changes at the website that it comes from. With "review", someone has to publish
+     * each update. With "publish", the small ones are published automatically. Without it, nothing is connected.
+     */
+    updates?: 'review' | 'publish';
+
+    /**
      * How long to wait before asking for the state of a job again.
      */
     pollMs?: number;
+
+    /**
+     * How long to wait for the lists of the websites. Defaults to 15 minutes.
+     */
+    listsTimeoutMs?: number;
 }
 
 /**
@@ -148,6 +159,25 @@ export interface ImportSourcesReport {
      * What each API doesn't have, but another one does, by its destination.
      */
     missing: Record<string, string[]>;
+    /**
+     * Whether the translations are kept up to date from now on, if that was wanted.
+     */
+    updates?: UpdatesReport;
+}
+
+export interface UpdatesReport {
+    /**
+     * How many translations were connected with the website that they come from. The ones that were before don't count.
+     */
+    connected: number;
+    /**
+     * The imported translations that aren't connected with a website, so they have to be updated by hand.
+     */
+    notConnected: string[];
+    /**
+     * Why it didn't work.
+     */
+    error?: string;
 }
 
 /**
@@ -334,6 +364,15 @@ export async function importSources(
     if (target) {
         await assertUnchanged(apis);
         await assertAllKnown(target, apis);
+        if (options.updates) {
+            report.updates = await connectUpdates(
+                target,
+                wanted,
+                options.updates,
+                options.listsTimeoutMs
+            );
+            await save();
+        }
     }
     logSummary(report, wanted, known, !!options.dryRun);
     return report;
@@ -1016,6 +1055,94 @@ async function uploadFiles(
             throw new Error(`Uploading ${p} failed with ${response.status}.`);
         }
     });
+}
+
+/**
+ * Connects the translations with the websites that they come from, so that the publisher looks for updates of them.
+ * The import is complete without it, so this doesn't throw.
+ */
+async function connectUpdates(
+    target: Target,
+    ids: string[],
+    mode: 'review' | 'publish',
+    timeoutMs = 15 * 60 * 1000
+): Promise<UpdatesReport> {
+    const { client, check } = target;
+    const logger = log.getLogger();
+    try {
+        const groupId = target.group ?? (await findGroup(target, CORE_GROUP));
+        await loadUpstreamLists(target, timeoutMs);
+        const { connected } = check(
+            await client.POST('/v1/upstreams/connect', {
+                body: { groupId, mode },
+            })
+        );
+        const found = new Set<string>();
+        for (let cursor: string | undefined; ; ) {
+            const { upstreams, next } = check(
+                await client.GET('/v1/upstreams', {
+                    params: { query: { limit: 100, cursor } },
+                })
+            );
+            for (const { id } of upstreams) {
+                found.add(id);
+            }
+            if (!next) {
+                break;
+            }
+            cursor = next;
+        }
+        const notConnected = ids.filter((id) => !found.has(id));
+        logger.log(
+            `Connected ${connected} translations with the websites that they come from. ` +
+                `${notConnected.length} of the imported ones have none that is known.`
+        );
+        return { connected, notConnected };
+    } catch (err) {
+        const error = (err as Error)?.message ?? String(err);
+        logger.error(
+            `The translations could not be connected with the websites that they come from: ${error} ` +
+                'Run the command again, or do it on the "Updates" page of the publisher.'
+        );
+        return { connected: 0, notConnected: ids, error };
+    }
+}
+
+/**
+ * Makes sure that the publisher knows what each website has. It only loads that in the night, or when it's asked to.
+ */
+async function loadUpstreamLists(
+    { client, check, pollMs }: Target,
+    timeoutMs: number
+) {
+    const logger = log.getLogger();
+    const list = async () =>
+        check(await client.GET('/v1/upstreams/providers')).providers;
+    const before = await list();
+    if (before.every((p) => p.refreshedAt)) {
+        return;
+    }
+    logger.log('The publisher loads the lists of the websites…');
+    check(await client.POST('/v1/upstreams/refresh'));
+    // An error from before says nothing about this time.
+    const old = new Map(before.map((p) => [p.provider, p.error]));
+    const end = Date.now() + timeoutMs;
+    for (;;) {
+        const missing = (await list()).filter((p) => !p.refreshedAt);
+        const isOver = Date.now() >= end;
+        if (
+            isOver ||
+            missing.every((p) => p.error && p.error !== old.get(p.provider))
+        ) {
+            for (const { provider, error } of missing) {
+                logger.warn(
+                    `The list of ${provider} is missing: ${error ?? 'it took too long.'} Run the command again to connect its translations.`
+                );
+            }
+            return;
+        }
+        await sleep(pollMs);
+    }
 }
 
 function logSummary(

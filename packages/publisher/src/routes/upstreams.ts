@@ -1,5 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import {
+    ChangeModesSchema,
     ConfigureProviderSchema,
     ConnectedResourceSchema,
     ConnectMatchingSchema,
@@ -14,6 +15,7 @@ import {
 } from '../api-schemas.js';
 import { ResourceIdSchema } from '../ids.js';
 import {
+    changeModes,
     checkUpstream,
     configureProvider,
     connectMatching,
@@ -364,6 +366,36 @@ export function registerUpstreamRoutes(app: App) {
             const { groupId, mode } = c.req.valid('json');
             return c.json(
                 await connectMatching(c.var.service, groupId, mode),
+                200
+            );
+        }
+    );
+
+    app.openapi(
+        createRoute({
+            method: 'post',
+            path: '/v1/upstreams/mode',
+            operationId: 'changeUpstreamModes',
+            summary:
+                'Change what happens to the updates of a whole group (admins only)',
+            description:
+                'Updates that are waiting without a reason are published soon after the mode was changed to "publish".',
+            security,
+            request: { body: body(ChangeModesSchema) },
+            responses: {
+                200: json(
+                    z.object({ changed: z.number().int() }),
+                    'How many were changed'
+                ),
+                ...ERRORS,
+                ...NOT_FOUND,
+                ...CONFLICT,
+            },
+        }),
+        async (c) => {
+            const { groupId, mode, includeOff } = c.req.valid('json');
+            return c.json(
+                await changeModes(c.var.service, groupId, mode, { includeOff }),
                 200
             );
         }

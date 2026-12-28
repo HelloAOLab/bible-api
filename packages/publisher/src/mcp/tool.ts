@@ -131,7 +131,7 @@ const compactSchemas = new WeakMap<z.ZodType, StandardSchemaWithJSON>();
 
 /**
  * Agents read the schemas of all tools, so these are as short as possible: without the long patterns that only repeat
- * the format, and with the descriptions of the REST API.
+ * the format, without the dialect, and with the descriptions of the REST API.
  */
 function withCompactJson<T extends z.ZodObject>(
     schema: T
@@ -160,7 +160,8 @@ export function toCompactJson(
     schema: z.ZodType,
     io: 'input' | 'output'
 ): Record<string, unknown> {
-    return z.toJSONSchema(schema, {
+    // MCP says that this dialect is the default.
+    const { $schema, ...json } = z.toJSONSchema(schema, {
         io,
         override: ({ zodSchema, jsonSchema }) => {
             const { description } = getOpenApiMetadata(
@@ -180,4 +181,5 @@ export function toCompactJson(
             }
         },
     });
+    return json;
 }

@@ -800,6 +800,46 @@ describe('connecting', () => {
         });
     });
 
+    it('changes the mode of a whole group, and publishes what was waiting', async () => {
+        const { t, sourceId, files } = await createConnected('review');
+        const other = await createConnected('review');
+        await connect(other.t, other.sourceId, 'off');
+        await putAtEBible({
+            sourceId,
+            id: t.id,
+            files: {
+                ...files,
+                'GEN.usfm': usfm('GEN', 'Corrected text', t.id),
+            },
+        });
+        await night(t);
+        expect(await getUpstream(t.editor, t)).toMatchObject({
+            state: 'waiting',
+        });
+
+        const admin = await createUser({ admin: true });
+        const change = (user: TestUser, body: object) =>
+            api(user, 'POST', '/v1/upstreams/mode', {
+                groupId: t.groupId,
+                mode: 'publish',
+                ...body,
+            });
+        expect((await change(t.owner, {})).code).toBe('forbidden');
+        await client`update resources set group_id = ${t.groupId} where id = ${other.t.id}`;
+        // The one that is off stays off, unless that is asked for.
+        expect((await change(admin, {})).body).toEqual({ changed: 1 });
+        expect((await change(admin, {})).body).toEqual({ changed: 0 });
+        await finishUpdate(t);
+        expect(liveVerse(t.id)).toContain('Corrected text');
+        expect((await change(admin, { includeOff: true })).body).toEqual({
+            changed: 1,
+        });
+        expect(await getUpstream(admin, other.t)).toMatchObject({
+            mode: 'publish',
+            state: 'idle',
+        });
+    });
+
     it('checks the source, and what the user can do', async () => {
         const t = await createTranslation();
         const attempt = (user: TestUser, sourceId: string) =>

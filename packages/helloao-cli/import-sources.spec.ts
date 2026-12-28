@@ -52,6 +52,15 @@ let liveRevisions: Map<string, string>;
 /** The hash that the publisher gets for a translation. */
 let hashes: Map<string, string>;
 let hasUploadUrls: boolean;
+/** The lists of the websites that the publisher knows. */
+let providers: {
+    provider: string;
+    refreshedAt: string | null;
+    error: string | null;
+}[];
+/** What each check of the websites changes. */
+let refresh: () => void;
+let connected: Map<string, string>;
 
 const file = (p: string, api = 'live') => path.join(dir, api, p);
 const createLive = (api: string): LiveApi => ({
@@ -101,6 +110,41 @@ async function respond(
     }
     if (route === 'GET /v1/groups') {
         return [200, { groups: [GROUP] }];
+    }
+    if (route === 'GET /v1/upstreams/providers') {
+        return [200, { providers }];
+    }
+    if (route === 'POST /v1/upstreams/refresh') {
+        // It takes a while.
+        setTimeout(refresh, 20);
+        return [202];
+    }
+    if (route === 'POST /v1/upstreams/connect') {
+        const { groupId, mode } = json();
+        const found = [...resources.values()].filter(
+            (r) =>
+                r.groupId === groupId &&
+                r.origin === 'publisher' &&
+                r.id.startsWith('eng_') &&
+                !connected.has(r.id) &&
+                providers[0].refreshedAt
+        );
+        for (const { id } of found) {
+            connected.set(id, mode);
+        }
+        return [200, { connected: found.length }];
+    }
+    if (route === 'GET /v1/upstreams') {
+        // One on each page.
+        const ids = [...connected.keys()];
+        const index = ids.indexOf(searchParams.get('cursor') ?? '') + 1;
+        return [
+            200,
+            {
+                upstreams: ids.slice(index, index + 1).map((id) => ({ id })),
+                next: index + 1 < ids.length ? ids[index] : null,
+            },
+        ];
     }
     if (route === 'GET /v1/resources') {
         return [200, { resources: [...resources.values()], next: null }];
@@ -259,6 +303,17 @@ beforeEach(async () => {
     revisions = new Map();
     liveRevisions = new Map();
     hasUploadUrls = true;
+    connected = new Map();
+    providers = ['ebible', 'ibt'].map((provider) => ({
+        provider,
+        refreshedAt: null,
+        error: null,
+    }));
+    refresh = () => {
+        for (const p of providers) {
+            p.refreshedAt = '2026-01-01T00:00:00.000Z';
+        }
+    };
     process.env.PUBLISHER_TOKEN = 'token';
     const add = (message: unknown) => void logs.push(String(message));
     log.setLogger({ log: add, warn: add, error: add });
@@ -557,6 +612,69 @@ describe('importSources', () => {
             destinations.delete(OTHER);
             await expect(run({ apis })).rejects.toThrow();
             expect(resources.size).toBe(0);
+        });
+    });
+
+    describe('updates', () => {
+        it('should connect the translations with the websites that they come from', async () => {
+            const report = await run({ updates: 'publish' });
+            expect(report.updates).toEqual({
+                connected: 2,
+                notConnected: ['heb_gld'],
+            });
+            expect(connected).toEqual(
+                new Map([
+                    ['eng_gld', 'publish'],
+                    ['eng_gux', 'publish'],
+                ])
+            );
+            // Only after everything is imported.
+            expect(
+                requests
+                    .slice(requests.indexOf('POST /v1/upstreams/refresh'))
+                    .filter((r) => !r.includes('/v1/upstreams'))
+            ).toEqual([]);
+
+            // The lists are there now.
+            requests.length = 0;
+            expect((await run({ updates: 'review' })).updates).toEqual({
+                connected: 0,
+                notConnected: ['heb_gld'],
+            });
+            expect(requests).not.toContain('POST /v1/upstreams/refresh');
+        });
+
+        it('should go on without the lists that can not be loaded', async () => {
+            refresh = () => {
+                providers[0].refreshedAt = '2026-01-01T00:00:00.000Z';
+                providers[1].error = 'It is down.';
+            };
+            const report = await run({ updates: 'review' });
+            expect(report.updates).toMatchObject({ connected: 2 });
+            expect(logs.join(' ')).toContain('ibt is missing: It is down.');
+        });
+
+        it('should not wait forever', async () => {
+            refresh = () => {};
+            const report = await run({
+                updates: 'review',
+                listsTimeoutMs: 30,
+            });
+            expect(statuses(report)).toEqual(ALL_SAME);
+            expect(report.updates).toMatchObject({ connected: 0 });
+            expect(logs.join(' ')).toContain('it took too long');
+        });
+
+        it('should keep the import if they can not be connected', async () => {
+            Object.assign(providers, { toJSON: () => null });
+            const report = await run({ updates: 'review' });
+            expect(statuses(report)).toEqual(ALL_SAME);
+            expect(report.updates!.error).toBeTruthy();
+        });
+
+        it('should connect nothing without the option', async () => {
+            expect((await run()).updates).toBeUndefined();
+            expect(connected.size).toBe(0);
         });
     });
 

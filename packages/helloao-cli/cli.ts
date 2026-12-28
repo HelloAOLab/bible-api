@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import path, { extname } from 'path';
 import { mkdir, readFile, stat, writeFile } from 'fs/promises';
 import { exec } from 'child_process';
@@ -1136,6 +1136,15 @@ async function start() {
             ['s3://ao-bible-api']
         )
         .option('--publisher <url>', 'The URL of the publisher.')
+        .addOption(
+            new Option(
+                '--updates <mode>',
+                'Connect the translations with the websites that they come from, which are checked every night. ' +
+                    'With "review", someone has to publish each update. With "publish", small ones are published automatically. "none" connects nothing.'
+            )
+                .choices(['review', 'publish', 'none'])
+                .default('review')
+        )
         .option(
             '--group <group>',
             'The slug or ID of the group that gets everything. Defaults to "helloao-core", which is made for the user of the token.'
@@ -1174,6 +1183,8 @@ async function start() {
                       })),
                 publisher: options.publisher && { url: options.publisher },
                 group: options.group,
+                updates:
+                    options.updates === 'none' ? undefined : options.updates,
                 dryRun: options.dryRun,
                 report: options.report,
             });

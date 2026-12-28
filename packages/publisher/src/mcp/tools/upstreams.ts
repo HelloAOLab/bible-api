@@ -1,5 +1,6 @@
 import { z } from '@hono/zod-openapi';
 import {
+    ChangeModesSchema,
     ConfigureProviderSchema,
     ConnectedResourceSchema,
     ConnectMatchingSchema,
@@ -14,6 +15,7 @@ import {
 } from '../../api-schemas.js';
 import { resourceTarget } from '../../services/context.js';
 import {
+    changeModes,
     checkUpstream,
     configureProvider,
     connectMatching,
@@ -239,6 +241,22 @@ export const upstreamTools = [
                 throw new ConfirmationRequired(PUBLISHES, { groupId, mode });
             }
             return await connectMatching(service, groupId, mode);
+        },
+    }),
+    defineTool({
+        name: 'change_upstream_modes',
+        title: 'Change the mode of a whole group',
+        description:
+            'Only for admins. Changes connected translations. "publish" needs `confirm`.',
+        kind: 'destructive',
+        operations: ['changeUpstreamModes'],
+        input: ChangeModesSchema.extend({ confirm }),
+        output: z.object({ changed: z.number().int() }),
+        run: async (service, { confirm, groupId, mode, includeOff }) => {
+            if (mode === 'publish' && !confirm) {
+                throw new ConfirmationRequired(PUBLISHES, { groupId, mode });
+            }
+            return await changeModes(service, groupId, mode, { includeOff });
         },
     }),
 ];

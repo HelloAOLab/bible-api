@@ -486,6 +486,17 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             target: `group/${groupId}`,
         };
     },
+    async changeUpstreamModes() {
+        const { groupId } = await createTestGroup();
+        return {
+            user: await createUser({ admin: true }),
+            path: '/v1/upstreams/mode',
+            body: { groupId, mode: 'publish' },
+            action: 'upstream.change_modes',
+            groupId,
+            target: `group/${groupId}`,
+        };
+    },
     async refreshUpstreams() {
         await mockUpdates();
         return {

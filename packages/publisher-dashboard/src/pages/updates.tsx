@@ -616,6 +616,7 @@ export function UpdateSettingsPage() {
                             return (
                                 <>
                                     <ConnectAll groups={options} />
+                                    <ChangeModes groups={options} />
                                     {providers.map((p) => (
                                         <Provider
                                             key={p.provider}
@@ -702,6 +703,71 @@ function ConnectAll({ groups }: { groups: GroupOption[] }) {
                         </Notice>
                     )}
                     <form.SubmitButton>Connect them</form.SubmitButton>
+                </form.Form>
+            </form.AppForm>
+        </Section>
+    );
+}
+
+function ChangeModes({ groups }: { groups: GroupOption[] }) {
+    const change = api.useMutation('post', '/v1/upstreams/mode');
+    const form = useAppForm({
+        defaultValues: {
+            groupId: groups[0]?.value ?? '',
+            mode: 'review',
+            includeOff: false,
+        },
+        validationLogic: checkOnSubmit,
+        validators: {
+            onDynamic: z.object({
+                groupId: z.string().min(1, 'Choose a group'),
+                mode: chosenMode,
+                includeOff: z.boolean(),
+            }),
+        },
+        onSubmit: async ({ value }) => {
+            await change
+                .mutateAsync({
+                    body: { ...value, mode: chosenMode.parse(value.mode) },
+                })
+                .catch(() => undefined);
+        },
+    });
+    return (
+        <Section title="Change a whole group">
+            <p>
+                This changes what happens to the updates of every translation of
+                a group that is connected. If they are published automatically,
+                that includes the ones that are waiting now, unless something
+                about them has to be looked at.
+            </p>
+            <form.AppForm>
+                <form.Form label="Change a whole group">
+                    <form.AppField name="groupId">
+                        {(field) => (
+                            <field.SelectField label="Group" options={groups} />
+                        )}
+                    </form.AppField>
+                    <form.AppField name="mode">
+                        {(field) => (
+                            <field.SelectField
+                                label="When something changes"
+                                options={modeOptions}
+                            />
+                        )}
+                    </form.AppField>
+                    <form.AppField name="includeOff">
+                        {(field) => (
+                            <field.CheckboxField label="Also the ones that don’t look for updates" />
+                        )}
+                    </form.AppField>
+                    <ErrorNotice error={change.error} />
+                    {change.data && (
+                        <Notice tone="good">
+                            {count(change.data.changed, 'translation')} changed.
+                        </Notice>
+                    )}
+                    <form.SubmitButton>Change them</form.SubmitButton>
                 </form.Form>
             </form.AppForm>
         </Section>

@@ -956,6 +956,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/upstreams/mode': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change what happens to the updates of a whole group (admins only)
+         * @description Updates that are waiting without a reason are published soon after the mode was changed to "publish".
+         */
+        post: operations['changeUpstreamModes'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/upstreams/providers': {
         parameters: {
             query?: never;
@@ -1152,6 +1172,20 @@ export interface components {
             }[];
             /** Format: uuid */
             revisionId: string;
+        };
+        ChangeUpdateModes: {
+            /** Format: uuid */
+            groupId: string;
+            /**
+             * @description Also change the ones that are off
+             * @default false
+             */
+            includeOff: boolean;
+            /**
+             * @description "review": someone has to publish each update. "publish": it is published unless something looks wrong. "off": none
+             * @enum {string}
+             */
+            mode: 'off' | 'review' | 'publish';
         };
         CliPublication: {
             /**
@@ -7203,6 +7237,86 @@ export interface operations {
                 content: {
                     'application/json': {
                         connected: number;
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    changeUpstreamModes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ChangeUpdateModes'];
+            };
+        };
+        responses: {
+            /** @description How many were changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        changed: number;
                     };
                 };
             };

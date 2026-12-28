@@ -93,6 +93,7 @@ export type AuditAction =
     | 'upstream.check'
     | 'upstream.dismiss'
     | 'upstream.connect_all'
+    | 'upstream.change_modes'
     | 'upstream.refresh'
     | 'upstream.configure'
     | 'admin.grant'

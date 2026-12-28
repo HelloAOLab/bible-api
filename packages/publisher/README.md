@@ -118,7 +118,8 @@ The command:
 - stops before it changes anything if the publisher would not make the same `available_*.json` files as the ones that are there,
 - registers every translation, commentary and dataset with its files, and checks that the lists are still the same,
 - moves them to the group. The translations that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
-- uploads each source as a version, and compares the result with the API.
+- uploads each source as a version, and compares the result with the API,
+- connects the translations with the websites that they come from, so that they are [kept up to date](#keeping-translations-up-to-date). `--updates publish` publishes small updates automatically, the default `review` has someone look at each, and `none` connects nothing. The lists of the websites are loaded first if the publisher doesn't have them yet, which can take some minutes. `updates.notConnected` in the report has the translations that have to be connected or updated by hand. Translations that are connected already keep their mode.
 
 `import-sources.json` has the result of each translation:
 
@@ -140,6 +141,8 @@ What happens to an update depends on the mode of the translation:
 - `publish`: it is published automatically, unless there is a reason to look at it.
 - `off`: the website isn't checked.
 
+An admin can change the mode of a whole group at once, on "Updates", "Sources". From then on, its updates are made on behalf of that admin. What is waiting only because of the mode is published soon after a change to `publish`.
+
 An update always waits if it is the first one and differs from what is in the API, if a file was changed here, if books, chapters or more than 10 verses are gone, if more than 5% of the verses (and more than 100) have changed, if the license is different, if there are more warnings than before, or if an admin has to approve it.
 
 Changes that were made here are kept. If the same file has changed on both sides, the update has the one of the website, and waits. Metadata that was changed here also stays, except for the license.
@@ -148,6 +151,9 @@ To start:
 
 1. As an admin, open "Updates", then "Sources", and check everything once, so that the lists are there.
 2. Connect a whole group. That finds the published translations that have the ID and the website of a translation at one of the websites. The others can be connected one by one, on their own pages. They can have another ID at the website, so there is a search.
+
+    `publisher import-sources` does these two steps at the end of an import.
+
 3. Optionally, choose a group that gets drafts of translations that are new at a website.
 
 A few more things to know:
