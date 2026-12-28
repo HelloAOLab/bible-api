@@ -13,6 +13,12 @@ import {
 import { InputFile } from '@helloao/tools/generation/common-types.js';
 import * as database from './db.js';
 import {
+    deleteAuthors,
+    insertAuthors,
+    loadAuthorTextsSource,
+    updateAuthorHashes,
+} from './author-texts.js';
+import {
     loadCommentariesFromDirectory,
     loadCommentaryFiles,
     loadCommentaryMetadata,
@@ -48,10 +54,10 @@ import {
 /**
  * The kinds of items that sources produce.
  */
-export type SyncItemKind = 'translation' | 'commentary' | 'dataset';
+export type SyncItemKind = 'translation' | 'commentary' | 'dataset' | 'author';
 
 /**
- * An item (translation, commentary, or dataset) that was imported from a source.
+ * An item (translation, commentary, dataset, or author) that was imported from a source.
  */
 export interface SyncItem {
     kind: SyncItemKind;
@@ -69,6 +75,9 @@ export interface SyncSourceConfig {
      * - "theographic" is a directory that contains the files downloaded by the fetch-bible-metadata command.
      * - "interlinear" is a directory that contains the files downloaded by the fetch-interlinear command.
      * - "history-globe" is a directory that contains the files downloaded by the fetch-history-globe command.
+     * - "texts" is a directory of author texts (sermons, talks, essays): {author}/author.json, {author}/{id}/text.json,
+     *   {author}/{id}/{n}.txt and {author}/{id}/{n}.{audio}.timings.json. Every author in it is an item.
+     *   Credits and translation links must point at authors and texts in the same directory.
      * - "verse-of-the-day" is the verse of the day dataset, which is built into @helloao/tools, so it has no path.
      *   It is reimported whenever the list of verses changes.
      * - "api" is a directory that contains API files (an "api" folder with available_translations.json and so on),
@@ -85,6 +94,7 @@ export interface SyncSourceConfig {
         | 'interlinear'
         | 'history-globe'
         | 'verse-of-the-day'
+        | 'texts'
         | 'api';
 
     /**
@@ -169,6 +179,7 @@ const syncConfigSchema = z.object({
                     'interlinear',
                     'history-globe',
                     'verse-of-the-day',
+                    'texts',
                     'api',
                 ]),
                 path: z.string().optional(),
@@ -1088,6 +1099,7 @@ export function getUnmanagedItems(db: Database): SyncItem[] {
         ['translation', 'Translation'],
         ['commentary', 'Commentary'],
         ['dataset', 'Dataset'],
+        ['author', 'Author'],
     ] as const;
 
     const items: SyncItem[] = [];
@@ -1228,6 +1240,18 @@ async function processSource(
             output: { translations: [], commentaries: [], datasets: [dataset] },
             files: [],
         };
+    } else if (source.type === 'texts') {
+        const { authors, warnings } = await loadAuthorTextsSource(
+            source.fullPath
+        );
+        const logger = log.getLogger();
+        for (let warning of warnings) {
+            logger.warn(warning);
+        }
+        return {
+            output: { translations: [], commentaries: [], authors },
+            files: [],
+        };
     } else if (source.type === 'verse-of-the-day') {
         return {
             output: {
@@ -1289,6 +1313,9 @@ function removeOverriddenItems(
     if (output.datasets) {
         output.datasets = keep('dataset', output.datasets);
     }
+    if (output.authors) {
+        output.authors = keep('author', output.authors);
+    }
 }
 
 function isApiSourceKey(key: string | undefined): boolean {
@@ -1313,6 +1340,9 @@ function filterOutput(output: DatasetOutput, filter: (id: string) => boolean) {
     output.commentaries = keep('commentary', output.commentaries);
     if (output.datasets) {
         output.datasets = keep('dataset', output.datasets);
+    }
+    if (output.authors) {
+        output.authors = keep('author', output.authors);
     }
 }
 
@@ -1400,6 +1430,17 @@ function importSourceOutput(
             db,
             (output.datasets ?? []).map((d) => d.id)
         );
+        if (output.authors && output.authors.length > 0) {
+            insertAuthors(db, output.authors);
+        }
+        if (
+            (output.authors && output.authors.length > 0) ||
+            [...previousItems, ...items].some((i) => i.kind === 'author')
+        ) {
+            // An author's files list the texts of other authors (contributions and translations),
+            // so every author's hash is updated.
+            updateAuthorHashes(db);
+        }
         database.insertWarningMetadata(db, output.parseMessages);
         database.insertFileMetadata(
             db,
@@ -1448,6 +1489,7 @@ function deleteItems(db: Database, items: SyncItem[]) {
     database.deleteTranslations(db, ids('translation'));
     database.deleteCommentaries(db, ids('commentary'));
     database.deleteDatasets(db, ids('dataset'));
+    deleteAuthors(db, ids('author'));
 }
 
 function getOutputItems(output: DatasetOutput): SyncItem[] {
@@ -1463,6 +1505,10 @@ function getOutputItems(output: DatasetOutput): SyncItem[] {
         ...(output.datasets ?? []).map((d) => ({
             kind: 'dataset' as const,
             id: d.id,
+        })),
+        ...(output.authors ?? []).map((a) => ({
+            kind: 'author' as const,
+            id: a.id,
         })),
     ];
 }

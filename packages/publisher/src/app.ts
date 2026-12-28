@@ -141,6 +141,6 @@ export const OPENAPI_INFO = {
         title: 'Free Use Bible API publisher',
         version: '1',
         description:
-            'Manages the translations, commentaries and datasets of the Free Use Bible API.',
+            'Manages the translations, commentaries, datasets and authors of the Free Use Bible API.',
     },
 };

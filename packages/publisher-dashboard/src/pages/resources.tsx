@@ -148,6 +148,7 @@ export function ResourcesPage({ search }: { search: ResourceSearch }) {
                                         label: 'Commentaries',
                                     },
                                     { value: 'dataset', label: 'Datasets' },
+                                    { value: 'author', label: 'Authors' },
                                 ]}
                             />
                         )}

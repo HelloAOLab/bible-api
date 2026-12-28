@@ -285,7 +285,7 @@ export const ResourceTargetSchema = z
         }),
         booksUrl: z.url().openapi({
             description:
-                'Where the books.json of the resource is once it is published',
+                'Where the books.json of the resource is once it is published, or the texts.json of an author',
         }),
         publication: z
             .object({

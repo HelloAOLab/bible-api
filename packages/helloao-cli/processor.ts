@@ -52,6 +52,7 @@ export type SyncSourceType =
     | 'interlinear'
     | 'history-globe'
     | 'verse-of-the-day'
+    | 'texts'
     | 'api';
 
 /**
@@ -104,6 +105,11 @@ export function getProcessorVersion(
         versions = {
             import: IMPORT_VERSION,
             code: codeHashes?.historyGlobe ?? null,
+        };
+    } else if (type === 'texts') {
+        versions = {
+            import: IMPORT_VERSION,
+            code: codeHashes?.texts ?? null,
         };
     } else if (type === 'api') {
         versions = {

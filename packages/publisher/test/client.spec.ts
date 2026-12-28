@@ -33,7 +33,7 @@ it('works with the generated client', async () => {
     expect(read.data?.groupId).toBe(groupId);
     type Data = NonNullable<typeof read.data>;
     expectTypeOf<Data['kind']>().toEqualTypeOf<
-        'translation' | 'commentary' | 'dataset'
+        'translation' | 'commentary' | 'dataset' | 'author'
     >();
     expectTypeOf<Data['approvedAt']>().toEqualTypeOf<string | null>();
 

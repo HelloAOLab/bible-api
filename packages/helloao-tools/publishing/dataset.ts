@@ -358,11 +358,11 @@ export function hashDataset(
  * @param dataset The dataset to prepare.
  * @param hashText The function to hash with. Must return the same hashes as the default one.
  */
-export function prepareDatasetForPublishing(
-    dataset: PublishableOutput,
+export function prepareDatasetForPublishing<Author = never>(
+    dataset: PublishableOutput & { authors?: Author[] },
     hashText: HashText = sha256Hex
-): PublishableOutput {
-    const output: PublishableOutput = {
+): PublishableOutput & { authors?: Author[] } {
+    const output: PublishableOutput & { authors?: Author[] } = {
         translations: dataset.translations.map((t) =>
             prepareTranslation(t, hashText)
         ),
@@ -374,6 +374,10 @@ export function prepareDatasetForPublishing(
         output.datasets = dataset.datasets.map((d) =>
             prepareDataset(d, hashText)
         );
+    }
+    if (dataset.authors) {
+        // They are the same in a database, and their files have no hashes.
+        output.authors = dataset.authors;
     }
     if (dataset.parseMessages) {
         output.parseMessages = dataset.parseMessages;

@@ -105,7 +105,7 @@ group_invites   (id uuid pk, group_id, email text (lowercase), role group_role, 
                  expires_at, accepted_by, accepted_at)
 
 -- content
-resources       (kind resource_kind /* translation | commentary | dataset */, id text,
+resources       (kind resource_kind /* translation | commentary | dataset | author */, id text,
                  group_id uuid → groups, origin text /* 'publisher' | 'cli' */,
                  status text /* draft | published | unpublished | deleted */,
                  sources_visibility text /* group | public */,

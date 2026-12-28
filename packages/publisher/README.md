@@ -116,7 +116,7 @@ This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells t
 The command:
 
 - stops before it changes anything if the publisher would not make the same `available_*.json` files as the ones that are there,
-- registers every translation, commentary and dataset with its files, and checks that the lists are still the same,
+- registers every translation, commentary, dataset and author with its files, and checks that the lists are still the same,
 - moves them to the group. The translations that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
 - uploads each source as a version, and compares the result with the API,
 - connects the translations with the websites that they come from, so that they are [kept up to date](#keeping-translations-up-to-date). `--updates publish` publishes small updates automatically, the default `review` has someone look at each, and `none` connects nothing. The lists of the websites are loaded first if the publisher doesn't have them yet, which can take some minutes. `updates.notConnected` in the report has the translations that have to be connected or updated by hand. Translations that are connected already keep their mode.
@@ -164,7 +164,7 @@ A few more things to know:
 - If a list suddenly has less than half of its translations, it's not used.
 - For ibtrussia.org and wordproject.org, the lists only have the translations that the CLI downloads by default, because their licenses are known. They are in `sourcing/ibt.ts` and `sourcing/wordproject.ts` of `@helloao/tools`, so new ones have to be added there.
 - Two translations of wordproject.org have no zip (`ibo_wp` and `yor_wp`). Nothing says when their pages have changed, so all of them are downloaded and compared once a month.
-- Translations from other places still have to be updated by hand. Commentaries and datasets are still updated with the CLI.
+- Translations from other places still have to be updated by hand. Commentaries, datasets and author texts are still updated with the CLI.
 
 ## Development
 

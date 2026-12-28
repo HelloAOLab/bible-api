@@ -1071,7 +1071,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: 'translation' | 'commentary' | 'dataset';
+            kind: 'translation' | 'commentary' | 'dataset' | 'author';
             reason: string | null;
             /** Format: date-time */
             requestedAt: string;
@@ -1491,7 +1491,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: 'translation' | 'commentary' | 'dataset';
+            kind: 'translation' | 'commentary' | 'dataset' | 'author';
             publishTo: ('free' | 'private')[];
             removeFrom: ('free' | 'private')[];
             resourceId: string;
@@ -1652,7 +1652,7 @@ export interface components {
             groupId: string;
             id: string;
             /** @enum {string} */
-            kind: 'translation' | 'commentary' | 'dataset';
+            kind: 'translation' | 'commentary' | 'dataset' | 'author';
             /** Format: uuid */
             liveRevisionId: string | null;
             liveTargets: ('free' | 'private')[];
@@ -1671,13 +1671,13 @@ export interface components {
             kind: components['schemas']['ResourceKind'];
         };
         /** @enum {string} */
-        ResourceKind: 'translation' | 'commentary' | 'dataset';
+        ResourceKind: 'translation' | 'commentary' | 'dataset' | 'author';
         /** @enum {string} */
         ResourceStatus: 'draft' | 'published' | 'unpublished' | 'deleted';
         ResourceTarget: {
             /**
              * Format: uri
-             * @description Where the books.json of the resource is once it is published
+             * @description Where the books.json of the resource is once it is published, or the texts.json of an author
              */
             booksUrl: string;
             /** @description Whether the resource should be there */
@@ -1710,7 +1710,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: 'translation' | 'commentary' | 'dataset';
+            kind: 'translation' | 'commentary' | 'dataset' | 'author';
             message: string;
             number: number;
             report: components['schemas']['Report'] | null;
@@ -1804,7 +1804,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: 'translation' | 'commentary' | 'dataset';
+            kind: 'translation' | 'commentary' | 'dataset' | 'author';
             message: string;
             number: number;
             resourceId: string;
@@ -1862,7 +1862,7 @@ export interface components {
             /** @enum {string} */
             importState: 'pending' | 'ready' | 'failed';
             /** @enum {string} */
-            kind: 'translation' | 'commentary' | 'dataset';
+            kind: 'translation' | 'commentary' | 'dataset' | 'author';
             message: string;
             number: number;
             processorVersion: string | null;

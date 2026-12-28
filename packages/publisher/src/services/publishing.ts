@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { folderOf } from '../api-paths.js';
+import { indexOf } from '../api-paths.js';
 import type { Transaction } from '../db/client.js';
 import {
     approvals,
@@ -452,7 +452,7 @@ export async function listResourceTargets(
             return {
                 target,
                 isSelected: resource.targets.includes(target),
-                booksUrl: `${apiUrl}${folderOf(key.kind, key.id)}books.json`,
+                booksUrl: `${apiUrl}${indexOf(key.kind, key.id)}`,
                 publication: row
                     ? {
                           revisionId: row.revisionId,

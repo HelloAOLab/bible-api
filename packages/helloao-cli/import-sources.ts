@@ -152,7 +152,7 @@ export interface ImportSourcesReport {
      */
     unknownFolders: string[];
     /**
-     * The translations, commentaries and datasets that don't have the same hash in every API that lists them.
+     * The translations, commentaries, datasets and authors that don't have the same hash in every API that lists them.
      */
     differentBetweenApis: string[];
     /**
@@ -187,6 +187,7 @@ const LISTS = [
     ['translation', 'translations', '/api/'],
     ['commentary', 'commentaries', '/api/c/'],
     ['dataset', 'datasets', '/api/d/'],
+    ['author', 'authors', '/api/t/'],
 ] as const satisfies readonly [SyncItemKind, string, string][];
 
 const listPath = (name: string) => `/api/available_${name}.json`;
@@ -1161,7 +1162,7 @@ function logSummary(
         `${count('same')} translations are the same as in the API${dryRun ? '' : ', and are now managed by the publisher'}.`,
         `${count('different')} are different${dryRun ? '' : '. Their sources are imported, but not published'}.`,
         `${count('failed')} failed.`,
-        `${report.withoutSource.length} translations of the API have no source, and ${others} items are commentaries or datasets. They stay the way that they are.`,
+        `${report.withoutSource.length} translations of the API have no source, and ${others} items are commentaries, datasets or authors. They stay the way that they are.`,
         `${report.notInApi.length} sources are not in the API, and were left out.`,
     ];
     if (report.unknownFolders.length > 0) {

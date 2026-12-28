@@ -1,0 +1,29 @@
+{
+  "authors": [
+    {
+      "id": "gracechurch",
+      "name": "Grace Church",
+      "numberOfTexts": 1,
+      "listOfTextsApiLink": "/api/t/gracechurch/texts.json",
+      "website": "https://example.com"
+    },
+    {
+      "id": "jdoe",
+      "name": "Jane Doe",
+      "numberOfTexts": 0,
+      "listOfTextsApiLink": "/api/t/jdoe/texts.json"
+    },
+    {
+      "id": "jsmith",
+      "name": "John Smith",
+      "numberOfTexts": 0,
+      "listOfTextsApiLink": "/api/t/jsmith/texts.json"
+    },
+    {
+      "id": "traducciones",
+      "name": "Traducciones",
+      "numberOfTexts": 1,
+      "listOfTextsApiLink": "/api/t/traducciones/texts.json"
+    }
+  ]
+}

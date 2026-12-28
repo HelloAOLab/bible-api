@@ -68,6 +68,7 @@ export const resourceKind = pgEnum('resource_kind', [
     'translation',
     'commentary',
     'dataset',
+    'author',
 ]);
 export const resourceOrigin = pgEnum('resource_origin', ['publisher', 'cli']);
 export const resourceStatus = pgEnum('resource_status', [

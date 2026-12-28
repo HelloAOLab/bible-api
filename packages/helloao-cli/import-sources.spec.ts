@@ -9,6 +9,7 @@ import { AddressInfo } from 'node:net';
 import {
     cpSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -533,6 +534,34 @@ describe('importSources', () => {
             groupId: GROUP.id,
         });
         expect(resources.has('translation:eng_gux')).toBe(false);
+    });
+
+    it('should tell the publisher about the authors of texts', async () => {
+        const texts = '/api/t/jdoe/texts.json';
+        mkdirSync(path.dirname(file(texts)), { recursive: true });
+        writeFileSync(file(texts), '{}');
+        const author = {
+            id: 'jdoe',
+            name: 'Jane Doe',
+            numberOfTexts: 0,
+            listOfTextsApiLink: texts,
+        };
+        writeFileSync(
+            file('/api/available_authors.json'),
+            JSON.stringify({ authors: [author] })
+        );
+        const report = await run();
+        expect(statuses(report)).toEqual(ALL_SAME);
+        expect(report.unknownFolders).toEqual([]);
+        expect(getPublications().get('author:jdoe')).toMatchObject({
+            files: [texts],
+            merged: { '/api/available_authors.json': { authors: [author] } },
+        });
+        // The CLI still manages it.
+        expect(resources.get('author:jdoe')).toMatchObject({
+            origin: 'cli',
+            groupId: GROUP.id,
+        });
     });
 
     it('should stop before anything if the lists would not stay the same', async () => {

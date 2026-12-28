@@ -27,7 +27,8 @@ export const MERGED_FILES = '/api/available_*';
  * The lists say what there is, so people should get the new ones soon. Clearing the cache of the CDN doesn't reach
  * browsers. Other files don't have a header, so they are cached for as long as the CDN is set to.
  */
-const LISTS = /^\/api\/(available_\w+|((c|d)\/)?[^/]+\/books)\.json$/;
+const LISTS =
+    /^\/api\/(available_\w+|((c|d)\/)?[^/]+\/books|t\/[^/]+\/texts)\.json$/;
 const LISTS_CACHE_CONTROL = 'public, max-age=300';
 
 type DestinationSettings = Pick<

@@ -1,0 +1,72 @@
+{
+  "author": {
+    "id": "gracechurch",
+    "name": "Grace Church",
+    "numberOfTexts": 1,
+    "listOfTextsApiLink": "/api/t/gracechurch/texts.json",
+    "website": "https://example.com"
+  },
+  "texts": [
+    {
+      "authorId": "gracechurch",
+      "id": "easter-2024",
+      "title": "Easter",
+      "language": "eng",
+      "additionalLanguages": [
+        "spa"
+      ],
+      "textDirection": "ltr",
+      "date": "2024-03-31T10:30:00-05:00",
+      "location": {
+        "name": "Grace Community Church",
+        "locality": "Dallas",
+        "region": "TX",
+        "country": "US",
+        "latitude": 32.7767,
+        "longitude": -96.797
+      },
+      "authors": [
+        {
+          "id": "jsmith",
+          "name": "John Smith",
+          "role": "speaker"
+        },
+        {
+          "id": "jdoe",
+          "name": "Jane Doe",
+          "role": "interpreter"
+        }
+      ],
+      "translationOf": null,
+      "translations": [
+        {
+          "authorId": "traducciones",
+          "id": "pascua-2024",
+          "title": "Pascua",
+          "language": "spa",
+          "link": "/api/t/traducciones/pascua-2024/1.json"
+        }
+      ],
+      "licenseUrl": "https://example.com/license",
+      "numberOfParts": 2,
+      "firstPartApiLink": "/api/t/gracechurch/easter-2024/1.json",
+      "lastPartApiLink": "/api/t/gracechurch/easter-2024/2.json",
+      "description": "An Easter sermon.",
+      "parts": [
+        {
+          "number": 1,
+          "hasText": true,
+          "link": "/api/t/gracechurch/easter-2024/1.json",
+          "title": "Sermon"
+        },
+        {
+          "number": 2,
+          "hasText": false,
+          "link": "/api/t/gracechurch/easter-2024/2.json",
+          "title": "Questions"
+        }
+      ]
+    }
+  ],
+  "contributions": []
+}

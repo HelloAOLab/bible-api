@@ -3,7 +3,9 @@ import {
     simplifyChapter,
     simplifyCommentaryChapter,
     simplifyVerse,
+    simplifyVerseContent,
 } from './simple.js';
+import { UsfmParser } from '../parser/usfm-parser.js';
 
 describe('simplifyVerse()', () => {
     it('should concatenate string content', () => {
@@ -224,6 +226,178 @@ describe('simplifyVerse()', () => {
         expect(simplified.headings).toEqual([
             { offset: 22, text: 'A New Section' },
         ]);
+    });
+});
+
+describe('simplifyVerseContent() spacing', () => {
+    const wj = (text: string) => ({ text, wordsOfJesus: true });
+    const footnotes = new Map(
+        [17, 18].map((noteId) => [
+            noteId,
+            { noteId, text: 'Note', caller: '+' },
+        ])
+    );
+    const textOf = (content: ChapterVerse['content']) =>
+        simplifyVerseContent(content, footnotes).text;
+
+    it('should keep words apart when text is directly adjacent, with correct offsets', () => {
+        // BSB John 3:16
+        const content: ChapterVerse['content'] = [
+            wj('For God so loved the world that He gave'),
+            'His one and only',
+            { noteId: 17 },
+            'Son, that everyone',
+        ];
+        const simplified = simplifyVerseContent(content, footnotes, new Set(), [
+            { contentIndex: 0, start: 35, end: 39, strongs: ['G1325'] },
+            { contentIndex: 1, start: 0, end: 3, strongs: ['G0846'] },
+            { contentIndex: 3, start: 0, end: 3, strongs: ['G5207'] },
+        ]);
+
+        expect(simplified.text).toBe(
+            'For God so loved the world that He gave His one and only Son, that everyone'
+        );
+        expect(simplified.wordsOfJesus).toEqual([{ start: 0, end: 39 }]);
+        expect(simplified.footnotes).toMatchObject([
+            { noteId: 17, offset: 56 },
+        ]);
+        expect(
+            simplified.words.map((w) => simplified.text.slice(w.start, w.end))
+        ).toEqual(['gave', 'His', 'Son']);
+    });
+
+    it('should not include the added space in the ranges on either side of it', () => {
+        const simplified = simplifyVerseContent([
+            { text: 'The first line', poem: 1 },
+            'and prose',
+            wj('Follow me'),
+            'he said',
+        ]);
+
+        expect(simplified.text).toBe(
+            'The first line and prose Follow me he said'
+        );
+        expect(simplified.poem).toEqual([{ start: 0, end: 14, level: 1 }]);
+        expect(simplified.wordsOfJesus).toEqual([{ start: 25, end: 34 }]);
+    });
+
+    it.each<[string, ChapterVerse['content'], string]>([
+        ['Luke 6:35', [wj('do good'), 'to them'], 'do good to them'],
+        ['Revelation 22:13', [wj('I'), 'am the Alpha'], 'I am the Alpha'],
+        [
+            'an opening quote',
+            ['He answered,', wj('“It is')],
+            'He answered, “It is',
+        ],
+        ['a closing quote', [wj('“Come.”'), 'Then he'], '“Come.” Then he'],
+        [
+            'a parenthesis',
+            [wj('“Ephphatha!”'), '(which'],
+            '“Ephphatha!” (which',
+        ],
+        ['a number', [wj('walked'), '300 years'], 'walked 300 years'],
+        ['German quotes', [wj('„Komm!“'), 'sagte er'], '„Komm!“ sagte er'],
+        ['Swedish quotes', ['Han sade:', wj('”Kom”')], 'Han sade: ”Kom”'],
+        [
+            'French quotes',
+            ['Il dit :', wj('« Viens »'), 'et'],
+            'Il dit : « Viens » et',
+        ],
+        [
+            'a quote on its own',
+            ['He replied.', wj('“'), 'You'],
+            'He replied. “You',
+        ],
+        [
+            'a leading apostrophe',
+            ['horen;', wj("'s morgens")],
+            "horen; 's morgens",
+        ],
+        [
+            'a dash with a space',
+            [wj('the ages —'), 'Selah'],
+            'the ages — Selah',
+        ],
+        ['Hindi', [wj('विश्वास'), 'राई के'], 'विश्वास राई के'],
+        ['Korean', [wj('하나님이'), '세상을'], '하나님이 세상을'],
+    ])('should add a space for %s', (_, content, expected) => {
+        expect(textOf(content)).toBe(expected);
+    });
+
+    it.each<[string, ChapterVerse['content'], string]>([
+        ['a comma', [wj('I am he'), ', he said'], 'I am he, he said'],
+        ['a closing quote', ['‘Who?', wj('”')], '‘Who?”'],
+        [
+            'a closing quote and more text',
+            ['“Go.', wj('” So he')],
+            '“Go.” So he',
+        ],
+        ['nested closing quotes', [wj('‘Walk.’'), '”'], '‘Walk.’”'],
+        ['a closing parenthesis', ['(the Sea', wj(').')], '(the Sea).'],
+        ['an opening quote', ['said, “', wj('Come')], 'said, “Come'],
+        [
+            'an opening parenthesis',
+            ['(', wj('let the reader')],
+            '(let the reader',
+        ],
+        ['a contraction', [wj('God'), '’s word'], 'God’s word'],
+        ['a dash', [wj('sins”'), '—he said'], 'sins”—he said'],
+        ['a combining mark', [wj('क'), 'ि'], 'कि'],
+        ['an Arabic comma', [wj('قال'), '، ثم'], 'قال، ثم'],
+        ['a danda', [wj('किया'), '।'], 'किया।'],
+        ['Chinese', [wj('神爱世人'), '甚至'], '神爱世人甚至'],
+        [
+            'Chinese quotes',
+            ['耶稣说：', wj('“来吧。”'), '他'],
+            '耶稣说：“来吧。”他',
+        ],
+        [
+            'Japanese',
+            ['イエスは', wj('「来なさい」'), 'と'],
+            'イエスは「来なさい」と',
+        ],
+        ['Thai', [wj('พระเจ้า'), 'ทรงรัก'], 'พระเจ้าทรงรัก'],
+    ])('should not add a space for %s', (_, content, expected) => {
+        expect(textOf(content)).toBe(expected);
+    });
+
+    it('should use the same rules for text that is separated by footnotes', () => {
+        const notes = [{ noteId: 17 }, { noteId: 18 }];
+
+        expect(textOf(['gave', ...notes, 'His'])).toBe('gave His');
+        expect(textOf(['your offspring.', ...notes, '” So'])).toBe(
+            'your offspring.” So'
+        );
+        expect(textOf(['神', ...notes, '創造'])).toBe('神創造');
+    });
+
+    it('should not split words when the whitespace in the source was kept', () => {
+        // The Lockman parser does not trim the text around formatting.
+        expect(
+            textOf(['He was ', { text: 'un' }, 'willing to ', wj('go')])
+        ).toBe('He was unwilling to go');
+        // Markers are still replaced with a space.
+        expect(textOf(['He ', wj('was'), { noteId: 17 }, 'there'])).toBe(
+            'He was there'
+        );
+    });
+
+    it('should restore the spaces that the USFM parser trims', () => {
+        const tree = new UsfmParser().parse(
+            '\\id JHN\n\\c 3\n\\v 16 \\wj For God gave \\wj*His Son, \\wj “Come”\\wj*, he said.'
+        );
+        const chapter = tree.content.find((c) => c.type === 'chapter')!;
+        const verse = chapter.content.find((c) => c.type === 'verse')!;
+
+        expect(verse.content).toEqual([
+            wj('For God gave'),
+            'His Son,',
+            wj('“Come”'),
+            ', he said.',
+        ]);
+        expect(textOf(verse.content as ChapterVerse['content'])).toBe(
+            'For God gave His Son, “Come”, he said.'
+        );
     });
 });
 

@@ -32,6 +32,12 @@ export interface CodeHashes {
     readonly verseOfTheDay: string;
 
     /**
+     * The hash of the code that reads and checks author texts (@helloao/tools/generation/texts.ts and its imports).
+     * Optional, because builds from before author texts don't have it.
+     */
+    readonly texts?: string;
+
+    /**
      * The hash of the code that generates the API files (@helloao/tools/generation/api.ts and its imports).
      */
     readonly api: string;

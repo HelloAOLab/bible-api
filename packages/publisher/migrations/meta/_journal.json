@@ -85,6 +85,13 @@
       "when": 1798486110550,
       "tag": "0011_more_upstreams",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798491729620,
+      "tag": "0012_authors",
+      "breakpoints": true
     }
   ]
 }

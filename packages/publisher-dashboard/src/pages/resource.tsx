@@ -332,15 +332,16 @@ function Address({
 }: {
     target: Schemas['ResourceTarget'];
 }) {
+    const content = booksUrl.endsWith('/texts.json') ? 'texts' : 'books';
     return publication ? (
         <>
             <CopyField
-                label={`List of books in the ${TARGET_NAMES[target]}`}
+                label={`List of ${content} in the ${TARGET_NAMES[target]}`}
                 value={booksUrl}
             />
             <p>
                 <a href={booksUrl} target="_blank" rel="noreferrer">
-                    Open the list of books
+                    Open the list of {content}
                 </a>
             </p>
         </>
@@ -413,8 +414,8 @@ function Versions({
                     )}
                     {resource.kind !== 'translation' && (
                         <Notice>
-                            Commentaries and datasets can’t be uploaded here
-                            yet.
+                            Commentaries, datasets and authors can’t be uploaded
+                            here yet.
                         </Notice>
                     )}
                     <Section title="Versions">

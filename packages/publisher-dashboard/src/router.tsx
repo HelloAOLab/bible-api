@@ -52,7 +52,7 @@ const localPath = z.string().refine((path) => {
     return path.startsWith('/') && new URL(path, origin).origin === origin;
 });
 
-const kind = z.enum(['translation', 'commentary', 'dataset']);
+const kind = z.enum(['translation', 'commentary', 'dataset', 'author']);
 const provider = z.enum(UPSTREAM_PROVIDERS);
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({

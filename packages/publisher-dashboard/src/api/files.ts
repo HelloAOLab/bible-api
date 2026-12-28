@@ -162,7 +162,7 @@ export function useMetadata(revisionId: string, exists: boolean) {
 }
 
 interface Version {
-    kind: 'translation' | 'commentary' | 'dataset';
+    kind: 'translation' | 'commentary' | 'dataset' | 'author';
     id: string;
     number: number;
 }

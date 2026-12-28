@@ -222,3 +222,16 @@ describe('prepareDatasetForPublishing()', () => {
         expect(result!.books[0]!.sha256).toMatch(/^[0-9a-f]{64}$/);
     });
 });
+
+describe('authors', () => {
+    it('should stay the way that they are', () => {
+        const authors = [{ id: 'jdoe' }];
+        expect(
+            prepareDatasetForPublishing({
+                translations: [],
+                commentaries: [],
+                authors,
+            })
+        ).toEqual({ translations: [], commentaries: [], authors });
+    });
+});

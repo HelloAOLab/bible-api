@@ -242,6 +242,38 @@ describe('sharing a destination with the CLI', () => {
         });
     });
 
+    it('lists the authors of texts that the CLI has uploaded', async () => {
+        const id = `jane_doe-${newTranslationId().slice(4)}`;
+        const list = '/api/available_authors.json';
+        const texts = `/api/t/${id}/texts.json`;
+        const path = `/v1/system/publications/author/${id}`;
+        const publication = {
+            ...cliPublication(first),
+            files: [texts],
+            merged: { [list]: { authors: [{ id }] } },
+        };
+        // The files of something else can't be claimed.
+        expect(
+            await api(admin, 'PUT', path, {
+                ...publication,
+                files: [`/api/${id}/books.json`],
+            })
+        ).toMatchObject({ status: 422 });
+        await expectOk(api(admin, 'PUT', path, publication));
+        await expectOk(api(admin, 'POST', rebuildPath));
+        expect(JSON.parse(bucket.files.get(list)?.text ?? '')).toEqual({
+            authors: [{ id }],
+        });
+        const { targets } = await expectOk(
+            api<{ targets: { booksUrl: string }[] }>(
+                admin,
+                'GET',
+                `/v1/resources/author/${id}/targets`
+            )
+        );
+        expect(targets[0]?.booksUrl).toBe(`https://api.test${texts}`);
+    });
+
     it('takes what the CLI removes out of the lists', async () => {
         await expectOk(api(admin, 'DELETE', pathOf(second) + query));
         await expectOk(api(admin, 'POST', rebuildPath));

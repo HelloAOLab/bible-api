@@ -552,6 +552,144 @@ model DatasetReference {
     // doesn't need to scan every reference for each deleted row.
     @@index([datasetId, bookId, chapterNumber, verseNumber])
 }
+// An author of texts that aren't aligned to the Bible's books and chapters (sermons, talks, essays).
+// See openspec/changes/add-author-texts.
+model Author {
+    id String @id
+    name String
+    website String?
+    description String?
+    imageUrl String?
+
+    // The SHA-256 hash of everything the author's API files are generated from,
+    // including the texts of other authors that credit this one, and the translations of its texts.
+    sha256 String?
+
+    texts AuthorText[]
+}
+
+// A text (one work, made of one or more parts) that is owned by an author.
+model AuthorText {
+    id String
+
+    authorId String
+    author Author @relation(fields: [authorId], references: [id])
+
+    title String
+    description String?
+
+    // The primary language (ISO 639-3).
+    language String
+
+    // JSON array of the other languages that are used in the text (ISO 639-3).
+    additionalLanguagesJson String
+
+    textDirection String
+
+    // ISO 8601 date (YYYY, YYYY-MM, YYYY-MM-DD, or a date-time with an offset), or null when unknown.
+    date String?
+
+    // JSON of the location, or null when unknown.
+    locationJson String?
+
+    // The original text, when this text is a translation of it.
+    translationOfAuthorId String?
+    translationOfTextId String?
+
+    licenseUrl String
+    licenseNotes String?
+    licenseNotice String?
+
+    // JSON of the structured license terms, if any.
+    licenseJson String?
+
+    // The position of the text in its author's list of texts.
+    order Int
+
+    sha256 String?
+
+    parts AuthorTextPart[]
+
+    @@id([authorId, id])
+    @@index([translationOfAuthorId, translationOfTextId])
+}
+
+// A part of a text.
+model AuthorTextPart {
+    number Int
+
+    authorId String
+    textId String
+    text AuthorText @relation(fields: [authorId, textId], references: [authorId, id])
+
+    title String?
+
+    // The date and location that apply to the part (its own, or the text's).
+    date String?
+    locationJson String?
+
+    // JSON array of the content blocks. Null for an audio-only part.
+    contentJson String?
+
+    sha256 String?
+
+    credits AuthorTextPartCredit[]
+    audio AuthorTextPartAudioUrl[]
+    timings AuthorTextPartAudioTiming[]
+
+    @@id([authorId, textId, number])
+}
+
+// An author that is credited in a part.
+model AuthorTextPartCredit {
+    authorId String
+    textId String
+    number Int
+    part AuthorTextPart @relation(fields: [authorId, textId, number], references: [authorId, textId, number])
+
+    // The position of the credit in the part's list of authors.
+    order Int
+
+    // The ID of the credited author. Checked when the texts are imported.
+    creditedAuthorId String
+
+    role String?
+
+    @@id([authorId, textId, number, order])
+    @@index([creditedAuthorId])
+}
+
+// An audio file of a part.
+model AuthorTextPartAudioUrl {
+    authorId String
+    textId String
+    number Int
+    part AuthorTextPart @relation(fields: [authorId, textId, number], references: [authorId, textId, number])
+
+    audio String
+    url String
+
+    // JSON of the information about the audio (language, durationSeconds, isTranscriptSource).
+    metadataJson String?
+
+    @@id([authorId, textId, number, audio])
+}
+
+// The word-level timings of an audio of a part.
+model AuthorTextPartAudioTiming {
+    authorId String
+    textId String
+    number Int
+    part AuthorTextPart @relation(fields: [authorId, textId, number], references: [authorId, textId, number])
+
+    audio String
+
+    // JSON array of the timed words ({ block, item, start, end, startTime, endTime }).
+    wordsJson String
+
+    @@id([authorId, textId, number, audio])
+}
+
 // A source (a translation, commentary, or dataset directory) that is tracked by the sync command.
 // Used to determine which sources are new, have changed, or have been deleted since the last sync.
 model SyncSource {
@@ -587,7 +725,7 @@ model SyncUpload {
     // The destination that the item was uploaded to.
     destination String
 
-    // One of "translation", "commentary", or "dataset".
+    // One of "translation", "commentary", "dataset", or "author".
     itemKind String
     itemId String
 

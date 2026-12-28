@@ -1,0 +1,62 @@
+{
+  "authorId": "traducciones",
+  "textId": "pascua-2024",
+  "number": 1,
+  "text": {
+    "authorId": "traducciones",
+    "id": "pascua-2024",
+    "title": "Pascua",
+    "language": "spa",
+    "additionalLanguages": [],
+    "textDirection": "ltr",
+    "date": null,
+    "location": null,
+    "authors": [
+      {
+        "id": "jdoe",
+        "name": "Jane Doe",
+        "role": "translator"
+      }
+    ],
+    "translationOf": {
+      "authorId": "gracechurch",
+      "id": "easter-2024",
+      "link": "/api/t/gracechurch/easter-2024/1.json"
+    },
+    "translations": [],
+    "licenseUrl": "https://example.com/license",
+    "numberOfParts": 2,
+    "firstPartApiLink": "/api/t/traducciones/pascua-2024/1.json",
+    "lastPartApiLink": "/api/t/traducciones/pascua-2024/2.json"
+  },
+  "authors": [
+    {
+      "id": "jdoe",
+      "name": "Jane Doe",
+      "role": "translator"
+    }
+  ],
+  "date": null,
+  "location": null,
+  "hasText": true,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        "Gracia a vosotros."
+      ]
+    }
+  ],
+  "thisPartLink": "/api/t/traducciones/pascua-2024/1.json",
+  "nextPartApiLink": "/api/t/traducciones/pascua-2024/2.json",
+  "previousPartApiLink": null,
+  "thisPartAudioLinks": {},
+  "thisPartAudioTimings": {},
+  "thisPartAudio": {},
+  "nextPartAudioLinks": {},
+  "nextPartAudioTimings": {},
+  "previousPartAudioLinks": null,
+  "previousPartAudioTimings": null,
+  "translationOfPartLink": "/api/t/gracechurch/easter-2024/1.json",
+  "translationPartLinks": {}
+}
