@@ -5,6 +5,7 @@ import type { GroupId, ResourceId, TokenId, UserId } from '../ids.js';
 import type { Principal } from '../principal.js';
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import type { StartJob } from '../maintenance/jobs.js';
+import type { StartUpdate } from '../upstreams/start.js';
 import type { Destination, TargetInfo } from '../publishing/destination.js';
 import type { SourceRepository } from '../storage/source-repository.js';
 import type { UploadSigner } from '../storage/upload-signer.js';
@@ -27,6 +28,8 @@ export interface ServiceContext extends ReadContext {
     readonly uploadSigner: UploadSigner | null;
     /** Starts the workflow of a new job. */
     readonly startJob: StartJob;
+    /** Starts looking for updates of translations. */
+    readonly startUpdate: StartUpdate;
     /** The APIs that this environment publishes to. */
     readonly targets: readonly TargetInfo[];
     /** Gets the bucket that an API is served from, or null if this environment has no credentials for it. */
@@ -85,6 +88,13 @@ export type AuditAction =
     | 'revision.submit'
     | 'source.store'
     | 'source.purge'
+    | 'upstream.connect'
+    | 'upstream.disconnect'
+    | 'upstream.check'
+    | 'upstream.dismiss'
+    | 'upstream.connect_all'
+    | 'upstream.refresh'
+    | 'upstream.configure'
     | 'admin.grant'
     | 'admin.revoke';
 
@@ -95,6 +105,7 @@ export type AuditTarget =
     | `token/${string}`
     | `connection/${string}`
     | `destination/${string}`
+    | `upstream/${string}`
     | `${ResourceKind}/${string}`;
 
 export interface AuditEntry {

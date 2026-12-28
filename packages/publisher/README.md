@@ -130,6 +130,34 @@ The report also lists what isn't the same in every API (`differentBetweenApis`),
 
 It can be stopped and run again, and then only does what is missing. Don't sync or publish while it's running. If there is more than one source for a translation, it uses the one that the API was made from. Sources that the API doesn't have are left out.
 
+## Keeping translations up to date
+
+Translations can be connected with the website that they come from: eBible.org, fetch.bible, or bereanbible.com (the BSB). Every night at 4:37 UTC, the `UpdateUpstreams` workflow loads the list of each website, and downloads the translations that have changed since the last time. An update is a normal revision, so it is checked, compared and published like any other. "Updates" in the dashboard, and the tools with `upstream` in their name, do the same things.
+
+What happens to an update depends on the mode of the translation:
+
+- `review` (the default): it waits until someone publishes or dismisses it.
+- `publish`: it is published automatically, unless there is a reason to look at it.
+- `off`: the website isn't checked.
+
+An update always waits if it is the first one and differs from what is in the API, if a file was changed here, if books, chapters or more than 10 verses are gone, if more than 5% of the verses (and more than 100) have changed, if the license is different, if there are more warnings than before, or if an admin has to approve it.
+
+Changes that were made here are kept. If the same file has changed on both sides, the update has the one of the website, and waits. Metadata that was changed here also stays, except for the license.
+
+To start:
+
+1. As an admin, open "Updates", then "Sources", and check everything once, so that the lists are there.
+2. Connect a whole group. That finds the published translations that have the ID and the website of a translation at one of the websites. The others can be connected one by one, on their own pages.
+3. Optionally, choose a group that gets drafts of translations that are new at a website.
+
+A few more things to know:
+
+- Updates are made on behalf of the person who has connected the translation, with only the scopes `read`, `write` and `publish`. If they leave the group, someone else has to connect it again.
+- Nothing is ever unpublished automatically. If a website doesn't have a translation any more, the dashboard says so.
+- At most 500 translations are updated in a night, and at most 50 drafts are created. The rest is next.
+- If a list suddenly has less than half of its translations, it's not used.
+- Translations from other places (WordProject, IBT, SWORD modules, and so on) still have to be updated by hand.
+
 ## Development
 
 The tests need a PostgreSQL 16 server that the `postgres` user can sign in to. They make their own database and delete it afterwards.

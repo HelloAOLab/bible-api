@@ -301,7 +301,7 @@ _Considered:_ separate merged files, such as `available_translations.publisher.j
 
 ### 8. Moving resources from the CLI to the publisher
 
-An admin can **adopt** a `cli` resource into a group: `origin` changes to `publisher` and the resource moves to that group. From then on the CLI sync gets `GET /v1/system/owned-ids` and leaves those IDs alone at this destination, with a log line. It still imports them into its database, because the config's other destinations (zip files, Typesense, `bible.db`) would lose them otherwise. The first publisher revision of an adopted resource replaces the CLI's files through the normal publish diff. In the long run, sourced translations (eBible, open.bible) could also be imported into the publisher by a scheduled workflow, leaving the CLI for bulk sourcing and `bible.db` only.
+An admin can **adopt** a `cli` resource into a group: `origin` changes to `publisher` and the resource moves to that group. From then on the CLI sync gets `GET /v1/system/owned-ids` and leaves those IDs alone at this destination, with a log line. It still imports them into its database, because the config's other destinations (zip files, Typesense, `bible.db`) would lose them otherwise. The first publisher revision of an adopted resource replaces the CLI's files through the normal publish diff. Sourced translations are then kept up to date by the publisher (decision 16).
 
 ### 9. Approval guardrail for new resource IDs
 
@@ -478,6 +478,19 @@ The new `@helloao/tools/publishing` module (decision 6) follows the same compile
 _Considered:_ **Prisma**, which the CLI already uses. Prisma now runs on Workers, but its typed API has no row-level locks, and `ON CONFLICT … WHERE` needs `$queryRaw`, which is untyped. Those two features are the core of the commit and garbage-collection protocols (decision 14). _Considered:_ **Kysely** with `kysely-codegen`. It is equally type-safe for queries, but its types come from the live database, while Drizzle generates the migrations and the types from one TypeScript source. _Considered:_ Hono's own `hc` RPC client instead of `openapi-fetch`. It needs no code generation, but the CLI would then import the Worker's types, and with them the Workers runtime types. A generated client from the OpenAPI document keeps the CLI independent of the Worker.
 
 _Considered:_ **TanStack Start** for the dashboard, or even for the whole publisher. It runs on Workers and has typed server functions, but those server functions are a second, private API next to `/v1`. The dashboard would then reach the service layer by a path that agents and the CLI don't use, with its own validation and authorization to keep in step. The dashboard is a signed-in tool with nothing to index, so server rendering adds little. The dashboard uses the TanStack client libraries above as a client-rendered SPA, and talks only to the public `/v1` API, like every other client. If server rendering is ever needed, moving the same routes to Start is a small change, because Start is built on TanStack Router.
+
+### 16. Automatic updates from the original websites
+
+Most translations come from eBible, fetch.bible and the Berean Bible website, which change them now and then. The publisher checks these websites itself, instead of a scheduled run of the CLI: it has the sources, the history and the rules for publishing already, and `usfmToUsx()` means that it doesn't need Java.
+
+- `upstream_translations` has what each website offers, with a fingerprint of everything it says about a translation. `resource_upstreams` connects a resource with one of them, and has the mode (`off`, `review`, `publish`), the state, and two sets of file hashes: `base` (what the website had when it was last used here) and `pending` (the update that is on its way).
+- The nightly workflow `UpdateUpstreams` loads the lists, then downloads what has another fingerprint. If the files are the same as `base`, that's all. Otherwise it creates a revision and submits it, as a principal with `via: 'system'` that acts for the person who connected it, without the scope `admin`.
+- Files are merged three ways, as a whole: `base`, the live version, and the website. A file that only changed here stays. If both have changed it, the website's one is taken, and someone has to look at it. Metadata is merged by field, and changes that were made here win, except for the license.
+- What happens after the import is decided by the cron job that runs every 5 minutes, from the state in the database. So nothing waits in a workflow, and a crash only delays an update. If someone publishes something else in the meantime, the update is made again from that.
+- `findReasons()` decides what isn't published without a look, from the same comparison that the dashboard shows.
+- A list with less than half of the known translations is refused. A translation that is gone is only marked.
+
+_Considered:_ merging the verses instead of the files. A mistake would then publish a mix that nobody has ever read. _Considered:_ the CLI's importers in a scheduled GitHub Action. They need Java and hours for a full run, and would have to learn who changed what.
 
 ## Risks / Trade-offs
 

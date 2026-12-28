@@ -65,12 +65,27 @@ export interface ExtractedFile {
 }
 
 /** Extracts the files of a zip in R2, one at a time. The limits hold for what really comes out, not for what the zip says. */
-export async function* extractZip(
+export function extractZip(
     bucket: R2Bucket,
     key: string,
     size: number
 ): AsyncGenerator<ExtractedFile> {
-    const reader = new ZipReader(new R2Reader(bucket, key, size));
+    return extract(new R2Reader(bucket, key, size));
+}
+
+/** Extracts the files of a small zip that is in memory. Only the ones that are wanted, if that is given. */
+export function extractZipBytes(
+    bytes: Uint8Array<ArrayBuffer>,
+    isWanted?: (path: string) => boolean
+): AsyncGenerator<ExtractedFile> {
+    return extract(new Uint8ArrayReader(bytes), isWanted);
+}
+
+async function* extract(
+    source: Reader<unknown>,
+    isWanted: (path: string) => boolean = () => true
+): AsyncGenerator<ExtractedFile> {
+    const reader = new ZipReader(source);
     try {
         const entries: FileEntry[] = [];
         let count = 0;
@@ -80,7 +95,11 @@ export async function* extractZip(
             assertWithin('file_count', count);
             declaredSize += entry.uncompressedSize;
             assertWithin('expanded_size', declaredSize);
-            if (!entry.directory && !isClutter(entry.filename)) {
+            if (
+                !entry.directory &&
+                !isClutter(entry.filename) &&
+                isWanted(entry.filename)
+            ) {
                 entries.push(entry);
             }
         }

@@ -15,6 +15,11 @@ import { BlobWriter, Uint8ArrayReader, ZipReader } from '@zip.js/zip.js';
 import { log } from '@helloao/tools';
 import { InputTranslationMetadata } from '@helloao/tools/generation/common-types.js';
 import {
+    BSB_METADATA,
+    BSB_TRANSLATION_ID,
+    BSB_USFM_ZIP_URL,
+} from '@helloao/tools/sourcing/bsb.js';
+import {
     convertUsfmToUsx3,
     USFM_PREPROCESSING_VERSION,
     findBibleMultiConverterJar,
@@ -25,42 +30,13 @@ import { loadMetadataOverride } from './meta.js';
 
 const { exists, readFile } = fsExtra;
 
-/**
- * The URL of the zip file that contains the USFM files of the Berean Standard Bible.
- */
-export const BSB_USFM_ZIP_URL = 'https://bereanbible.com/bsb_usfm.zip';
-
-/**
- * The ID of the Berean Standard Bible in the API.
- */
-export const BSB_TRANSLATION_ID = 'BSB';
+export { BSB_METADATA, BSB_TRANSLATION_ID, BSB_USFM_ZIP_URL };
 
 /**
  * The name of the file that is written into the BSB translation directory.
  * It records the URL and SHA-256 hash of the downloaded zip so that unchanged downloads can be skipped.
  */
 export const BSB_MARKER_FILE = 'bsb.txt';
-
-/**
- * The metadata that is used for the BSB when the meta directory doesn't have a BSB.json file.
- */
-export const BSB_METADATA: InputTranslationMetadata = {
-    id: BSB_TRANSLATION_ID,
-    name: 'Berean Standard Bible',
-    direction: 'ltr',
-    englishName: 'Berean Standard Bible',
-    language: 'eng',
-    licenseUrl: 'https://berean.bible/',
-    shortName: 'BSB',
-    website: 'https://berean.bible/',
-    license: {
-        attribution: 'not-required',
-        commercialUse: 'allowed',
-        derivatives: 'allowed',
-        copyleft: false,
-        publicDomain: true,
-    },
-};
 
 /**
  * The options for fetching the BSB.

@@ -16,5 +16,6 @@ export interface Principal {
     readonly tokenId: TokenId | null;
     /** The name of the token or MCP client, or null for people who are signed in. */
     readonly clientName: string | null;
-    readonly via: Exclude<AuditVia, 'system'>;
+    /** `system` is for what the publisher does on its own on behalf of a user. */
+    readonly via: AuditVia;
 }

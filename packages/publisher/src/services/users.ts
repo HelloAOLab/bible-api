@@ -12,7 +12,7 @@ export interface Me {
     displayName: string | null;
     email: string | null;
     isAdmin: boolean;
-    via: Principal['via'];
+    via: Exclude<Principal['via'], 'system'>;
     scopes: Scope[];
     /** The groups that the token is limited to, or null if it isn't limited. */
     tokenGroupIds: GroupId[] | null;
@@ -22,7 +22,10 @@ export interface Me {
 export async function getMe(ctx: ServiceContext): Promise<Me> {
     const { principal, db } = ctx;
     authorize(principal, 'self.read');
-    const { userId, memberships } = principal;
+    const { userId, memberships, via } = principal;
+    if (via === 'system') {
+        throw new PublisherError({ code: 'forbidden' });
+    }
     // These don't depend on each other, so run them at the same time.
     const [[profile], emails, memberOf] = await Promise.all([
         db
@@ -41,7 +44,7 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
         displayName: profile?.displayName ?? null,
         email: emails.get(userId)?.email ?? null,
         isAdmin: principal.isAdmin,
-        via: principal.via,
+        via,
         scopes: [...principal.scopes],
         tokenGroupIds: principal.tokenGroupIds && [...principal.tokenGroupIds],
         groups: memberOf.flatMap((group) => {

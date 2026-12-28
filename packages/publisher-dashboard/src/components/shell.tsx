@@ -115,6 +115,12 @@ function Header({ me }: { me: Me | undefined }) {
                         >
                             Translations
                         </NavLink>
+                        <NavLink
+                            to="/updates"
+                            activeOptions={{ includeSearch: false }}
+                        >
+                            Updates
+                        </NavLink>
                         <NavLink to="/approvals">Approvals</NavLink>
                         {me?.isAdmin && (
                             <>

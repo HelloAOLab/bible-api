@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -50,6 +51,8 @@ export async function startLocalSite() {
         string,
         { text: string; hash: string }
     >();
+    /** What other websites have, by address. */
+    const websites = new Map<string, string | Uint8Array<ArrayBuffer>>();
     /** The invites. */
     const emails: { to: string; text: string }[] = [];
 
@@ -84,6 +87,10 @@ export async function startLocalSite() {
         }
         if (hostname === '127.0.0.1' || hostname === 'localhost') {
             return await realFetch(request);
+        }
+        const website = websites.get(request.url);
+        if (website !== undefined) {
+            return new Response(website);
         }
         return new Response(`Unexpected request to ${request.url}`, {
             status: 502,
@@ -133,6 +140,11 @@ export async function startLocalSite() {
         emails,
         published,
         privatelyPublished,
+        websites,
+        /** Does what otherwise happens at certain times. */
+        async runSchedule(cron: string) {
+            await server.getWorker().scheduled({ cron });
+        },
         signUp: supabase.signUp,
         confirmations: supabase.confirmations,
         /** Turns the address in an email into the one that the tests use. */
@@ -421,4 +433,14 @@ async function respondAsS3(
         default:
             return new Response(null, { status: 405 });
     }
+}
+
+/** Makes a zip file with one text file. */
+export async function zip(
+    name: string,
+    text: string
+): Promise<Uint8Array<ArrayBuffer>> {
+    const writer = new ZipWriter(new Uint8ArrayWriter());
+    await writer.add(name, new TextReader(text));
+    return await writer.close();
 }

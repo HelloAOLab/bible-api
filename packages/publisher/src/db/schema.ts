@@ -34,6 +34,13 @@ import type {
 } from '../ids.js';
 import type { ParsedBook, Report } from '../imports/report.js';
 import { PUBLISH_TARGETS } from '../targets.js';
+import {
+    REVIEW_REASONS,
+    UPDATE_MODES,
+    UPSTREAM_PROVIDERS,
+    type UpstreamContents,
+    type UpstreamDetails,
+} from '../upstreams/types.js';
 
 /**
  * The control plane's tables. Run `pnpm db:generate` after changing them.
@@ -117,6 +124,20 @@ export const jobState = pgEnum('job_state', [
     'queued',
     'running',
     'succeeded',
+    'failed',
+]);
+/** Where translations are downloaded from. See design decision 16. */
+export const upstreamProvider = pgEnum('upstream_provider', UPSTREAM_PROVIDERS);
+export const updateMode = pgEnum('update_mode', UPDATE_MODES);
+export const reviewReason = pgEnum('review_reason', REVIEW_REASONS);
+export const upstreamState = pgEnum('upstream_state', [
+    /** Nothing is going on. */
+    'idle',
+    /** An update was downloaded, and is being imported. */
+    'importing',
+    /** An update is ready, and someone has to look at it. */
+    'waiting',
+    'publishing',
     'failed',
 ]);
 export const auditVia = pgEnum('audit_via', ['web', 'api', 'mcp', 'system']);
@@ -638,6 +659,107 @@ export const auditLog = pgTable(
     (t) => [
         index('audit_log_group_id_idx').on(t.groupId, t.id),
         index('audit_log_target_idx').on(t.target, t.id),
+        appOnly(),
+    ]
+);
+
+// The websites that translations come from, and what they have. See design decision 16.
+
+export const upstreamProviders = pgTable(
+    'upstream_providers',
+    {
+        provider: upstreamProvider('provider').primaryKey(),
+        /** When its list of translations was downloaded. */
+        refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
+        /** Why that failed the last time. */
+        error: text('error'),
+        /** The group that gets drafts of translations that are new there. Null if nobody wants them. */
+        newGroupId: uuid('new_group_id')
+            .$type<GroupId>()
+            .references(() => groups.id),
+        /** Who chose that. The drafts are created on their behalf. */
+        newUserId: uuid('new_user_id')
+            .$type<UserId>()
+            .references(() => profiles.userId),
+        /** What was there before this isn't new. */
+        newSince: timestamp('new_since', { withTimezone: true }),
+    },
+    () => [appOnly()]
+);
+
+export const upstreamTranslations = pgTable(
+    'upstream_translations',
+    {
+        provider: upstreamProvider('provider').notNull(),
+        /** The ID that the provider uses. */
+        sourceId: text('source_id').notNull(),
+        /** The ID that it has in the API. */
+        translationId: text('translation_id').notNull(),
+        name: text('name').notNull(),
+        language: text('language').notNull(),
+        website: text('website').notNull(),
+        /** Changes whenever it might have a new version. */
+        fingerprint: text('fingerprint').notNull(),
+        details: jsonb('details').$type<UpstreamDetails>().notNull(),
+        firstSeenAt: timestamp('first_seen_at', { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+        /** When it had disappeared from the provider's list. */
+        goneAt: timestamp('gone_at', { withTimezone: true }),
+    },
+    (t) => [
+        primaryKey({ columns: [t.provider, t.sourceId] }),
+        index('upstream_translations_translation_id_idx').on(t.translationId),
+        appOnly(),
+    ]
+);
+
+/** The resources that are kept up to date with a provider. */
+export const resourceUpstreams = pgTable(
+    'resource_upstreams',
+    {
+        ...resourceColumns(),
+        provider: upstreamProvider('provider').notNull(),
+        sourceId: text('source_id').notNull(),
+        mode: updateMode('mode').notNull(),
+        /** Updates are made on their behalf, so they stop once this person can't change the resource any more. */
+        userId: uuid('user_id')
+            .$type<UserId>()
+            .notNull()
+            .references(() => profiles.userId),
+        state: upstreamState('state').notNull().default('idle'),
+        /** What went wrong. */
+        error: text('error'),
+        /** The fingerprint of the version that was downloaded last. Null if it has to be downloaded again. */
+        seenFingerprint: text('seen_fingerprint'),
+        /** What the provider had when the resource was last up to date with it. Everything else was changed here. */
+        base: jsonb('base').$type<UpstreamContents>(),
+        /** The revision that `base` came with. */
+        baseRevisionId: uuid('base_revision_id')
+            .$type<RevisionId>()
+            .references(() => revisions.id),
+        /** The same for the update that isn't live yet. */
+        pending: jsonb('pending').$type<UpstreamContents>(),
+        pendingRevisionId: uuid('pending_revision_id')
+            .$type<RevisionId>()
+            .references(() => revisions.id),
+        /** The revision that was live when the update was made. */
+        pendingFrom: uuid('pending_from')
+            .$type<RevisionId>()
+            .references(() => revisions.id),
+        /** Why the update isn't published automatically. */
+        reasons: reviewReason('reasons').array().notNull().default([]),
+        checkedAt: timestamp('checked_at', { withTimezone: true }),
+        createdAt: createdAt(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.kind, t.resourceId] }),
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        index('resource_upstreams_source_idx').on(t.provider, t.sourceId),
+        index('resource_upstreams_state_idx').on(t.state),
         appOnly(),
     ]
 );

@@ -14,6 +14,7 @@ import {
     createUser,
     db,
     fakes,
+    mockUpdates,
     newTranslationId,
     signUp,
     useFakeServices,
@@ -445,6 +446,67 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             action: 'publication.remove',
         };
     },
+    async connectResourceUpstream() {
+        const { change, source } = await createConnected();
+        return {
+            ...change,
+            body: { ...source, mode: 'off' },
+            action: 'upstream.connect',
+        };
+    },
+    async disconnectResourceUpstream() {
+        const { change } = await createConnected();
+        return { ...change, action: 'upstream.disconnect' };
+    },
+    async checkResourceUpstream() {
+        await mockUpdates();
+        const { change } = await createConnected();
+        return {
+            ...change,
+            path: `${change.path}/check`,
+            action: 'upstream.check',
+        };
+    },
+    async dismissResourceUpdate() {
+        const { change } = await createConnected();
+        return {
+            ...change,
+            path: `${change.path}/dismiss`,
+            action: 'upstream.dismiss',
+        };
+    },
+    async connectMatchingUpstreams() {
+        const { groupId } = await createTestGroup();
+        return {
+            user: await createUser({ admin: true }),
+            path: '/v1/upstreams/connect',
+            body: { groupId, mode: 'review' },
+            action: 'upstream.connect_all',
+            groupId,
+            target: `group/${groupId}`,
+        };
+    },
+    async refreshUpstreams() {
+        await mockUpdates();
+        return {
+            user: await createUser({ admin: true }),
+            path: '/v1/upstreams/refresh',
+            action: 'upstream.refresh',
+            groupId: null,
+            target: 'upstream/all',
+        };
+    },
+    async configureUpstreamProvider() {
+        const { groupId } = await createTestGroup();
+        return {
+            user: await createUser({ admin: true }),
+            path: '/v1/upstreams/providers/bsb',
+            body: { newGroupId: groupId },
+            action: 'upstream.configure',
+            groupId,
+            target: 'upstream/bsb',
+        };
+    },
     async rebuildDestination() {
         return {
             user: await createUser({ admin: true }),
@@ -460,6 +522,24 @@ const filesOf = (id: string) => ({
     'metadata.json': metadataFile(id),
     'GEN.usfm': usfm('GEN'),
 });
+
+/** A translation that is kept up to date. */
+async function createConnected() {
+    const { groupId, editor } = await createTestGroup();
+    const { id, path } = await createTestResource(groupId, editor);
+    const source = { provider: 'ebible', sourceId: `audit-${id}` };
+    await client`insert into resource_upstreams (kind, resource_id, provider, source_id, mode, user_id)
+        values ('translation', ${id}, 'ebible', ${source.sourceId}, 'review', ${editor.userId})`;
+    return {
+        source,
+        change: {
+            user: editor,
+            path: `${path}/upstream`,
+            groupId,
+            target: `translation/${id}`,
+        },
+    };
+}
 
 async function createApproval() {
     const t = await createTranslation();

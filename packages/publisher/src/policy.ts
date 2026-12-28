@@ -36,6 +36,7 @@ export type Action =
     | 'audit.read_all'
     | 'admin.read'
     | 'admin.grant'
+    | 'upstream.manage'
     | 'system.sync';
 
 /**
@@ -86,6 +87,7 @@ export const MATRIX = {
     'audit.read_all': ADMINS,
     'admin.read': ADMINS,
     'admin.grant': ADMINS,
+    'upstream.manage': ADMINS,
     'system.sync': ADMINS,
 } as const satisfies Record<Action, Record<Role, Rule>>;
 
@@ -144,6 +146,8 @@ export const REQUIREMENTS = {
     'audit.read_all': { scope: 'admin', area: 'platform' },
     'admin.read': { scope: 'admin', area: 'platform' },
     'admin.grant': { scope: 'admin', area: 'platform' },
+    /** What all translations are updated from. */
+    'upstream.manage': { scope: 'admin', area: 'platform' },
     /** What the CLI does when it publishes to the same destination. */
     'system.sync': { scope: 'admin', area: 'platform' },
 } as const satisfies Record<Action, Requirement>;

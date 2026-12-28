@@ -4,6 +4,7 @@ import { defineTool, type ToolDefinition } from '../tool.js';
 import { groupTools } from './groups.js';
 import { resourceTools } from './resources.js';
 import { revisionTools } from './revisions.js';
+import { upstreamTools } from './upstreams.js';
 import { sourceTools } from './sources.js';
 
 export const TOOLS: readonly ToolDefinition[] = [
@@ -11,6 +12,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     ...resourceTools,
     ...revisionTools,
     ...sourceTools,
+    ...upstreamTools,
     defineTool({
         name: 'get_guide',
         title: 'Read a guide',

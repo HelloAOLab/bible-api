@@ -57,6 +57,7 @@ export type PublisherErrorInfo =
     | { code: 'live_revision_unknown' }
     | { code: 'destination_busy' }
     | { code: 'destination_not_synced'; target: PublishTarget }
+    | { code: 'update_in_progress' }
     | { code: 'rate_limited' }
     | { code: 'internal' }
     | { code: 'auth_unavailable' };
@@ -178,6 +179,8 @@ export function errorMessage(info: PublisherErrorInfo): string {
             return 'The lists of available resources are being rebuilt. Try again in a minute.';
         case 'destination_not_synced':
             return `The bucket of the ${TARGET_NAMES[info.target]} already has an API that the publisher doesn't know, so its lists would lose everything in it. Run the CLI's sync with the publisher in its config first.`;
+        case 'update_in_progress':
+            return 'An update is being imported or published right now. Try again in a few minutes.';
         case 'rate_limited':
             return 'Too many requests. Try again in a minute.';
         case 'internal':
@@ -238,6 +241,7 @@ export const HTTP_STATUS = {
     private_target_required: 422,
     private_only: 409,
     live_revision_unknown: 409,
+    update_in_progress: 409,
     rate_limited: 429,
     internal: 500,
     uploads_unavailable: 503,

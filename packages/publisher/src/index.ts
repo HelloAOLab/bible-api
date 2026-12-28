@@ -7,6 +7,7 @@ import { publisherUrlFor } from './publisher-url.js';
 
 export { ImportRevision } from './workflows/import-revision.js';
 export { PublishRevision } from './workflows/publish-revision.js';
+export { UpdateUpstreams } from './workflows/update-upstreams.js';
 
 const app = createApp();
 registerAuthorizePage(app);

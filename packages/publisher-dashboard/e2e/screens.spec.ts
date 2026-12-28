@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { zip } from './local-site.js';
 import {
     book,
     chooseApis,
@@ -127,6 +128,9 @@ test('every screen can be used by people with disabilities', async ({
     });
     await checkScreen();
     await check('/approvals', 'Approvals');
+    await check('/updates', 'Updates');
+    await check('/updates/available', 'Updates');
+    await check('/updates/settings', 'Updates');
     await check(`/resources/translation/${id}`, id);
     await check(`/resources/translation/${id}/settings`, `Settings of ${id}`);
     await check(
@@ -317,6 +321,108 @@ test('an admin approves a new translation, and revokes it later', async ({
     await expect(
         page.getByText(`https://api.test/api/${id}/books.json`)
     ).toBeVisible({ timeout: 60_000 });
+});
+
+test('a translation is added from eBible, and kept up to date', async ({
+    page,
+    local,
+}) => {
+    const admin = await createAdmin(local, `admin-${newId()}@example.org`);
+    const group = `Updates ${newId()}`.replace('_', ' ');
+    await createGroup(local, group, admin);
+    const id = newId();
+    const code = id.slice(4);
+    const ebible = 'https://ebible.org/Scriptures';
+    const putAtEBible = async (version: number, chapters: string[]) => {
+        local.websites.set(
+            `${ebible}/translations.csv`,
+            `languageCode,translationId,title,shortTitle,Redistributable,Copyright,FCBHID,textDirection,UpdateDate\neng,${code},At eBible,At eBible,True,public domain,XXX${code},ltr,${version}`
+        );
+        local.websites.set(`${ebible}/details.php?id=${code}`, '<p>');
+        local.websites.set(
+            `${ebible}/${code}_usfm.zip`,
+            await zip(
+                'GEN.usfm',
+                `\\id GEN\n\\h Genesis\n${chapters.map((text, i) => `\\c ${i + 1}\n\\p\n\\v 1 ${text}\n`).join('')}`
+            )
+        );
+    };
+    /** Updates are settled every few minutes, which would take too long here. */
+    const expectSoon = async (text: string | RegExp) => {
+        await expect(async () => {
+            await local.runSchedule('*/5 * * * *');
+            await page.reload();
+            await expect(page.getByText(text).first()).toBeVisible({
+                timeout: 1500,
+            });
+        }).toPass({ timeout: 60_000 });
+    };
+
+    await putAtEBible(1, ['In the beginning', 'Thus the heavens']);
+    await signIn(page, admin);
+    await page.goto('/updates/settings');
+    await page.getByRole('button', { name: 'Check everything' }).click();
+    await expect(page.getByText('It has started.')).toBeVisible();
+    await page.getByRole('link', { name: 'Not here yet' }).click();
+    await expectSoon('At eBible');
+    await checkAccessibility(page);
+    await page.getByRole('link', { name: `Add ${id}` }).click();
+    await expect(page.getByLabel('ID', { exact: true })).toHaveValue(id);
+    await page.getByLabel('Group').selectOption(group);
+    await chooseApis(page);
+    await page.getByRole('button', { name: 'Create translation' }).click();
+    await expect(
+        page.getByRole('heading', { name: id, level: 1 })
+    ).toBeVisible();
+    await expectSoon('Up to date');
+    await page.getByRole('link', { name: 'Publish version 1' }).click();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+
+    // A chapter is gone, so it waits even though small updates don't have to.
+    await page.goto(`/resources/translation/${id}`);
+    await page
+        .getByLabel('When it changes there')
+        .selectOption('Publish small updates automatically');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await putAtEBible(2, ['At first']);
+    await page.getByRole('button', { name: 'Check now' }).click();
+    await expectSoon('An update is waiting');
+    await expect(page.getByText(/many verses are missing/)).toBeVisible();
+    await checkAccessibility(page);
+    await page.getByRole('link', { name: 'Updates', exact: true }).click();
+    await expect(page.getByRole('row', { name: id })).toContainText(
+        'many verses are missing'
+    );
+    await checkAccessibility(page);
+    await page.getByRole('link', { name: `Changes of ${id}` }).click();
+    await expect(page.locator('ins')).toContainText('At first');
+
+    await page.goto(`/resources/translation/${id}`);
+    await page.getByRole('button', { name: 'Skip this update' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Skip this update' })
+        .click();
+    await expect(page.getByText('Up to date')).toBeVisible();
+
+    await putAtEBible(3, ['At first', 'Thus the heavens']);
+    await page.getByRole('button', { name: 'Check now' }).click();
+    await expect
+        .poll(
+            async () => {
+                await local.runSchedule('*/5 * * * *');
+                return local.published.get(`/api/${id}/GEN/1.json`)?.text;
+            },
+            { timeout: 60_000 }
+        )
+        .toContain('At first');
 });
 
 test('a private translation stays private until an admin agrees', async ({

@@ -2,7 +2,8 @@ import { env, exports } from 'cloudflare:workers';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, vi } from 'vitest';
+import { introspectWorkflow } from 'cloudflare:test';
+import { afterAll, beforeAll, onTestFinished, vi } from 'vitest';
 import {
     createSecret,
     hashSecret,
@@ -26,6 +27,7 @@ import {
     type TokenId,
     type UserId,
 } from '../../src/ids.js';
+import { UPSTREAM_PROVIDERS } from '../../src/upstreams/types.js';
 
 // Spec files run at the same time and share the database, so each one publishes to its own destination.
 Object.assign(env, {
@@ -421,4 +423,20 @@ export async function api<T = unknown>(
         body: json as T,
         code: (json as { error?: { code?: string } } | null)?.error?.code,
     };
+}
+
+/** Starts looking for updates in name only. The database has the translations of other spec files too. */
+export async function mockUpdates() {
+    const workflow = await introspectWorkflow(env.UPDATE_WORKFLOW);
+    onTestFinished(() => workflow.dispose());
+    await workflow.modifyAll(async (m) => {
+        for (const name of [
+            'pull',
+            ...UPSTREAM_PROVIDERS.map((p) => `catalog:${p}`),
+        ]) {
+            await m.mockStepResult({ name }, null);
+        }
+        await m.mockStepResult({ name: 'drafts' }, 0);
+        await m.mockStepResult({ name: 'list-due' }, []);
+    });
 }

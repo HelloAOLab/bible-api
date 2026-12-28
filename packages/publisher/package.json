@@ -12,7 +12,8 @@
         "./metadata-schema.js": "./src/imports/metadata-schema.ts",
         "./paths.js": "./src/imports/paths.ts",
         "./policy.js": "./src/policy.ts",
-        "./targets.js": "./src/targets.ts"
+        "./targets.js": "./src/targets.ts",
+        "./upstreams.js": "./src/upstreams/types.ts"
     },
     "scripts": {
         "build:dashboard": "pnpm --dir ../publisher-dashboard build",

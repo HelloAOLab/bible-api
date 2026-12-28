@@ -7,9 +7,11 @@ const MAX_REDIRECTS = 5;
  * Downloads from a URL that a user gave. Every redirect is checked as well.
  * The caller has to limit how much it reads, and gets a TimeoutError if that takes too long.
  */
-export async function fetchPublicUrl(
-    input: string
-): Promise<{ url: URL; body: ReadableStream<Uint8Array> }> {
+export async function fetchPublicUrl(input: string): Promise<{
+    url: URL;
+    headers: Headers;
+    body: ReadableStream<Uint8Array>;
+}> {
     const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     let url = checkUrl(input);
     for (let i = 0; i <= MAX_REDIRECTS; i++) {
@@ -34,6 +36,7 @@ export async function fetchPublicUrl(
         }
         return {
             url,
+            headers: response.headers,
             body: response.body as ReadableStream<Uint8Array>,
         };
     }

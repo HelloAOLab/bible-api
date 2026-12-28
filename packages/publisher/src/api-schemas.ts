@@ -21,6 +21,10 @@ import {
     sourcesVisibility,
     sourceVersions,
     tokenScope,
+    reviewReason,
+    updateMode,
+    upstreamProvider,
+    upstreamState,
 } from './db/schema.js';
 import { HTTP_STATUS, type ErrorCode } from './errors.js';
 import {
@@ -504,6 +508,126 @@ const comparison = {
         .nullable()
         .openapi({ description: 'The revision that it is compared with' }),
 };
+
+export const UpstreamProviderSchema = z
+    .enum(upstreamProvider.enumValues)
+    .openapi({
+        description: 'The website that it comes from. "bsb" is bereanbible.com',
+    });
+
+const updateModeSchema = z.enum(updateMode.enumValues).openapi({
+    description:
+        '"review": someone has to publish each update. "publish": it is published unless something looks wrong. "off": none',
+});
+const sourceId = z.string().min(1).max(100).openapi({
+    description: 'The ID that the source uses',
+    example: 'engwebp',
+});
+
+export const ConnectUpstreamSchema = z
+    .strictObject({
+        provider: UpstreamProviderSchema,
+        sourceId,
+        mode: updateModeSchema,
+    })
+    .openapi('ConnectUpstream');
+
+export const UpstreamStateSchema = z.enum(upstreamState.enumValues).openapi({
+    description:
+        '"importing" and "publishing" are updates that are on their way, and "waiting" is one that someone has to look at',
+});
+
+export const UpstreamSchema = z
+    .object({
+        provider: UpstreamProviderSchema,
+        sourceId,
+        name: z.string().nullable(),
+        website: z.string().nullable(),
+        mode: updateModeSchema,
+        state: UpstreamStateSchema,
+        error: z.string().nullable().openapi({
+            description: 'What went wrong, if the state is "failed"',
+        }),
+        reasons: z.array(z.enum(reviewReason.enumValues)).openapi({
+            description: 'Why the update was not published automatically',
+        }),
+        pendingRevisionId: RevisionIdSchema.nullable().openapi({
+            description: 'The revision with the update',
+        }),
+        checkedAt: timestamp.nullable().openapi({
+            description: 'When something was downloaded the last time',
+        }),
+        goneAt: timestamp.nullable().openapi({
+            description: 'Since when the source does not have it any more',
+        }),
+    })
+    .openapi('Upstream');
+
+export const UpstreamDetailsSchema = z
+    .object({
+        upstream: orNull(UpstreamSchema),
+        suggestions: z
+            .array(
+                z.object({
+                    provider: UpstreamProviderSchema,
+                    sourceId,
+                    name: z.string(),
+                    website: z.string(),
+                })
+            )
+            .openapi({
+                description: 'Sources that have a translation with this ID',
+            }),
+    })
+    .openapi('UpstreamDetails');
+
+export const ConnectedResourceSchema = UpstreamSchema.extend({
+    kind: ResourceKindSchema,
+    id: ResourceIdSchema,
+    groupId: GroupIdSchema,
+}).openapi('ConnectedResource');
+
+export const UpstreamTranslationSchema = z
+    .object({
+        provider: UpstreamProviderSchema,
+        sourceId,
+        translationId: z.string().openapi({
+            description: 'The ID that it has in the API, if it is there',
+        }),
+        name: z.string(),
+        language: z.string(),
+        website: z.string(),
+        redistributable: z.boolean().openapi({
+            description: 'Whether the source lets others share it',
+        }),
+        firstSeenAt: timestamp,
+    })
+    .openapi('UpstreamTranslation');
+
+export const ProviderSchema = z
+    .object({
+        provider: UpstreamProviderSchema,
+        translationCount: size,
+        refreshedAt: timestamp.nullable().openapi({
+            description: 'When its list of translations was loaded',
+        }),
+        error: z.string().nullable().openapi({
+            description: 'Why that failed the last time',
+        }),
+        newGroupId: GroupIdSchema.nullable().openapi({
+            description:
+                'The group that gets drafts of translations that are new there',
+        }),
+    })
+    .openapi('UpstreamProvider');
+
+export const ConfigureProviderSchema = z
+    .strictObject({ newGroupId: GroupIdSchema.nullable() })
+    .openapi('ConfigureUpstreamProvider');
+
+export const ConnectMatchingSchema = z
+    .strictObject({ groupId: GroupIdSchema, mode: updateModeSchema })
+    .openapi('ConnectMatching');
 
 export const RevisionDiffSchema = z
     .object({

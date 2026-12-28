@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import {
     jobs,
@@ -15,7 +15,12 @@ import { parseFilePath } from '../imports/paths.js';
 import type { RevisionId } from '../ids.js';
 import { LIMITS, UPLOAD_URL_LIFETIME_S } from '../limits.js';
 import { authorizeFor } from '../policy.js';
-import { limitBytes, putStream, readAll } from '../storage/streams.js';
+import {
+    limitBytes,
+    mapConcurrently,
+    putStream,
+    readAll,
+} from '../storage/streams.js';
 import {
     deleteObjects,
     listUploads,
@@ -256,20 +261,33 @@ async function addFiles(
     ctx: ServiceContext,
     revisionId: RevisionId,
     files: readonly NewFile[],
-    details: Record<string, unknown>
+    details: Record<string, unknown>,
+    removed: readonly string[] = []
 ) {
     await changeRevision(ctx, revisionId, details, async (tx) => {
-        await tx
-            .insert(revisionFiles)
-            .values(files.map((file) => ({ revisionId, ...file })))
-            .onConflictDoUpdate({
-                target: [revisionFiles.revisionId, revisionFiles.path],
-                set: {
-                    uploadKey: sql`excluded.upload_key`,
-                    sha256: null,
-                    size: sql`excluded.size`,
-                },
-            });
+        if (removed.length > 0) {
+            await tx
+                .delete(revisionFiles)
+                .where(
+                    and(
+                        eq(revisionFiles.revisionId, revisionId),
+                        inArray(revisionFiles.path, [...removed])
+                    )
+                );
+        }
+        if (files.length > 0) {
+            await tx
+                .insert(revisionFiles)
+                .values(files.map((file) => ({ revisionId, ...file })))
+                .onConflictDoUpdate({
+                    target: [revisionFiles.revisionId, revisionFiles.path],
+                    set: {
+                        uploadKey: sql`excluded.upload_key`,
+                        sha256: null,
+                        size: sql`excluded.size`,
+                    },
+                });
+        }
         const [total] = await tx
             .select({
                 count: sql<number>`count(*)::int`,
@@ -312,6 +330,45 @@ export async function putRevisionFile(
         await addFiles(ctx, revisionId, [{ ...file, uploadKey }], file);
     });
     return file;
+}
+
+/** Changes many files at once. Used for automatic updates, which have all of them in memory. */
+export async function changeRevisionFiles(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    changes: {
+        added: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
+        removed: readonly string[];
+    }
+): Promise<void> {
+    await assertCanUpload(ctx, revisionId);
+    await withCleanup(ctx, async (created) => {
+        const files = await mapConcurrently(
+            [...changes.added],
+            4,
+            async ([input, bytes]): Promise<NewFile> => {
+                const path = parseFilePath(input);
+                const size = bytes.byteLength;
+                if (size > LIMITS.file_size) {
+                    throw new PublisherError({
+                        code: 'limit_exceeded',
+                        limit: 'file_size',
+                    });
+                }
+                const uploadKey = newUploadKey(revisionId);
+                created.push(uploadKey);
+                await ctx.staging.put(uploadKey, bytes);
+                return { path, size, uploadKey };
+            }
+        );
+        await addFiles(
+            ctx,
+            revisionId,
+            files,
+            { files: files.length, removed: changes.removed.length },
+            changes.removed
+        );
+    });
 }
 
 /** Reads a file of a revision that hasn't been submitted yet. Afterwards, its files are the ones of the source version. */

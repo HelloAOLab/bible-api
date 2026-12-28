@@ -37,6 +37,7 @@ import {
     targetOptions,
 } from '../components/targets.js';
 import { StatusBadge } from './resources.js';
+import { Upstream } from './updates.js';
 
 type Resource = Schemas['Resource'];
 type Key = Pick<Resource, 'kind' | 'id'>;
@@ -235,7 +236,20 @@ export function ResourcePage({ kind, id }: Key) {
                     )}
                     <Addresses resource={resource} />
                     {isMember ? (
-                        <Versions resource={resource} canChange={canChange} />
+                        <>
+                            {resource.kind === 'translation' &&
+                                resource.origin === 'publisher' &&
+                                resource.status !== 'deleted' && (
+                                    <Upstream
+                                        resource={resource}
+                                        canChange={canChange}
+                                    />
+                                )}
+                            <Versions
+                                resource={resource}
+                                canChange={canChange}
+                            />
+                        </>
                     ) : (
                         <p>Only the members of its group can see more.</p>
                     )}

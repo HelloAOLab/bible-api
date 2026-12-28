@@ -584,6 +584,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/resources/{kind}/{id}/upstream': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** See where a translation gets its updates from */
+        get: operations['getResourceUpstream'];
+        /**
+         * Keep a translation up to date with a source
+         * @description The source is checked every night. Changes that were made here are kept, unless the source has changed the same files. Updates are made on behalf of the user who has set this last.
+         */
+        put: operations['connectResourceUpstream'];
+        post?: never;
+        /** Stop updating a translation. Its revisions stay */
+        delete: operations['disconnectResourceUpstream'];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/upstream/check': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look for an update now, instead of in the next night */
+        post: operations['checkResourceUpstream'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/resources/{kind}/{id}/upstream/dismiss': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide against an update
+         * @description The next one is only made once the source has changed again.
+         */
+        post: operations['dismissResourceUpdate'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/v1/revisions/{revisionId}': {
         parameters: {
             query?: never;
@@ -860,6 +919,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/v1/upstreams': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the translations of your groups that get updates */
+        get: operations['listUpstreams'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/upstreams/connect': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect the published translations of a group with their sources (admins only)
+         * @description Only the ones that have the ID and the website that a source has, and that are not connected yet.
+         */
+        post: operations['connectMatchingUpstreams'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/upstreams/providers': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the sources (admins only) */
+        get: operations['listUpstreamProviders'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/upstreams/providers/{provider}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose the group that gets drafts of what is new at a source (admins only) */
+        put: operations['configureUpstreamProvider'];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/upstreams/refresh': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look for updates of everything now, instead of in the next night (admins only) */
+        post: operations['refreshUpstreams'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/v1/upstreams/translations': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the translations that the sources have */
+        get: operations['listUpstreamTranslations'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1022,6 +1186,16 @@ export interface components {
             /** @description The APIs that can be published to */
             targets: ('free' | 'private')[];
         };
+        ConfigureUpstreamProvider: {
+            /** Format: uuid */
+            newGroupId: string | null;
+        };
+        ConnectedResource: components['schemas']['Upstream'] & {
+            /** Format: uuid */
+            groupId: string;
+            id: string;
+            kind: components['schemas']['ResourceKind'];
+        };
         Connection: {
             clientName: string;
             /** Format: date-time */
@@ -1029,6 +1203,32 @@ export interface components {
             groupIds: string[] | null;
             id: string;
             scopes: components['schemas']['Scope'][];
+        };
+        ConnectMatching: {
+            /** Format: uuid */
+            groupId: string;
+            /**
+             * @description "review": someone has to publish each update. "publish": it is published unless something looks wrong. "off": none
+             * @enum {string}
+             */
+            mode: 'off' | 'review' | 'publish';
+        };
+        ConnectUpstream: {
+            /**
+             * @description "review": someone has to publish each update. "publish": it is published unless something looks wrong. "off": none
+             * @enum {string}
+             */
+            mode: 'off' | 'review' | 'publish';
+            /**
+             * @description The website that it comes from. "bsb" is bereanbible.com
+             * @enum {string}
+             */
+            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            /**
+             * @description The ID that the source uses
+             * @example engwebp
+             */
+            sourceId: string;
         };
         CreatedInvite: {
             /**
@@ -1145,6 +1345,7 @@ export interface components {
                     | 'private_target_required'
                     | 'private_only'
                     | 'live_revision_unknown'
+                    | 'update_in_progress'
                     | 'rate_limited'
                     | 'internal'
                     | 'uploads_unavailable'
@@ -1172,7 +1373,8 @@ export interface components {
                     | 'file_count'
                     | 'source_file_count'
                     | 'download_size'
-                    | 'expanded_size';
+                    | 'expanded_size'
+                    | 'upstream_size';
                 message: string;
                 /** @description The missing files, for upload_missing */
                 paths?: string[];
@@ -1692,6 +1894,118 @@ export interface components {
                  */
                 url: string;
             }[];
+        };
+        Upstream: {
+            /**
+             * Format: date-time
+             * @description When something was downloaded the last time
+             */
+            checkedAt: string | null;
+            /** @description What went wrong, if the state is "failed" */
+            error: string | null;
+            /**
+             * Format: date-time
+             * @description Since when the source does not have it any more
+             */
+            goneAt: string | null;
+            /**
+             * @description "review": someone has to publish each update. "publish": it is published unless something looks wrong. "off": none
+             * @enum {string}
+             */
+            mode: 'off' | 'review' | 'publish';
+            name: string | null;
+            /**
+             * Format: uuid
+             * @description The revision with the update
+             */
+            pendingRevisionId: string | null;
+            /**
+             * @description The website that it comes from. "bsb" is bereanbible.com
+             * @enum {string}
+             */
+            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            /** @description Why the update was not published automatically */
+            reasons: (
+                | 'first'
+                | 'edited'
+                | 'conflict'
+                | 'license'
+                | 'removed'
+                | 'many_changes'
+                | 'warnings'
+                | 'approval'
+                | 'publish_failed'
+            )[];
+            /**
+             * @description The ID that the source uses
+             * @example engwebp
+             */
+            sourceId: string;
+            /**
+             * @description "importing" and "publishing" are updates that are on their way, and "waiting" is one that someone has to look at
+             * @enum {string}
+             */
+            state: 'idle' | 'importing' | 'waiting' | 'publishing' | 'failed';
+            website: string | null;
+        };
+        UpstreamDetails: {
+            /** @description Sources that have a translation with this ID */
+            suggestions: {
+                name: string;
+                /**
+                 * @description The website that it comes from. "bsb" is bereanbible.com
+                 * @enum {string}
+                 */
+                provider: 'bsb' | 'ebible' | 'fetch-bible';
+                /**
+                 * @description The ID that the source uses
+                 * @example engwebp
+                 */
+                sourceId: string;
+                website: string;
+            }[];
+            upstream: components['schemas']['Upstream'] | null;
+        };
+        UpstreamProvider: {
+            /** @description Why that failed the last time */
+            error: string | null;
+            /**
+             * Format: uuid
+             * @description The group that gets drafts of translations that are new there
+             */
+            newGroupId: string | null;
+            /**
+             * @description The website that it comes from. "bsb" is bereanbible.com
+             * @enum {string}
+             */
+            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            /**
+             * Format: date-time
+             * @description When its list of translations was loaded
+             */
+            refreshedAt: string | null;
+            translationCount: number;
+        };
+        UpstreamTranslation: {
+            /** Format: date-time */
+            firstSeenAt: string;
+            language: string;
+            name: string;
+            /**
+             * @description The website that it comes from. "bsb" is bereanbible.com
+             * @enum {string}
+             */
+            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            /** @description Whether the source lets others share it */
+            redistributable: boolean;
+            /**
+             * @description The ID that the source uses
+             * @example engwebp
+             */
+            sourceId: string;
+            /** @description The ID that it has in the API, if it is there */
+            translationId: string;
+            website: string;
         };
     };
     responses: never;
@@ -4784,6 +5098,380 @@ export interface operations {
             };
         };
     };
+    getResourceUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['UpstreamDetails'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    connectResourceUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ConnectUpstream'];
+            };
+        };
+        responses: {
+            /** @description The source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Upstream'];
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    disconnectResourceUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    checkResourceUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    dismissResourceUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components['schemas']['ResourceKind'];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     getRevision: {
         parameters: {
             query?: never;
@@ -6363,6 +7051,418 @@ export interface operations {
             };
             /** @description It does not exist */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listUpstreams: {
+        parameters: {
+            query?: {
+                /** @description The `next` of the previous page */
+                cursor?: string;
+                limit?: number;
+                /** @description The website that it comes from. "bsb" is bereanbible.com */
+                provider?: 'bsb' | 'ebible' | 'fetch-bible';
+                /** @description "importing" and "publishing" are updates that are on their way, and "waiting" is one that someone has to look at */
+                state?:
+                    'idle' | 'importing' | 'waiting' | 'publishing' | 'failed';
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The translations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        next: string | null;
+                        upstreams: components['schemas']['ConnectedResource'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    connectMatchingUpstreams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ConnectMatching'];
+            };
+        };
+        responses: {
+            /** @description How many were connected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        connected: number;
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listUpstreamProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        providers: components['schemas']['UpstreamProvider'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    configureUpstreamProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The website that it comes from. "bsb" is bereanbible.com */
+                provider: 'bsb' | 'ebible' | 'fetch-bible';
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['ConfigureUpstreamProvider'];
+            };
+        };
+        responses: {
+            /** @description The sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        providers: components['schemas']['UpstreamProvider'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description It conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    refreshUpstreams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description The request is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    listUpstreamTranslations: {
+        parameters: {
+            query?: {
+                /** @description The `next` of the previous page */
+                cursor?: string;
+                limit?: number;
+                /** @description Only the ones that are not here yet */
+                missing?: 'true' | 'false';
+                /** @description The website that it comes from. "bsb" is bereanbible.com */
+                provider?: 'bsb' | 'ebible' | 'fetch-bible';
+                /** @description Part of the ID or name, or a language code */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The translations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        next: string | null;
+                        translations: components['schemas']['UpstreamTranslation'][];
+                    };
+                };
+            };
+            /** @description The credential is missing, expired, revoked or not valid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Not allowed for this user or token */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

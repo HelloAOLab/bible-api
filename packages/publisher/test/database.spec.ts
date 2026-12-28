@@ -29,12 +29,15 @@ const TABLES = [
     'pending_deletes',
     'profiles',
     'publications',
+    'resource_upstreams',
     'resources',
     'revision_files',
     'revisions',
     'source_blobs',
     'source_version_files',
     'source_versions',
+    'upstream_providers',
+    'upstream_translations',
 ];
 
 it('covers every table', async () => {
@@ -72,6 +75,13 @@ describe.each(['anon', 'authenticated'])('as the %s role', (role) => {
                 values (${url}, '/x', 'translation', ${id}, 1)`;
             await client`insert into publications (destination, kind, resource_id, sha256, generator_version, files, merged)
                 values (${url}, 'translation', ${id}, '', '', '{}', '{}')`;
+            // The tests of updates leave these alone.
+            await client`insert into upstream_providers (provider) values ('bsb') on conflict do nothing`;
+            await client`insert into upstream_translations
+                (provider, source_id, translation_id, name, language, website, fingerprint, details, gone_at)
+                values ('ebible', ${`audit-${id}`}, ${id}, '', '', '', '', '{}', now())`;
+            await client`insert into resource_upstreams (kind, resource_id, provider, source_id, mode, user_id)
+                values ('translation', ${id}, 'ebible', ${`audit-${id}`}, 'off', ${requester.userId})`;
             const open = await newRevision(
                 translation.editor,
                 translation.path

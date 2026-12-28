@@ -34,7 +34,13 @@
     "limits": { "cpu_ms": 300000, "subrequests": 100000 },
     "triggers": {
         // Lost jobs, the merged files, the nightly export, and the garbage collection. See src/maintenance/scheduled.ts.
-        "crons": ["*/5 * * * *", "23 * * * *", "47 2 * * *", "17 3 * * *"],
+        "crons": [
+            "*/5 * * * *",
+            "23 * * * *",
+            "47 2 * * *",
+            "17 3 * * *",
+            "37 4 * * *",
+        ],
     },
     "workflows": [
         {
@@ -46,6 +52,11 @@
             "binding": "PUBLISH_WORKFLOW",
             "name": "fubapi-publisher-staging-publish",
             "class_name": "PublishRevision",
+        },
+        {
+            "binding": "UPDATE_WORKFLOW",
+            "name": "fubapi-publisher-staging-update",
+            "class_name": "UpdateUpstreams",
         },
     ],
     "vars": {

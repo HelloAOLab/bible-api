@@ -3,6 +3,7 @@ import { CODE_HASHES } from '../processor-version.js';
 import { getDestination, listTargets } from '../publishing/destination.js';
 import type { RequestEnv } from '../routes/common.js';
 import { UploadSigner } from '../storage/upload-signer.js';
+import { startUpdate } from '../upstreams/start.js';
 import type { ServiceContext } from './context.js';
 import { createMailer } from './mailer.js';
 
@@ -27,6 +28,7 @@ export function createService(
             secretAccessKey: env.R2_SECRET_ACCESS_KEY,
         }),
         startJob: (job) => startJob(getWorkflows(env), job),
+        startUpdate: (params) => startUpdate(env, params),
         targets: listTargets(env),
         getDestination: (target, signal) => getDestination(env, target, signal),
         codeHashes: CODE_HASHES,
@@ -40,6 +42,25 @@ export function createService(
 
         publisherUrl: env.PUBLISHER_URL,
         links: env.OAUTH_KV,
-        oauth: env.OAUTH_PROVIDER,
+        get oauth() {
+            return env.OAUTH_PROVIDER;
+        },
     };
+}
+
+/** Gives the services what they need when nobody has made a request. */
+export function createSystemService(
+    env: Env,
+    parts: Pick<ServiceContext, 'db' | 'principal' | 'sources'>
+): ServiceContext {
+    return createService(
+        {
+            ...env,
+            // It only exists while a request is handled, and only the services for people's connections use it.
+            get OAUTH_PROVIDER(): never {
+                throw new Error('There is no request');
+            },
+        },
+        parts
+    );
 }

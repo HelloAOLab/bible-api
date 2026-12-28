@@ -19,6 +19,7 @@ import { registerResourceRoutes } from './routes/resources.js';
 import { registerRevisionRoutes } from './routes/revisions.js';
 import { registerSourceRoutes } from './routes/sources.js';
 import { registerSystemRoutes } from './routes/system.js';
+import { registerUpstreamRoutes } from './routes/upstreams.js';
 import { registerUserRoutes } from './routes/users.js';
 import { createService } from './services/create.js';
 import { SourceRepository } from './storage/source-repository.js';
@@ -128,6 +129,7 @@ export function createApp() {
     registerRevisionRoutes(app);
     registerSourceRoutes(app);
     registerPublishingRoutes(app);
+    registerUpstreamRoutes(app);
     registerSystemRoutes(app);
     registerPreviewRoute(app);
     return app;

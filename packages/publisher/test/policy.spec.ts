@@ -52,6 +52,7 @@ const EXPECTED: Record<Action, [roles: string, scope: Scope]> = {
     'audit.read_all': ['a', 'admin'],
     'admin.read': ['a', 'admin'],
     'admin.grant': ['a', 'admin'],
+    'upstream.manage': ['admin', 'admin'],
     'system.sync': ['a', 'admin'],
 };
 const SESSION_ONLY: Action[] = [
@@ -64,6 +65,7 @@ const PLATFORM: Action[] = [
     'audit.read_all',
     'admin.read',
     'admin.grant',
+    'upstream.manage',
     'system.sync',
 ];
 const ACTIONS = Object.keys(EXPECTED) as Action[];

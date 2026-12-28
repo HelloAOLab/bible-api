@@ -1,4 +1,5 @@
 import type { PublishTarget } from '@helloao/publisher/targets.js';
+import { PROVIDER_NAMES } from '@helloao/publisher/upstreams.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -203,9 +204,14 @@ export function withoutUndefined<T extends object>(
 
 export function NewResourcePage({
     group,
+    id,
+    source,
     available,
 }: {
     group: string | undefined;
+    id: string | undefined;
+    /** Where it comes from. Then nobody has to upload anything. */
+    source: Pick<Schemas['Upstream'], 'provider' | 'sourceId'> | undefined;
     /** The APIs that can be published to. */
     available: readonly PublishTarget[];
 }) {
@@ -216,7 +222,7 @@ export function NewResourcePage({
     const groups = api.useQuery('get', '/v1/groups');
     const form = useAppForm({
         defaultValues: {
-            id: '',
+            id: id ?? '',
             groupId: group ?? me.groups[0]?.id ?? '',
             // People have to think about it if there is a choice.
             targets: available.length === 1 ? [...available] : [],
@@ -243,6 +249,20 @@ export function NewResourcePage({
                     })
                 );
                 const path = { kind: resource.kind, id: resource.id };
+                if (source) {
+                    unwrap(
+                        await client.PUT('/v1/resources/{kind}/{id}/upstream', {
+                            params: { path },
+                            body: { ...source, mode: 'review' },
+                        })
+                    );
+                    await queryClient.invalidateQueries();
+                    await navigate({
+                        to: '/resources/$kind/$id',
+                        params: path,
+                    });
+                    return;
+                }
                 // The first version, so that people can go on right away.
                 const revision = await client.POST(
                     '/v1/resources/{kind}/{id}/revisions',
@@ -270,6 +290,13 @@ export function NewResourcePage({
                     Everything in the Free Use Bible API can be used by anyone.
                     Only add translations that you are allowed to publish.
                 </p>
+                {source && (
+                    <p>
+                        It is downloaded from {PROVIDER_NAMES[source.provider]}{' '}
+                        ({source.sourceId}). Nothing is published before you
+                        have looked at it.
+                    </p>
+                )}
             </Notice>
             <Loaded query={groups}>
                 {({ groups }) => (

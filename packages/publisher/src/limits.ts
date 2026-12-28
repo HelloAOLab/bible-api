@@ -17,6 +17,8 @@ export const LIMITS = {
     download_size: 200 * MB,
     /** What an archive expands to. */
     expanded_size: 1024 * MB,
+    /** What is downloaded of one translation when it's updated automatically. All of it is in memory. */
+    upstream_size: 48 * MB,
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

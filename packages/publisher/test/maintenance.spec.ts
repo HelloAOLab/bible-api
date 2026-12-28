@@ -18,6 +18,7 @@ import {
     api,
     client,
     createUser,
+    mockUpdates,
     useFakeServices,
 } from './helpers/publisher.js';
 import {
@@ -39,6 +40,7 @@ it('runs everything that wrangler.jsonc schedules', async () => {
     expect(
         [...crons.matchAll(/"([^"]+)"/g)].map((match) => match[1]).sort()
     ).toEqual(Object.keys(SCHEDULES).sort());
+    await mockUpdates();
     for (const cron of Object.keys(SCHEDULES)) {
         await runSchedule(cron, env);
     }

@@ -1,3 +1,4 @@
+import { UPSTREAM_PROVIDERS } from '@helloao/publisher/upstreams.js';
 import {
     createRootRouteWithContext,
     createRoute,
@@ -31,6 +32,11 @@ import { ResourcePage, ResourceSettingsPage } from './pages/resource.js';
 import { RevisionPage } from './pages/revision.js';
 import { SignInPage } from './pages/sign-in.js';
 import { SourcePage } from './pages/source.js';
+import {
+    AvailablePage,
+    UpdateSettingsPage,
+    UpdatesPage,
+} from './pages/updates.js';
 
 // Every address, with its parameters. Links to anything else don't compile.
 
@@ -47,6 +53,7 @@ const localPath = z.string().refine((path) => {
 });
 
 const kind = z.enum(['translation', 'commentary', 'dataset']);
+const provider = z.enum(UPSTREAM_PROVIDERS);
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
     component: Outlet,
@@ -189,12 +196,21 @@ const newResourceRoute = createRoute({
     path: '/resources/new',
     validateSearch: z.object({
         group: z.uuid().optional().catch(undefined),
+        id: z.string().max(100).optional().catch(undefined),
+        /** Where its text comes from. */
+        provider: provider.optional().catch(undefined),
+        sourceId: z.string().max(100).optional().catch(undefined),
     }),
     component: function NewResource() {
         const { config } = newResourceRoute.useRouteContext();
+        const { group, id, provider, sourceId } = newResourceRoute.useSearch();
         return (
             <NewResourcePage
-                group={newResourceRoute.useSearch().group}
+                group={group}
+                id={id}
+                source={
+                    provider && sourceId ? { provider, sourceId } : undefined
+                }
                 available={config.targets}
             />
         );
@@ -326,6 +342,37 @@ const approvalsRoute = createRoute({
     },
 });
 
+const updatesRoute = createRoute({
+    ...page,
+    path: '/updates',
+    validateSearch: z.object({
+        state: z.enum(['failed', 'all']).optional().catch(undefined),
+        cursor: z.string().max(200).optional().catch(undefined),
+    }),
+    component: function Updates() {
+        const { state = 'waiting', cursor } = updatesRoute.useSearch();
+        return <UpdatesPage state={state} cursor={cursor} />;
+    },
+});
+
+const availableRoute = createRoute({
+    ...page,
+    path: '/updates/available',
+    validateSearch: z.object({
+        q: z.string().max(100).optional().catch(undefined),
+        cursor: z.string().max(200).optional().catch(undefined),
+    }),
+    component: function Available() {
+        return <AvailablePage search={availableRoute.useSearch()} />;
+    },
+});
+
+const updateSettingsRoute = createRoute({
+    ...page,
+    path: '/updates/settings',
+    component: UpdateSettingsPage,
+});
+
 const inviteRoute = createRoute({
     ...page,
     path: '/invites/$token',
@@ -389,6 +436,9 @@ export const router = createRouter({
             changesRoute,
             publishRoute,
             approvalsRoute,
+            updatesRoute,
+            availableRoute,
+            updateSettingsRoute,
             inviteRoute,
             accountRoute,
             passwordRoute,

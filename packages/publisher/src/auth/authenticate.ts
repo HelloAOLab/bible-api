@@ -99,6 +99,26 @@ export async function authenticateGrant(
     };
 }
 
+/** The user on whose behalf translations are updated automatically. It can do as little as possible. */
+export async function authenticateUpdates(
+    db: Database,
+    userId: UserId
+): Promise<Principal> {
+    const user = await loadUser(db, userId);
+    if (!user) {
+        throw new PublisherError({ code: 'forbidden' });
+    }
+    return {
+        ...user,
+        // Without "admin", so the first publish still needs an approval.
+        scopes: new Set(['read', 'write', 'publish']),
+        tokenGroupIds: null,
+        tokenId: null,
+        clientName: 'Automatic updates',
+        via: 'system',
+    };
+}
+
 async function authenticateToken(
     db: Database,
     secret: string

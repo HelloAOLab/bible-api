@@ -12,6 +12,9 @@ import {
     withBuildContext,
     withPublishContext,
 } from '../workflows/publish-revision.js';
+import { startUpdate } from '../upstreams/start.js';
+import { settleUpstreams } from '../upstreams/update.js';
+import { withUpdateContext } from '../workflows/update-upstreams.js';
 import { cleanUpDeleted } from './deleted.js';
 import { getWorkflows, reconcileJobs } from './jobs.js';
 
@@ -30,6 +33,10 @@ export const SCHEDULES: Record<string, (env: Env) => Promise<void>> = {
         );
         // Finishes what a crashed garbage collection left behind.
         await sources.deleteMarked();
+        await withUpdateContext(env, settleUpstreams);
+    },
+    '37 4 * * *': async (env) => {
+        await startUpdate(env, {});
     },
     // Repairs the merged files if something else has overwritten them, and finishes what crashed jobs left behind.
     '23 * * * *': async (env) => {

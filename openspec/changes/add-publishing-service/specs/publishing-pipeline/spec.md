@@ -264,3 +264,27 @@ An admin SHALL be able to adopt a CLI-managed resource into a group. After that,
 
 -   **WHEN** an admin adopts `eng_web` into group A, and the CLI sync runs afterwards
 -   **THEN** the sync logs that it skipped `eng_web`, and it uploads or deletes none of `eng_web`'s files
+
+### Requirement: Automatic updates
+
+Members SHALL be able to connect a translation with a source that offers it, and choose whether its updates are published automatically, wait for a review, or are ignored. The publisher SHALL check the sources every night, and turn each change into a revision. It SHALL keep files that were only changed here. It SHALL NOT publish an update automatically if books, chapters or many verses are missing, many verses have changed, the license is different, a file was changed here, the import has more warnings, or an approval is needed. It SHALL NOT unpublish anything by itself.
+
+#### Scenario: Small correction
+
+-   **WHEN** a source corrects a verse of a translation with the mode `publish`
+-   **THEN** the correction is published, and the audit log says that it was made automatically
+
+#### Scenario: Missing chapters
+
+-   **WHEN** a source's new version lacks a chapter
+-   **THEN** the update waits for a review with that reason, and the API stays the same
+
+#### Scenario: Changed on both sides
+
+-   **WHEN** a member has changed one book, and the source changes another one
+-   **THEN** the update has both changes, and waits for a review
+
+#### Scenario: Broken list
+
+-   **WHEN** a source's list has less than half of the translations that it had before
+-   **THEN** the list isn't used, and the error is shown to admins
