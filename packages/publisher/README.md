@@ -132,7 +132,7 @@ It can be stopped and run again, and then only does what is missing. Don't sync 
 
 ## Keeping translations up to date
 
-Translations can be connected with the website that they come from: eBible.org, fetch.bible, or bereanbible.com (the BSB). Every night at 4:37 UTC, the `UpdateUpstreams` workflow loads the list of each website, and downloads the translations that have changed since the last time. An update is a normal revision, so it is checked, compared and published like any other. "Updates" in the dashboard, and the tools with `upstream` in their name, do the same things.
+Translations can be connected with the website that they come from: eBible.org, fetch.bible, bereanbible.com (the BSB), ibtrussia.org, wordproject.org, or the [repository](https://github.com/HelloAOLab/bible-translations) with AO Lab's own translations. Every night at 4:37 UTC, the `UpdateUpstreams` workflow loads the list of each website, and downloads the translations that have changed since the last time. An update is a normal revision, so it is checked, compared and published like any other. "Updates" in the dashboard, and the tools with `upstream` in their name, do the same things.
 
 What happens to an update depends on the mode of the translation:
 
@@ -147,7 +147,7 @@ Changes that were made here are kept. If the same file has changed on both sides
 To start:
 
 1. As an admin, open "Updates", then "Sources", and check everything once, so that the lists are there.
-2. Connect a whole group. That finds the published translations that have the ID and the website of a translation at one of the websites. The others can be connected one by one, on their own pages.
+2. Connect a whole group. That finds the published translations that have the ID and the website of a translation at one of the websites. The others can be connected one by one, on their own pages. They can have another ID at the website, so there is a search.
 3. Optionally, choose a group that gets drafts of translations that are new at a website.
 
 A few more things to know:
@@ -156,7 +156,9 @@ A few more things to know:
 - Nothing is ever unpublished automatically. If a website doesn't have a translation any more, the dashboard says so.
 - At most 500 translations are updated in a night, and at most 50 drafts are created. The rest is next.
 - If a list suddenly has less than half of its translations, it's not used.
-- Translations from other places (WordProject, IBT, SWORD modules, and so on) still have to be updated by hand.
+- For ibtrussia.org and wordproject.org, the lists only have the translations that the CLI downloads by default, because their licenses are known. They are in `sourcing/ibt.ts` and `sourcing/wordproject.ts` of `@helloao/tools`, so new ones have to be added there.
+- Two translations of wordproject.org have no zip (`ibo_wp` and `yor_wp`). Nothing says when their pages have changed, so all of them are downloaded and compared once a month.
+- Translations from other places still have to be updated by hand. Commentaries and datasets are still updated with the CLI.
 
 ## Development
 

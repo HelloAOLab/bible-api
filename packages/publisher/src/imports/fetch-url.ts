@@ -7,19 +7,22 @@ const MAX_REDIRECTS = 5;
  * Downloads from a URL that a user gave. Every redirect is checked as well.
  * The caller has to limit how much it reads, and gets a TimeoutError if that takes too long.
  */
-export async function fetchPublicUrl(input: string): Promise<{
+export async function fetchPublicUrl(
+    input: string,
+    timeout = DOWNLOAD_TIMEOUT_MS
+): Promise<{
     url: URL;
     headers: Headers;
     body: ReadableStream<Uint8Array>;
 }> {
-    const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(timeout);
     let url = checkUrl(input);
     for (let i = 0; i <= MAX_REDIRECTS; i++) {
         let response: Response;
         try {
             response = await fetch(url.href, { redirect: 'manual', signal });
         } catch (error) {
-            throw toDownloadError(error);
+            throw toDownloadError(error, timeout);
         }
         const location = response.headers.get('Location');
         if (response.status >= 300 && response.status < 400 && location) {
@@ -46,7 +49,10 @@ export async function fetchPublicUrl(input: string): Promise<{
     });
 }
 
-export function toDownloadError(error: unknown): PublisherError {
+export function toDownloadError(
+    error: unknown,
+    timeout = DOWNLOAD_TIMEOUT_MS
+): PublisherError {
     if (error instanceof PublisherError) {
         return error;
     }
@@ -54,7 +60,7 @@ export function toDownloadError(error: unknown): PublisherError {
     return new PublisherError({
         code: 'download_failed',
         reason: timedOut
-            ? `it took longer than ${DOWNLOAD_TIMEOUT_MS / 1000} seconds`
+            ? `it took longer than ${timeout / 1000} seconds`
             : 'the connection failed',
     });
 }

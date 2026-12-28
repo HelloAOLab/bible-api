@@ -423,6 +423,34 @@ test('a translation is added from eBible, and kept up to date', async ({
             { timeout: 60_000 }
         )
         .toContain('At first');
+
+    // The source can have the translation with another ID.
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Disconnect' })
+        .click();
+    await page
+        .getByLabel('Name, ID or language at the source')
+        .fill('nothing like this');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page.getByText('No source has')).toBeVisible();
+    await page
+        .getByLabel('Name, ID or language at the source')
+        .fill('At eBible');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page.getByLabel('Source', { exact: true })).toContainText(
+        `eBible.org: At eBible (${code})`
+    );
+    await checkAccessibility(page);
+    await page
+        .getByLabel('Source', { exact: true })
+        .selectOption(`eBible.org: At eBible (${code})`);
+    await page
+        .getByLabel('When it changes there')
+        .selectOption('Publish small updates automatically');
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expectSoon('Up to date');
 });
 
 test('a private translation stays private until an admin agrees', async ({

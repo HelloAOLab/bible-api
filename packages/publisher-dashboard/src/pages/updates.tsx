@@ -5,6 +5,7 @@ import {
     type UpdateMode,
 } from '@helloao/publisher/upstreams.js';
 import { Link, useNavigate } from '@tanstack/react-router';
+import { useState } from 'react';
 import { z } from 'zod';
 import { api, type Schemas } from '../api/client.js';
 import {
@@ -251,8 +252,18 @@ function ConnectionForm({
     params: Params;
 }) {
     const connect = api.useMutation('put', PATH);
-    const sources = upstream ? [upstream] : suggestions;
-    const [first] = sources;
+    const [search, setSearch] = useState('');
+    const found = api.useQuery(
+        'get',
+        '/v1/upstreams/translations',
+        { params: { query: { q: search, limit: 50 } } },
+        { enabled: search !== '' }
+    );
+    const sources = upstream
+        ? [upstream]
+        : search === ''
+          ? suggestions
+          : (found.data?.translations ?? []);
     const form = useAppForm({
         defaultValues: {
             source: '0',
@@ -273,50 +284,88 @@ function ConnectionForm({
             }
         },
     });
-    if (!first) {
-        return (
-            <p>
-                eBible.org, fetch.bible and bereanbible.com have no translation
-                with this ID, so it can only be updated by hand.
-            </p>
-        );
-    }
     return (
-        <form.AppForm>
-            <form.Form label="Updates">
-                {!upstream && (
-                    <>
+        <>
+            {!upstream && (
+                <>
+                    <p>
+                        This translation can be kept up to date automatically.
+                        Its source is checked every night. What you change here
+                        is kept.
+                    </p>
+                    {suggestions.length === 0 && (
                         <p>
-                            This translation can be kept up to date
-                            automatically. Its source is checked every night.
-                            What you change here is kept.
+                            No source has a translation with this ID, but it can
+                            have another one there.
                         </p>
-                        <form.AppField name="source">
+                    )}
+                    <SourceSearch
+                        onSearch={(text) => {
+                            form.setFieldValue('source', '0');
+                            setSearch(text);
+                        }}
+                    />
+                    <ErrorNotice error={found.error} />
+                    {found.isSuccess && sources.length === 0 && (
+                        <p role="status">No source has “{search}”.</p>
+                    )}
+                </>
+            )}
+            {sources.length > 0 && (
+                <form.AppForm>
+                    <form.Form label="Updates">
+                        {!upstream && (
+                            <>
+                                <form.AppField name="source">
+                                    {(field) => (
+                                        <field.SelectField
+                                            label="Source"
+                                            options={sources.map((s, i) => ({
+                                                value: String(i),
+                                                label: `${PROVIDER_NAMES[s.provider]}: ${s.name ?? s.sourceId} (${s.sourceId})`,
+                                            }))}
+                                        />
+                                    )}
+                                </form.AppField>
+                            </>
+                        )}
+                        <form.AppField name="mode">
                             {(field) => (
                                 <field.SelectField
-                                    label="Source"
-                                    options={sources.map((s, i) => ({
-                                        value: String(i),
-                                        label: `${PROVIDER_NAMES[s.provider]}: ${s.name ?? s.sourceId}`,
-                                    }))}
+                                    label="When it changes there"
+                                    hint="Updates that look wrong, such as with missing chapters, always wait for someone to look at them."
+                                    options={modeOptions}
                                 />
                             )}
                         </form.AppField>
-                    </>
-                )}
-                <form.AppField name="mode">
+                        <ErrorNotice error={connect.error} />
+                        <form.SubmitButton>
+                            {upstream ? 'Save' : 'Connect'}
+                        </form.SubmitButton>
+                    </form.Form>
+                </form.AppForm>
+            )}
+        </>
+    );
+}
+
+/** Finds sources that have the translation with another ID. */
+function SourceSearch({ onSearch }: { onSearch: (search: string) => void }) {
+    const form = useAppForm({
+        defaultValues: { search: '' },
+        onSubmit: ({ value }) => {
+            onSearch(value.search.trim());
+        },
+    });
+    return (
+        <form.AppForm>
+            <form.Form label="Search the sources" inline>
+                <form.AppField name="search">
                     {(field) => (
-                        <field.SelectField
-                            label="When it changes there"
-                            hint="Updates that look wrong, such as with missing chapters, always wait for someone to look at them."
-                            options={modeOptions}
-                        />
+                        <field.TextField label="Name, ID or language at the source" />
                     )}
                 </form.AppField>
-                <ErrorNotice error={connect.error} />
-                <form.SubmitButton>
-                    {upstream ? 'Save' : 'Connect'}
-                </form.SubmitButton>
+                <form.SubmitButton>Search</form.SubmitButton>
             </form.Form>
         </form.AppForm>
     );

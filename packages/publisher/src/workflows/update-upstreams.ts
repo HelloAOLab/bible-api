@@ -13,7 +13,6 @@ import { ResourceIdSchema } from '../ids.js';
 import { createSystemService } from '../services/create.js';
 import type { ResourceKey } from '../services/resources.js';
 import { SourceRepository } from '../storage/source-repository.js';
-import { mapConcurrently } from '../storage/streams.js';
 import { UPSTREAM_PROVIDERS } from '../upstreams/types.js';
 import {
     createDrafts,
@@ -91,10 +90,10 @@ export class UpdateUpstreams extends WorkflowEntrypoint<Env, UpdateParams> {
         const due = await step.do('list-due', () =>
             withUpdateContext(env, ({ db }) => listDue(db, MAX_UPDATES))
         );
-        // Each one has all files of a translation in memory.
-        await mapConcurrently([...due.entries()], 2, async ([i, key]) => {
+        // One at a time, because each one has a whole translation in memory.
+        for (const [i, key] of due.entries()) {
             await this.pull(step, `pull:${i}`, key);
-        });
+        }
     }
 
     private async pull(step: WorkflowStep, name: string, key: ResourceKey) {

@@ -774,6 +774,32 @@ describe('connecting', () => {
         expect(await getUpstream(admin, t)).toMatchObject({ sourceId: 'same' });
     });
 
+    it('finds a translation of eBible by its page if the IDs are different', async () => {
+        const t = await createFreeTranslation();
+        const admin = await createUser({ admin: true });
+        await publishFiles(
+            { ...t, editor: admin },
+            {
+                'metadata.json': metadataFile(t.id),
+                'GEN.usfm': usfm('GEN', 'Text', t.id),
+            }
+        );
+        const { website } = metadataFor(t.id);
+        await client`insert into upstream_translations
+            (provider, source_id, translation_id, name, language, website, fingerprint, details) values
+            ('ibt', 'other', 'eng_other', '', 'eng', ${website}, '1', '{}'),
+            ('ebible', 'renamed', 'eng_renamed', '', 'eng', ${website}, '1', '{}')`;
+        const { body } = await api(admin, 'POST', '/v1/upstreams/connect', {
+            groupId: t.groupId,
+            mode: 'review',
+        });
+        expect(body).toEqual({ connected: 1 });
+        expect(await getUpstream(admin, t)).toMatchObject({
+            provider: 'ebible',
+            sourceId: 'renamed',
+        });
+    });
+
     it('checks the source, and what the user can do', async () => {
         const t = await createTranslation();
         const attempt = (user: TestUser, sourceId: string) =>
@@ -837,5 +863,10 @@ it('runs all of it in a workflow, and remembers which sources are down', async (
             'fetch-bible',
             'The URL could not be downloaded: the server responded with 500',
         ],
+        // The others can't be reached at all.
+        ...['helloao', 'ibt', 'wordproject'].map((provider) => [
+            provider,
+            'The URL could not be downloaded: the connection failed',
+        ]),
     ]);
 });

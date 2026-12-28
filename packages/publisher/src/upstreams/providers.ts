@@ -21,74 +21,27 @@ import {
     type FetchBibleManifest,
 } from '@helloao/tools/sourcing/fetch-bible.js';
 import { getEBibleLicense } from '@helloao/tools/sourcing/licenses.js';
-import type { upstreamTranslations } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import { extractZipBytes } from '../imports/archive.js';
-import { fetchPublicUrl, toDownloadError } from '../imports/fetch-url.js';
 import { LIMITS } from '../limits.js';
-import { limitBytes, mapConcurrently, readAll } from '../storage/streams.js';
+import { mapConcurrently } from '../storage/streams.js';
+import {
+    CONNECTIONS,
+    fetchBytes,
+    fetchJson,
+    fetchText,
+    fetchVersion,
+    orMissing,
+    toMetadata,
+    type CatalogEntry,
+    type Download,
+    type Provider,
+} from './download.js';
 import { hashBytes, hashJson } from './hash.js';
-import type { UpstreamDetails, UpstreamProvider } from './types.js';
-
-/** A translation in the list of a provider. */
-export type CatalogEntry = Pick<
-    typeof upstreamTranslations.$inferSelect,
-    | 'sourceId'
-    | 'translationId'
-    | 'name'
-    | 'language'
-    | 'website'
-    | 'fingerprint'
-    | 'details'
->;
-
-/** What was downloaded of a translation. */
-export interface Download {
-    files: Map<string, Uint8Array<ArrayBuffer>>;
-    metadata: Record<string, unknown>;
-}
-
-interface Provider {
-    /** Gets everything that the provider has. */
-    loadCatalog: () => Promise<CatalogEntry[]>;
-    download: (
-        entry: Pick<CatalogEntry, 'sourceId' | 'details'>
-    ) => Promise<Download>;
-}
-
-/** Workers can only have a few connections at once. */
-const CONNECTIONS = 5;
-
-async function fetchBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
-    const { body } = await fetchPublicUrl(url);
-    try {
-        return await readAll(body.pipeThrough(limitBytes('upstream_size')));
-    } catch (error) {
-        throw toDownloadError(error);
-    }
-}
-
-const fetchText = async (url: string) =>
-    new TextDecoder().decode(await fetchBytes(url));
-
-async function fetchJson<T>(url: string): Promise<T> {
-    try {
-        return JSON.parse(await fetchText(url)) as T;
-    } catch (error) {
-        throw error instanceof SyntaxError
-            ? new PublisherError({
-                  code: 'download_failed',
-                  reason: 'the server sent something that is not JSON',
-              })
-            : error;
-    }
-}
-
-/** The metadata of the tools, without the fields that have nothing. */
-const toMetadata = (metadata: object): UpstreamDetails['metadata'] =>
-    Object.fromEntries(
-        Object.entries(metadata).filter(([, v]) => v !== undefined)
-    );
+import { helloao } from './helloao.js';
+import { ibt } from './ibt.js';
+import type { UpstreamProvider } from './types.js';
+import { wordproject } from './wordproject.js';
 
 /** Gets the USFM files of a zip, without the folders that they are in. */
 async function downloadUsfm(url: string): Promise<Download['files']> {
@@ -165,14 +118,11 @@ const fetchBible: Provider = {
             CONNECTIONS,
             async ([id, item]): Promise<CatalogEntry | null> => {
                 // It changes whenever fetch.bible updates the translation from its own source.
-                const meta = await fetchJson<FetchBibleCollectionMeta>(
-                    `${COLLECTION_URL}/${id}/meta.json`
-                ).catch((error: unknown) => {
-                    if (isMissing(error)) {
-                        return null;
-                    }
-                    throw error;
-                });
+                const meta = await orMissing(
+                    fetchJson<FetchBibleCollectionMeta>(
+                        `${COLLECTION_URL}/${id}/meta.json`
+                    )
+                );
                 const format = meta?.source.format;
                 if (!meta || (format !== 'usfm' && format !== 'usx')) {
                     return null;
@@ -226,16 +176,9 @@ const fetchBible: Provider = {
     },
 };
 
-const isMissing = (error: unknown) =>
-    error instanceof PublisherError &&
-    error.info.code === 'download_failed' &&
-    error.info.reason.endsWith(' 404');
-
 const bsb: Provider = {
     loadCatalog: async () => {
-        const { headers, body } = await fetchPublicUrl(BSB_USFM_ZIP_URL);
-        await body.cancel();
-        const version = headers.get('ETag') ?? headers.get('Last-Modified');
+        const version = await fetchVersion(BSB_USFM_ZIP_URL);
         return [
             {
                 sourceId: BSB_TRANSLATION_ID,
@@ -262,6 +205,9 @@ export const PROVIDERS: Record<UpstreamProvider, Provider> = {
     ebible,
     'fetch-bible': fetchBible,
     bsb,
+    helloao,
+    ibt,
+    wordproject,
 };
 
 export const hashFiles = async (files: Download['files']) =>

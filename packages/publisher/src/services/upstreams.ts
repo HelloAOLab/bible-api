@@ -471,7 +471,7 @@ export async function refreshUpstreams(ctx: ServiceContext): Promise<void> {
 /**
  * Connects the published translations of a group that aren't connected yet. A translation belongs to a source if both its
  * ID and its website are the ones that the source has. fetch.bible has changed the websites of many translations, so there
- * the name can be the same instead.
+ * the name can be the same instead. eBible has a page for each translation, so there the website is enough.
  */
 export async function connectMatching(
     ctx: ServiceContext,
@@ -486,7 +486,8 @@ export async function connectMatching(
             select distinct on (r.id) r.kind, r.id, u.provider, u.source_id,
                 ${mode}::update_mode, ${ctx.principal.userId}::uuid
             from resources r
-            join upstream_translations u on u.translation_id = r.id and u.gone_at is null
+            join upstream_translations u on u.gone_at is null
+                and (u.translation_id = r.id or u.provider = 'ebible')
             join lateral (
                 select merged -> '/api/available_translations.json' -> 'translations' -> 0 as item
                 from publications where kind = r.kind and resource_id = r.id
@@ -495,7 +496,7 @@ export async function connectMatching(
                 and r.status = 'published' and r.origin = 'publisher'
                 and (p.item ->> 'website' = u.website
                     or (u.provider = 'fetch-bible' and p.item ->> 'englishName' = u.name))
-            order by r.id, p.item ->> 'website' = u.website desc, u.provider
+            order by r.id, u.translation_id = r.id desc, p.item ->> 'website' = u.website desc, u.provider
             on conflict do nothing
             returning resource_id`);
         const connected = rows.length;

@@ -16,10 +16,12 @@ import {
     type FetchBibleManifest,
     type FetchBibleManifestItem,
 } from '@helloao/tools/sourcing/fetch-bible.js';
+import { mapConcurrent } from '@helloao/tools/sourcing/concurrency.js';
 import { FetchBibleSource } from './prisma-gen/client.js';
 import { ebibleIdFromUrl } from './ebible-license.js';
 
 export * from '@helloao/tools/sourcing/fetch-bible.js';
+export { mapConcurrent };
 
 /**
  * The base URL of the GitHub REST API.
@@ -165,29 +167,6 @@ export async function fetchWithRetry(
         await new Promise((resolve) => setTimeout(resolve, delay));
         delay *= 2;
     }
-}
-
-/**
- * Maps the given items with at most the given number of promises running at once.
- */
-export async function mapConcurrent<T, R>(
-    items: T[],
-    concurrency: number,
-    fn: (item: T, index: number) => Promise<R>
-): Promise<R[]> {
-    const results: R[] = new Array(items.length);
-    let next = 0;
-    const workers = Array.from(
-        { length: Math.min(concurrency, items.length) },
-        async () => {
-            while (next < items.length) {
-                const index = next++;
-                results[index] = await fn(items[index], index);
-            }
-        }
-    );
-    await Promise.all(workers);
-    return results;
 }
 
 /**

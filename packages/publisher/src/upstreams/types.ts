@@ -2,13 +2,23 @@ import type { Sha256 } from '../ids.js';
 
 // Where translations are kept up to date with. The names are here, so that the dashboard can use them too.
 
-export const UPSTREAM_PROVIDERS = ['bsb', 'ebible', 'fetch-bible'] as const;
+export const UPSTREAM_PROVIDERS = [
+    'bsb',
+    'ebible',
+    'fetch-bible',
+    'helloao',
+    'ibt',
+    'wordproject',
+] as const;
 export type UpstreamProvider = (typeof UPSTREAM_PROVIDERS)[number];
 
 export const PROVIDER_NAMES = {
     ebible: 'eBible.org',
     'fetch-bible': 'fetch.bible',
     bsb: 'bereanbible.com',
+    helloao: 'AO Lab',
+    ibt: 'ibtrussia.org',
+    wordproject: 'wordproject.org',
 } as const satisfies Record<UpstreamProvider, string>;
 
 /** What happens to updates: nothing, someone has to publish them, or they are published if nothing looks wrong. */
@@ -58,7 +68,7 @@ export interface UpstreamDetails {
     copyright?: string;
     /** The metadata that doesn't need another request. */
     metadata: Record<string, unknown>;
-    /** The files of fetch.bible. */
+    /** The files of fetch.bible, or the URL of the EPUB of IBT. */
     files?: string[];
     /** The ID that a translation of fetch.bible has at eBible. */
     ebibleId?: string;

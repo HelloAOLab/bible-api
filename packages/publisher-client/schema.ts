@@ -1223,7 +1223,13 @@ export interface components {
              * @description The website that it comes from. "bsb" is bereanbible.com
              * @enum {string}
              */
-            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            provider:
+                | 'bsb'
+                | 'ebible'
+                | 'fetch-bible'
+                | 'helloao'
+                | 'ibt'
+                | 'wordproject';
             /**
              * @description The ID that the source uses
              * @example engwebp
@@ -1923,7 +1929,13 @@ export interface components {
              * @description The website that it comes from. "bsb" is bereanbible.com
              * @enum {string}
              */
-            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            provider:
+                | 'bsb'
+                | 'ebible'
+                | 'fetch-bible'
+                | 'helloao'
+                | 'ibt'
+                | 'wordproject';
             /** @description Why the update was not published automatically */
             reasons: (
                 | 'first'
@@ -1956,7 +1968,13 @@ export interface components {
                  * @description The website that it comes from. "bsb" is bereanbible.com
                  * @enum {string}
                  */
-                provider: 'bsb' | 'ebible' | 'fetch-bible';
+                provider:
+                    | 'bsb'
+                    | 'ebible'
+                    | 'fetch-bible'
+                    | 'helloao'
+                    | 'ibt'
+                    | 'wordproject';
                 /**
                  * @description The ID that the source uses
                  * @example engwebp
@@ -1978,7 +1996,13 @@ export interface components {
              * @description The website that it comes from. "bsb" is bereanbible.com
              * @enum {string}
              */
-            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            provider:
+                | 'bsb'
+                | 'ebible'
+                | 'fetch-bible'
+                | 'helloao'
+                | 'ibt'
+                | 'wordproject';
             /**
              * Format: date-time
              * @description When its list of translations was loaded
@@ -1995,7 +2019,13 @@ export interface components {
              * @description The website that it comes from. "bsb" is bereanbible.com
              * @enum {string}
              */
-            provider: 'bsb' | 'ebible' | 'fetch-bible';
+            provider:
+                | 'bsb'
+                | 'ebible'
+                | 'fetch-bible'
+                | 'helloao'
+                | 'ibt'
+                | 'wordproject';
             /** @description Whether the source lets others share it */
             redistributable: boolean;
             /**
@@ -7085,7 +7115,13 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
                 /** @description The website that it comes from. "bsb" is bereanbible.com */
-                provider?: 'bsb' | 'ebible' | 'fetch-bible';
+                provider?:
+                    | 'bsb'
+                    | 'ebible'
+                    | 'fetch-bible'
+                    | 'helloao'
+                    | 'ibt'
+                    | 'wordproject';
                 /** @description "importing" and "publishing" are updates that are on their way, and "waiting" is one that someone has to look at */
                 state?:
                     'idle' | 'importing' | 'waiting' | 'publishing' | 'failed';
@@ -7290,7 +7326,13 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The website that it comes from. "bsb" is bereanbible.com */
-                provider: 'bsb' | 'ebible' | 'fetch-bible';
+                provider:
+                    | 'bsb'
+                    | 'ebible'
+                    | 'fetch-bible'
+                    | 'helloao'
+                    | 'ibt'
+                    | 'wordproject';
             };
             cookie?: never;
         };
@@ -7430,7 +7472,13 @@ export interface operations {
                 /** @description Only the ones that are not here yet */
                 missing?: 'true' | 'false';
                 /** @description The website that it comes from. "bsb" is bereanbible.com */
-                provider?: 'bsb' | 'ebible' | 'fetch-bible';
+                provider?:
+                    | 'bsb'
+                    | 'ebible'
+                    | 'fetch-bible'
+                    | 'helloao'
+                    | 'ibt'
+                    | 'wordproject';
                 /** @description Part of the ID or name, or a language code */
                 q?: string;
             };

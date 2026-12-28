@@ -481,7 +481,7 @@ _Considered:_ **TanStack Start** for the dashboard, or even for the whole publis
 
 ### 16. Automatic updates from the original websites
 
-Most translations come from eBible, fetch.bible and the Berean Bible website, which change them now and then. The publisher checks these websites itself, instead of a scheduled run of the CLI: it has the sources, the history and the rules for publishing already, and `usfmToUsx()` means that it doesn't need Java.
+Most translations come from eBible, fetch.bible, the Berean Bible website, IBT, Wordproject, and AO Lab's own repository, which change them now and then. The publisher checks these websites itself, instead of a scheduled run of the CLI: it has the sources, the history and the rules for publishing already, and `usfmToUsx()` means that it doesn't need Java.
 
 - `upstream_translations` has what each website offers, with a fingerprint of everything it says about a translation. `resource_upstreams` connects a resource with one of them, and has the mode (`off`, `review`, `publish`), the state, and two sets of file hashes: `base` (what the website had when it was last used here) and `pending` (the update that is on its way).
 - The nightly workflow `UpdateUpstreams` loads the lists, then downloads what has another fingerprint. If the files are the same as `base`, that's all. Otherwise it creates a revision and submits it, as a principal with `via: 'system'` that acts for the person who connected it, without the scope `admin`.
