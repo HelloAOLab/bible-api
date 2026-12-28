@@ -1,6 +1,6 @@
 # Translations, Books, & Chapters
 
-Endpoints for browsing translations, listing their books, and fetching chapter content.
+Endpoints for browsing translations, listing their books, and fetching chapter content. You can also search the translations and read chapters from them on the [Explore translations](../../explore.md) page.
 
 Chapter content, complete-translation downloads, and word-level annotations are each available in two formats:
 

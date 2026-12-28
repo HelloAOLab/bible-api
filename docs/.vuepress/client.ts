@@ -11,6 +11,7 @@ import NewsletterDialog from './components/NewsletterDialog.vue';
 import ScrollCue from './components/ScrollCue.vue';
 import BadgesLayout from './layouts/BadgesLayout.vue';
 import CompareLayout from './layouts/CompareLayout.vue';
+import ExploreLayout from './layouts/ExploreLayout.vue';
 import FlywheelLayout from './layouts/FlywheelLayout.vue';
 import FreeUseFundLayout from './layouts/FreeUseFundLayout.vue';
 import HomeLayout from './layouts/HomeLayout.vue';
@@ -50,6 +51,7 @@ export default defineClientConfig({
     layouts: {
         BadgesLayout,
         CompareLayout,
+        ExploreLayout,
         FlywheelLayout,
         FreeUseFundLayout,
         HomeLayout,

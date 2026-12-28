@@ -158,6 +158,11 @@ const badgeDark = withBase('/badges/free-use-ecosystem-footer-white.svg');
                             >
                         </li>
                         <li>
+                            <RouteLink :to="localePage('/explore/')">{{
+                                labels.footer.explore
+                            }}</RouteLink>
+                        </li>
+                        <li>
                             <RouteLink
                                 :to="
                                     localePath(
