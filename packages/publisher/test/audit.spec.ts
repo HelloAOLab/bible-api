@@ -330,6 +330,78 @@ const CHANGES: Record<string, () => Promise<Change>> = {
             alsoBySystem: 'source.store',
         };
     },
+    async createProposal() {
+        const t = await createTranslation();
+        return {
+            user: t.editor,
+            path: `${t.path}/proposals`,
+            body: { message: 'x' },
+            action: 'proposal.create',
+            groupId: null,
+            target: `translation/${t.id}`,
+        };
+    },
+    async putProposalFile() {
+        const { change } = await createProposal();
+        return {
+            ...change,
+            path: `${change.path}/files/${RECORDING}`,
+            body: usfm('GEN'),
+        };
+    },
+    async deleteProposalFile() {
+        const { change, putFile } = await createProposal();
+        await putFile();
+        return { ...change, path: `${change.path}/files/${RECORDING}` };
+    },
+    async createProposalUploadUrls() {
+        const { change } = await createProposal();
+        return {
+            ...change,
+            path: `${change.path}/upload-urls`,
+            body: { files: [{ path: 'audio/ann/GEN/1.mp3', size: 1 }] },
+        };
+    },
+    async submitProposal() {
+        const { change, groupId, putFile } = await createProposal();
+        await putFile();
+        return {
+            ...change,
+            path: `${change.path}/submit`,
+            action: 'proposal.submit',
+            groupId,
+        };
+    },
+    async withdrawProposal() {
+        const { change } = await createProposal();
+        return {
+            ...change,
+            path: `${change.path}/withdraw`,
+            action: 'proposal.withdraw',
+        };
+    },
+    async acceptProposal() {
+        const { change, groupId, submit } = await createProposal();
+        await submit();
+        return {
+            ...change,
+            path: `${change.path}/accept`,
+            action: 'proposal.accept',
+            groupId,
+            alsoBySystem: 'source.store',
+        };
+    },
+    async rejectProposal() {
+        const { change, groupId, submit } = await createProposal();
+        await submit();
+        return {
+            ...change,
+            path: `${change.path}/reject`,
+            body: { reason: 'x' },
+            action: 'proposal.reject',
+            groupId,
+        };
+    },
     async purgeSource() {
         const translation = await createTranslation();
         await importFiles(translation, { 'GEN.usfm': usfm('GEN') });
@@ -614,6 +686,39 @@ async function createUpload() {
         } satisfies Change,
         putFile: () =>
             putFiles(editor, revision.id, { 'GEN.usfm': usfm('GEN') }),
+    };
+}
+
+const RECORDING = encodeURIComponent('audio/ann/GEN/1.mp3');
+
+/** A proposal without files. The group can't see it, so it isn't in the group's log either. */
+async function createProposal() {
+    const t = await createTranslation();
+    await importFiles(t, filesOf(t.id));
+    const { id } = await expectOk(
+        api<{ id: string }>(t.editor, 'POST', `${t.path}/proposals`, {
+            message: 'x',
+        })
+    );
+    const path = `/v1/proposals/${id}`;
+    const putFile = () =>
+        expectOk(
+            api(t.editor, 'PUT', `${path}/files/${RECORDING}`, usfm('GEN'))
+        );
+    return {
+        groupId: t.groupId,
+        change: {
+            user: t.editor,
+            path,
+            action: 'proposal.update',
+            groupId: null,
+            target: `translation/${t.id}`,
+        } satisfies Change,
+        putFile,
+        submit: async () => {
+            await putFile();
+            await expectOk(api(t.editor, 'POST', `${path}/submit`));
+        },
     };
 }
 

@@ -2,6 +2,7 @@ import { z } from '@hono/zod-openapi';
 import { GUIDE_NAMES, GUIDES } from '../guides.js';
 import { defineTool, type ToolDefinition } from '../tool.js';
 import { groupTools } from './groups.js';
+import { proposalTools } from './proposals.js';
 import { resourceTools } from './resources.js';
 import { revisionTools } from './revisions.js';
 import { upstreamTools } from './upstreams.js';
@@ -13,6 +14,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     ...revisionTools,
     ...sourceTools,
     ...upstreamTools,
+    ...proposalTools,
     defineTool({
         name: 'get_guide',
         title: 'Read a guide',
@@ -44,5 +46,9 @@ export const REST_ONLY: Readonly<Record<string, string>> = {
     getConfig: 'It says how to sign in, which has happened already.',
     getRevisionFile:
         'Agents have just sent these files themselves. get_source_file has the ones of a submitted revision.',
+    putProposalFile: 'propose_audio says how to send files to upload URLs.',
+    deleteProposalFile:
+        'Agents know the files before they send them. They can start a new proposal.',
+    getProposalFile: "Agents can't listen to recordings.",
     getHealth: "It's for monitoring, and says nothing about anyone's data.",
 };

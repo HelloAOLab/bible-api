@@ -202,10 +202,12 @@ There is only one environment for now: the Worker that was set up as staging pub
 -   [x] 6.8 Automatic updates from eBible, fetch.bible, the Berean Bible website, IBT, Wordproject and AO Lab's own repository (design decision 16): nightly checks, a merge that keeps changes that were made here, review or automatic publishing for each translation, drafts of new translations, and the dashboard pages and MCP tools for it. The import connects what it imports, and the mode of a whole group can be changed at once
 
 -   [x] 6.9 Audio (design decision 17): recordings of chapters for each reader, and their timings, as files of a version, through import, preview, comparison, publish, automatic updates and `import-sources`
+-   [x] 6.10 Proposals (design decision 18): audio from people outside of the group, which the group accepts as a new version or declines, in the API, the dashboard and MCP, with emails
 
 **Acceptance criteria**
 
 -   [x] AC6.9 A version with recordings and timings is published with links to them in every API that it is in, and none of the files of the free API mention the private one. A new version only uploads the recordings that changed, and removes those of a reader who was removed (`test/audio.spec.ts`). Automatic updates keep the audio (`test/upstreams.spec.ts`), and the import from the CLI keeps the timings that the API has (`import-sources.spec.ts`).
+-   [x] AC6.10 Someone outside of the group can propose audio, and can't see or change anything else because of it. The group can listen to it, accept it as a new version that isn't published by itself, or decline it with a reason. Everybody else can't see that it exists, and undecided proposals end after 60 days (`test/proposals.spec.ts`, `e2e/screens.spec.ts`).
 -   [x] AC6.0 A translation that is only for the private API never gets into the free one, its lists or its cache, and nobody outside of its group can read it, its sources or its preview (`test/targets.spec.ts`).
 -   [x] AC6.8 A changed translation at a source is published by itself in the mode `publish`. It waits if chapters are missing, the license is different, a file was changed here, or an approval is needed. Nothing that was changed here is lost without someone looking at it (`test/upstreams.spec.ts`, `test/upstream-merge.spec.ts`).
 -   [ ] AC6.1 With the production IAM credentials, a write or delete outside `ao-bible-api/api/*` and `ao-bible-api/preview/*` is denied.

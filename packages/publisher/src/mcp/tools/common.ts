@@ -4,9 +4,7 @@ import { ResourceIdSchema, RevisionIdSchema } from '../../ids.js';
 
 export const resourceKey = {
     kind: ResourceKindSchema.default('translation'),
-    id: ResourceIdSchema.describe(
-        'The ID in the public API, such as "eng_kjv"'
-    ),
+    id: ResourceIdSchema.describe('Such as "eng_kjv"'),
 };
 export const revisionKey = { revisionId: RevisionIdSchema };
 export const versionNumber = z

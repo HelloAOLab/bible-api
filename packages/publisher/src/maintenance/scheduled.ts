@@ -17,6 +17,7 @@ import { settleUpstreams } from '../upstreams/update.js';
 import { withUpdateContext } from '../workflows/update-upstreams.js';
 import { cleanUpDeleted } from './deleted.js';
 import { getWorkflows, reconcileJobs } from './jobs.js';
+import { expireProposals } from './proposals.js';
 
 /** What the cron triggers in wrangler.jsonc run. A test makes sure that both have the same schedules. */
 export const SCHEDULES: Record<string, (env: Env) => Promise<void>> = {
@@ -64,6 +65,7 @@ export const SCHEDULES: Record<string, (env: Env) => Promise<void>> = {
         const { db, sources } = open(env);
         console.log('Deleted unused blobs', await sources.collectGarbage());
         await cleanUpDeleted(db, env.STAGING_BUCKET);
+        await expireProposals(db, env.STAGING_BUCKET);
     },
 };
 

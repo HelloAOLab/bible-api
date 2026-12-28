@@ -128,6 +128,7 @@ test('every screen can be used by people with disabilities', async ({
     });
     await checkScreen();
     await check('/approvals', 'Approvals');
+    await check('/proposals', 'Proposals');
     await check('/updates', 'Updates');
     await check('/updates/available', 'Updates');
     await check('/updates/settings', 'Updates');
@@ -688,6 +689,91 @@ test('the changes of a version show what is different', async ({
         /It was good/,
     ]);
     await checkAccessibility(page);
+});
+
+test('anybody can propose audio, and the group decides', async ({
+    page,
+    browser,
+    local,
+    site,
+}) => {
+    const id = newId();
+    await signIn(page, site);
+    await createTranslation(page, id, 'Bethlehem Bibles');
+    await submitBook(page);
+    await page.goto(`${new URL(page.url()).pathname}/publish`);
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+
+    const boaz = await local.signUp(`boaz-${id}@example.org`);
+    const context = await browser.newContext({ baseURL: site.url });
+    const other = await context.newPage();
+    await local.connect(other);
+    await signIn(other, boaz);
+    await other.goto(`/resources/translation/${id}`);
+    await other.getByRole('button', { name: 'Choose the files' }).click();
+    await expect(other.getByLabel('About the recording')).toBeFocused();
+    await other
+        .getByLabel('About the recording')
+        .fill('Read by Boaz, free for everybody');
+    await checkAccessibility(other);
+    await other.getByRole('button', { name: 'Choose the files' }).click();
+    await expect(other.getByText('Add files first.')).toBeVisible();
+    await other.getByLabel('Reader', { exact: true }).fill('boaz');
+    await other.getByLabel('Recordings and timings').setInputFiles([
+        {
+            name: 'Genesis 1.mp3',
+            mimeType: 'audio/mpeg',
+            buffer: Buffer.from(`ID3 ${id}`),
+        },
+        file(
+            'timings.json',
+            '[{"bookId":"GEN","chapterNumber":1,"verses":[0.5,2]}]'
+        ),
+    ]);
+    await other.getByRole('button', { name: 'Add 2 audio files' }).click();
+    await expect(other.getByRole('row', { name: /^boaz 1 1/ })).toBeVisible();
+    await checkAccessibility(other);
+    await other.getByRole('button', { name: 'Send to the group' }).click();
+    await expect(other.getByText('Waiting for the group')).toBeVisible();
+    await other.goto('/proposals?show=own');
+    await expect(other.getByRole('link', { name: id })).toBeVisible();
+
+    await page.goto(`/resources/translation/${id}`);
+    await page.getByRole('link', { name: 'Listen and decide' }).click();
+    await expect(
+        page.getByText('Read by Boaz, free for everybody')
+    ).toBeVisible();
+    await expect(page.getByText(`boaz-${id}@example.org`)).toBeVisible();
+    await page.getByRole('button', { name: 'Listen to GEN 1' }).click();
+    await expect(page.getByLabel('GEN 1')).toHaveAttribute('src', /^blob:/);
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Accept' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Accept' })
+        .click();
+    await expect(
+        page.getByRole('heading', { name: `${id}, version 2` })
+    ).toBeVisible();
+    await expect(
+        page
+            .getByRole('table', { name: 'Audio' })
+            .getByRole('row', { name: 'boaz 1 1' })
+    ).toBeVisible({ timeout: 30_000 });
+
+    await other.goto('/proposals?show=own');
+    await other.getByRole('link', { name: id }).click();
+    await expect(
+        other.getByText('It was added to a new version.')
+    ).toBeVisible();
+    await context.close();
 });
 
 test('audio is added for a reader, and stays in new versions', async ({

@@ -28,6 +28,8 @@ const TABLES = [
     'jobs',
     'pending_deletes',
     'profiles',
+    'proposal_files',
+    'proposals',
     'publications',
     'resource_upstreams',
     'resources',
@@ -65,6 +67,18 @@ describe.each(['anon', 'authenticated'])('as the %s role', (role) => {
             });
             const translation = await createTranslation();
             await importFiles(translation, { 'GEN.usfm': usfm('GEN') });
+            const proposal = await api<{ id: string }>(
+                translation.editor,
+                'POST',
+                `${translation.path}/proposals`,
+                { message: 'x' }
+            );
+            await api(
+                translation.editor,
+                'PUT',
+                `/v1/proposals/${proposal.body.id}/files/${encodeURIComponent('audio/ann/GEN/1.mp3')}`,
+                usfm('GEN')
+            );
             const { id, editor: requester } = translation;
             await client`insert into approvals (kind, resource_id, revision_id, targets, state, requested_by)
                 select 'translation', ${id}, id, '{free}', 'rejected', ${requester.userId}

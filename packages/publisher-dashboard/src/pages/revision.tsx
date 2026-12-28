@@ -182,9 +182,16 @@ function Editor({ details: { revision, files } }: { details: Details }) {
             </Section>
             <Section title="3. Audio (optional)">
                 <AudioEditor
-                    revisionId={revisionId}
+                    target={{ revisionId }}
                     files={files.filter((f) => isAudioPath(f.path))}
-                />
+                >
+                    <p>
+                        Each chapter can have a recording by any number of
+                        readers, and timings that say when its verses start. New
+                        versions keep the audio of the version that they start
+                        from.
+                    </p>
+                </AudioEditor>
             </Section>
             <Section title="4. Note">
                 <Note
@@ -332,7 +339,7 @@ function Files({
             const added = await readFiles(chosen);
             const total = added.reduce((sum, f) => sum + f.content.size, 0);
             setProgress({ sent: 0, total });
-            await uploadFiles(revisionId, added, (sent) => {
+            await uploadFiles({ revisionId }, added, (sent) => {
                 setProgress({ sent, total });
             });
             return added.map((f) => f.path);

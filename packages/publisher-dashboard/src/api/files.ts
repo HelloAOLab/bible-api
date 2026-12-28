@@ -13,20 +13,23 @@ const UPLOADS_AT_ONCE = 6;
 const BATCH_COUNT = 100;
 const BATCH_BYTES = 100 * 1024 * 1024;
 
+/** What files are uploaded to. */
+export type UploadTarget = { revisionId: string } | { proposalId: string };
+
 export interface NewFile {
     path: string;
     content: Blob;
 }
 
-/** Uploads files to an open revision, straight to R2 if that is set up. */
+/** Uploads files to an open revision or proposal, straight to R2 if that is set up. */
 export async function uploadFiles(
-    revisionId: string,
+    target: UploadTarget,
     files: readonly NewFile[],
     onProgress: (sentBytes: number) => void
 ): Promise<void> {
     let before = 0;
     for (const batch of toBatches(files)) {
-        await uploadBatch(revisionId, batch, (sent) => {
+        await uploadBatch(target, batch, (sent) => {
             onProgress(before + sent);
         });
         before += sizeOf(batch);
@@ -54,7 +57,7 @@ function toBatches(files: readonly NewFile[]): NewFile[][] {
 }
 
 async function uploadBatch(
-    revisionId: string,
+    target: UploadTarget,
     files: readonly NewFile[],
     onProgress: (sentBytes: number) => void
 ) {
@@ -63,7 +66,7 @@ async function uploadBatch(
         sent[index] = bytes;
         onProgress(sent.reduce((a, b) => a + b, 0));
     };
-    const urls = await getUploadUrls(revisionId, files);
+    const urls = await getUploadUrls(target, files);
     const waiting = [...files.entries()];
     const work = async () => {
         for (let next = waiting.shift(); next; next = waiting.shift()) {
@@ -74,7 +77,7 @@ async function uploadBatch(
                     progress(index, bytes);
                 });
             } else {
-                await putThroughApi(revisionId, { path, content });
+                await putThroughApi(target, { path, content });
             }
             progress(index, content.size);
         }
@@ -84,15 +87,22 @@ async function uploadBatch(
 
 /** Gets where to upload each file to, or null if they have to go through the API. */
 async function getUploadUrls(
-    revisionId: string,
+    target: UploadTarget,
     files: readonly NewFile[]
 ): Promise<Map<string, string> | null> {
-    const result = await client.POST('/v1/revisions/{revisionId}/upload-urls', {
-        params: { path: { revisionId } },
-        body: {
-            files: files.map((f) => ({ path: f.path, size: f.content.size })),
-        },
-    });
+    const body = {
+        files: files.map((f) => ({ path: f.path, size: f.content.size })),
+    };
+    const result =
+        'revisionId' in target
+            ? await client.POST('/v1/revisions/{revisionId}/upload-urls', {
+                  params: { path: target },
+                  body,
+              })
+            : await client.POST('/v1/proposals/{proposalId}/upload-urls', {
+                  params: { path: target },
+                  body,
+              });
     if (errorCode(result.error) === 'uploads_unavailable') {
         return null;
     }
@@ -149,28 +159,53 @@ function putToBucket(
     });
 }
 
-async function putThroughApi(revisionId: string, { path, content }: NewFile) {
+async function putThroughApi(target: UploadTarget, { path, content }: NewFile) {
     if (content.size > LIMITS.inline_file_size) {
         throw new Error(`${path} is too large.`);
     }
+    const request = {
+        body: content as unknown as string,
+        bodySerializer: (body: unknown) => body as string,
+        headers: { 'Content-Type': 'application/octet-stream' },
+    };
     unwrap(
-        await client.PUT('/v1/revisions/{revisionId}/files/{path}', {
-            params: { path: { revisionId, path } },
-            body: content as unknown as string,
-            bodySerializer: (body) => body,
-            headers: { 'Content-Type': 'application/octet-stream' },
+        'revisionId' in target
+            ? await client.PUT('/v1/revisions/{revisionId}/files/{path}', {
+                  params: { path: { ...target, path } },
+                  ...request,
+              })
+            : await client.PUT('/v1/proposals/{proposalId}/files/{path}', {
+                  params: { path: { ...target, path } },
+                  ...request,
+              })
+    );
+}
+
+/** Gets a recording that was proposed, to listen to it. */
+export async function getProposedRecording(
+    proposalId: string,
+    path: string
+): Promise<Blob> {
+    const blob = unwrap(
+        await client.GET('/v1/proposals/{proposalId}/files/{path}', {
+            params: { path: { proposalId, path } },
+            parseAs: 'blob',
         })
     );
+    return new Blob([blob], { type: 'audio/mpeg' });
 }
 
 const METADATA = 'metadata.json';
 
 /** Saves the metadata.json of an open revision. */
 export async function putMetadata(revisionId: string, metadata: object) {
-    await putThroughApi(revisionId, {
-        path: METADATA,
-        content: new Blob([JSON.stringify(metadata, null, 2)]),
-    });
+    await putThroughApi(
+        { revisionId },
+        {
+            path: METADATA,
+            content: new Blob([JSON.stringify(metadata, null, 2)]),
+        }
+    );
 }
 
 /** Reads the metadata.json of an open revision. Null if there is none, or it isn't a JSON object. */

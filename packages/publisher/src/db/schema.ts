@@ -26,13 +26,14 @@ import type {
     GroupId,
     InviteId,
     JobId,
+    ProposalId,
     ResourceId,
     RevisionId,
     Sha256,
     TokenId,
     UserId,
 } from '../ids.js';
-import type { ParsedBook, Report } from '../imports/report.js';
+import type { ParsedBook, Report, ReportReader } from '../imports/report.js';
 import { PUBLISH_TARGETS } from '../targets.js';
 import {
     REVIEW_REASONS,
@@ -120,6 +121,16 @@ export const approvalState = pgEnum('approval_state', [
     'withdrawn',
     /** An admin took an approval back. */
     'revoked',
+]);
+export const proposalState = pgEnum('proposal_state', [
+    /** Files are still being uploaded. Only the person who made it can see it. */
+    'open',
+    'submitted',
+    'accepted',
+    'rejected',
+    'withdrawn',
+    /** Nobody has decided on it before its uploads were deleted. */
+    'expired',
 ]);
 export const jobState = pgEnum('job_state', [
     'queued',
@@ -538,6 +549,71 @@ export const approvals = pgTable(
     ]
 );
 
+/** What a proposal contains. It stays when the files are gone. */
+export interface ProposalSummary {
+    readers: ReportReader[];
+    size: number;
+}
+
+/** Audio that somebody offers for a resource, who doesn't have to be in its group. See design decision 18. */
+export const proposals = pgTable(
+    'proposals',
+    {
+        id: uuid('id').$type<ProposalId>().primaryKey().defaultRandom(),
+        ...resourceColumns(),
+        state: proposalState('state').notNull().default('open'),
+        /** Who has recorded it, and that it can be shared. */
+        message: text('message').notNull(),
+        /** Known once it's submitted. */
+        summary: jsonb('summary').$type<ProposalSummary>(),
+        createdBy: uuid('created_by')
+            .$type<UserId>()
+            .notNull()
+            .references(() => profiles.userId),
+        createdAt: createdAt(),
+        submittedAt: timestamp('submitted_at', { withTimezone: true }),
+        decidedBy: uuid('decided_by')
+            .$type<UserId>()
+            .references(() => profiles.userId),
+        decidedAt: timestamp('decided_at', { withTimezone: true }),
+        /** Why it was rejected. */
+        reason: text('reason'),
+        /** The revision that was made when it was accepted. */
+        revisionId: uuid('revision_id')
+            .$type<RevisionId>()
+            .unique()
+            .references(() => revisions.id),
+    },
+    (t) => [
+        foreignKey({
+            columns: [t.kind, t.resourceId],
+            foreignColumns: [resources.kind, resources.id],
+        }).onUpdate('cascade'),
+        index('proposals_resource_idx').on(t.kind, t.resourceId),
+        index('proposals_created_by_idx').on(t.createdBy),
+        check(
+            'proposals_accepted_check',
+            sql`(${t.state} = 'accepted') = (${t.revisionId} is not null)`
+        ),
+        appOnly(),
+    ]
+);
+
+/** The uploads of proposals that nobody has decided on yet. */
+export const proposalFiles = pgTable(
+    'proposal_files',
+    {
+        proposalId: uuid('proposal_id')
+            .$type<ProposalId>()
+            .notNull()
+            .references(() => proposals.id, { onDelete: 'cascade' }),
+        path: text('path').notNull(),
+        uploadKey: text('upload_key').notNull(),
+        size: bigint('size', { mode: 'number' }).notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.proposalId, t.path] }), appOnly()]
+);
+
 // What is in the bucket that the API is served from. See design decisions 5 and 7.
 // `destination` is the bucket's URL, the same as in the CLI's sync config.
 
@@ -775,5 +851,6 @@ export type SourcesVisibility = (typeof sourcesVisibility.enumValues)[number];
 export type SourceFormat = (typeof sourceFormat.enumValues)[number];
 export type RevisionState = (typeof revisionState.enumValues)[number];
 export type ApprovalState = (typeof approvalState.enumValues)[number];
+export type ProposalState = (typeof proposalState.enumValues)[number];
 export type JobType = (typeof jobType.enumValues)[number];
 export type JobState = (typeof jobState.enumValues)[number];

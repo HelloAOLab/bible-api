@@ -4,8 +4,9 @@ import {
     isRecording,
     parseAudioPath,
 } from '@helloao/publisher/audio-paths.js';
+import { LIMITS } from '@helloao/publisher/limits.js';
 import { useMutation } from '@tanstack/react-query';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
     Field,
     FieldDescription,
@@ -19,10 +20,16 @@ import {
     ProgressValue,
 } from '@/components/ui/progress';
 import { api, queryClient, type Schemas } from '../api/client.js';
-import { UPLOAD, uploadFiles } from '../api/files.js';
+import { UPLOAD, uploadFiles, type UploadTarget } from '../api/files.js';
 import type { AudioFiles } from '../lib/audio-files.js';
 import { Button, Buttons, ConfirmButton } from './action.js';
-import { count, ErrorNotice, formatSize, Notice } from './page.js';
+import {
+    count,
+    ErrorNotice,
+    formatNumber,
+    formatSize,
+    Notice,
+} from './page.js';
 import { columnsFor, DataTable } from './table.js';
 
 type RevisionFile = Schemas['RevisionFile'];
@@ -62,15 +69,21 @@ function toParts(files: readonly RevisionFile[]): Part[] {
 
 const helper = columnsFor<Part>();
 
-/** Adds and removes the audio of a version that wasn't submitted yet. */
+/** Adds and removes the audio of a version or a proposal that wasn't submitted yet. */
 export function AudioEditor({
-    revisionId,
+    target,
     files,
+    children,
 }: {
-    revisionId: string;
+    target: UploadTarget;
     files: RevisionFile[];
+    /** What to say about it. */
+    children: ReactNode;
 }) {
     const parts = toParts(files);
+    const targetId =
+        'revisionId' in target ? target.revisionId : target.proposalId;
+    const isProposal = 'proposalId' in target;
     const columns = useMemo(
         () =>
             helper.columns([
@@ -89,21 +102,21 @@ export function AudioEditor({
                     header: () => <span className="sr-only">Actions</span>,
                     cell: ({ row }) => (
                         <RemovePart
-                            revisionId={revisionId}
+                            target={
+                                isProposal
+                                    ? { proposalId: targetId }
+                                    : { revisionId: targetId }
+                            }
                             part={row.original}
                         />
                     ),
                 }),
             ]),
-        [revisionId]
+        [isProposal, targetId]
     );
     return (
         <>
-            <p>
-                Each chapter can have a recording by any number of readers, and
-                timings that say when its verses start. New versions keep the
-                audio of the version that they start from.
-            </p>
+            {children}
             {parts.length > 0 && (
                 <DataTable
                     caption="Audio"
@@ -113,7 +126,9 @@ export function AudioEditor({
                 />
             )}
             <AddAudio
-                revisionId={revisionId}
+                target={target}
+                size={files.reduce((sum, f) => sum + f.size, 0)}
+                count={files.length}
                 readers={parts.flatMap((p) =>
                     p.timings === null ? [] : p.name
                 )}
@@ -122,11 +137,17 @@ export function AudioEditor({
     );
 }
 
-function RemovePart({ revisionId, part }: { revisionId: string; part: Part }) {
-    const remove = api.useMutation(
+function RemovePart({ target, part }: { target: UploadTarget; part: Part }) {
+    const { path } = part;
+    const fromRevision = api.useMutation(
         'delete',
         '/v1/revisions/{revisionId}/files/{path}'
     );
+    const fromProposal = api.useMutation(
+        'delete',
+        '/v1/proposals/{proposalId}/files/{path}'
+    );
+    const remove = 'revisionId' in target ? fromRevision : fromProposal;
     return (
         <ConfirmButton
             look="link"
@@ -139,17 +160,45 @@ function RemovePart({ revisionId, part }: { revisionId: string; part: Part }) {
             title={`Remove ${part.name}?`}
             action={remove}
             onConfirm={(close) => {
-                remove.mutate(
-                    { params: { path: { revisionId, path: part.path } } },
-                    { onSuccess: close }
-                );
+                if ('revisionId' in target) {
+                    fromRevision.mutate(
+                        { params: { path: { ...target, path } } },
+                        { onSuccess: close }
+                    );
+                } else {
+                    fromProposal.mutate(
+                        { params: { path: { ...target, path } } },
+                        { onSuccess: close }
+                    );
+                }
             }}
         >
             <p>
-                This version won’t have this audio. Earlier versions still do.
+                {'revisionId' in target
+                    ? 'This version won’t have this audio. Earlier versions still do.'
+                    : 'You would have to upload it again.'}
             </p>
         </ConfirmButton>
     );
+}
+
+/** Before hours of uploading are lost. The API has the same limits. */
+function checkProposalSize(
+    { files }: AudioFiles,
+    size: number,
+    fileCount: number
+) {
+    const total = files.reduce((sum, f) => sum + f.content.size, size);
+    if (total > LIMITS.proposal_size) {
+        throw new Error(
+            `A proposal can have ${formatSize(LIMITS.proposal_size)}, and this would be ${formatSize(total)}. Make smaller files, or a proposal for each part.`
+        );
+    }
+    if (files.length + fileCount > LIMITS.proposal_file_count) {
+        throw new Error(
+            `A proposal can have ${formatNumber(LIMITS.proposal_file_count)} files. Make a proposal for each reader.`
+        );
+    }
 }
 
 const planned = columnsFor<AudioFiles['files'][number]>();
@@ -167,12 +216,18 @@ const PLAN_COLUMNS = planned.columns([
 ]);
 
 function AddAudio({
-    revisionId,
+    target,
+    size,
+    count: fileCount,
     readers,
 }: {
-    revisionId: string;
+    target: UploadTarget;
+    /** What is there already. */
+    size: number;
+    count: number;
     readers: string[];
 }) {
+    const isProposal = 'proposalId' in target;
     const id = useId();
     const [reader, setReader] = useState('');
     const [readerError, setReaderError] = useState<string | null>(null);
@@ -185,7 +240,13 @@ function AddAudio({
         mutationFn: async (chosen: File[]) => {
             // It's only loaded when it's needed, like the other code that reads files.
             const { readAudioFiles } = await import('../lib/audio-files.js');
-            return await readAudioFiles(chosen, reader);
+            const plan = await readAudioFiles(chosen, reader, {
+                splitTimings: isProposal,
+            });
+            if (isProposal) {
+                checkProposalSize(plan, size, fileCount);
+            }
+            return plan;
         },
         onSuccess: setPlan,
     });
@@ -194,7 +255,7 @@ function AddAudio({
         mutationFn: async ({ files }: AudioFiles) => {
             const total = files.reduce((sum, f) => sum + f.content.size, 0);
             setProgress({ sent: 0, total });
-            await uploadFiles(revisionId, files, (sent) => {
+            await uploadFiles(target, files, (sent) => {
                 setProgress({ sent, total });
             });
             return files.length;

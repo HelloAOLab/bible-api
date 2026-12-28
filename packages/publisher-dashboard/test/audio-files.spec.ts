@@ -33,6 +33,34 @@ describe('findChapter()', () => {
 });
 
 describe('readAudioFiles()', () => {
+    it('makes a file for each chapter out of a list, for proposals', async () => {
+        const list = [
+            { bookId: 'GEN', chapterNumber: 1, verses: [1] },
+            { bookId: 'GEN', chapterNumber: 2, verses: [2], reader: 'bob' },
+        ];
+        const read = (records: unknown[], ...more: File[]) =>
+            readAudioFiles(
+                [file('all.json', JSON.stringify(records)), ...more],
+                'ann',
+                { splitTimings: true }
+            );
+        const { files } = await read(list);
+        expect(files.map((f) => f.path)).toEqual([
+            'audio/ann/GEN/1.audioTimings.json',
+            'audio/bob/GEN/2.audioTimings.json',
+        ]);
+        expect(JSON.parse((await files[0]?.content.text()) ?? '')).toEqual({
+            reader: 'ann',
+            ...list[0],
+        });
+        await expect(read([{ verses: [1] }])).rejects.toThrow(
+            'don’t say which reader, book and chapter'
+        );
+        await expect(read(list, file('GEN 1.json', '{}'))).rejects.toThrow(
+            'would both be GEN 1'
+        );
+    });
+
     it('puts every file in its place', async () => {
         const { files, unknown } = await readAudioFiles(
             [

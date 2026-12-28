@@ -99,6 +99,18 @@ Open the translation, and choose **Start a new version**. It starts with the fil
 
 Before you publish, you see how many verses change in each book. If you fixed one typo and it says that 300 verses change, look again.
 
+## Add audio
+
+Each chapter can have recordings by any number of readers, and timings that say when its verses start. Start a new version, enter an ID for the reader such as `hays`, and choose the MP3 files or a zip of them. The publisher finds out from their names which chapter each one is for, and shows you before it uploads anything.
+
+## Propose audio for another translation
+
+You don't have to be in the group of a translation to record it. Open the translation, say who reads and that everybody may use and share the recording, and upload the files. Then choose **Send to the group**. The group can see your name and email address.
+
+The group listens to it and decides, and you get an email. If they accept it, it becomes a new version that they can publish. You can follow it at **Proposals**. If nobody decides within 60 days, the files are deleted, and you would have to propose it again.
+
+If someone proposes audio for your translation, your group gets an email, and there is a link on the page of the translation.
+
 ## Go back to an earlier version
 
 Every version is kept. If something is wrong with the one that you published, open the translation and choose **Go back to version …** next to an earlier one.
@@ -116,4 +128,4 @@ Apps that use the translation stop working with it, and copies that people have 
 
 ## What is not possible yet
 
-Commentaries, datasets and audio can't be uploaded with the publisher yet.
+Commentaries, datasets and the texts of authors can't be uploaded with the publisher yet, and neither can audio for them.

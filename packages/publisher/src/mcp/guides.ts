@@ -10,7 +10,7 @@ import {
     COMMON_LICENSES,
     TranslationMetadataSchema,
 } from '../imports/metadata-schema.js';
-import { LIMITS } from '../limits.js';
+import { LIMITS, UPLOAD_LIFETIME_DAYS } from '../limits.js';
 import { toCompactJson } from './tool.js';
 
 // What agents need to know to get a translation right on the first try. They can read these as MCP resources, or with the
@@ -97,6 +97,14 @@ A translation can have recordings of its chapters by any number of readers, and 
 3. Add the timings with put_revision_file. Then submit, look at the report, and publish as always.
 
 Later revisions that start from this one keep the audio, and so do automatic updates. To remove a reader, delete the files in a new revision.
+
+## Propose audio for the translation of another group
+
+1. propose_audio. In the message, say who has recorded it, and that they allow everybody to use and share it. Ask the user, and don't make it up. The group can see the user's name and email address.
+2. get_proposal_upload_urls for the recordings and timings of single chapters, and send each file with PUT. A proposal can have ${LIMITS.proposal_file_count} files and ${LIMITS.proposal_size / MB / 1024} GB.
+3. submit_proposal. The group has ${UPLOAD_LIFETIME_DAYS} days to decide, and the user gets an email.
+
+If somebody proposes audio for the user's own translation, list_proposals has it. get_proposal says how many files it would replace. The user has to listen to it in the dashboard, because you can't. accept_proposal makes a new revision, which is then checked and published as always.
 
 ## Timings
 

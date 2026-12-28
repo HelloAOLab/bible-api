@@ -15,6 +15,8 @@ export const groupDescription = z.string().max(2000);
 export const inviteEmail = z.email('Use an email address').max(320);
 export const tokenName = text.max(100);
 export const revisionMessage = z.string().trim().max(2000);
+/** Who has recorded what is proposed, and that it can be shared. */
+export const proposalMessage = text.max(2000);
 /** Why something was refused or removed. */
 export const reason = text.max(2000);
 export const importUrl = z.url('Use a full web address').max(2000);

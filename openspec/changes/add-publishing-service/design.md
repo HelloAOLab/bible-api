@@ -502,6 +502,16 @@ Recordings and timings are files of a version, at `audio/{reader}/{book}/{chapte
 - **Automatic updates** only merge the other files, so audio stays, and it isn't a reason to ask someone.
 - **From the CLI**, `import-sources` takes the timings from the `complete.json` of the API, because the sources don't have them. Audio on other websites is still linked by the code that it comes from.
 
+### 18. Proposals
+
+People who record a Bible are often not the ones who manage it. So anyone who is signed in can propose audio for a translation that they can see, and its group decides.
+
+- **Not a revision.** A revision of someone outside of the group would let them read the sources, take a number, and get in the way of automatic updates. A proposal is separate, only has files under `audio/{reader}/{book}/`, and gives no access to anything. Accepting it makes an ordinary revision from the newest good version, so previews, comparison, approvals and publishing work as always.
+- **Files stay in staging** until the group accepts, so what strangers upload never gets into the source repository by itself, and garbage collection doesn't have to know about it. The price is that a proposal can only wait for 60 days.
+- **Who sees it.** Only its maker until it's sent. Then the group and admins too, with the name and the email address of the maker, who is told so. For everybody else it doesn't exist. The maker never sees the revision that it became.
+- **Abuse** is limited by 3 undecided proposals and 10 new ones a day for each person, 5 GB and 3,000 files each. Emails to the group don't contain anything that the maker wrote.
+- **Only translations.** Commentaries have no audio in the format of the API, and texts of authors have it but can't be uploaded here before phase 7. Translations that the CLI still publishes have to be adopted first.
+
 ## Risks / Trade-offs
 
 - **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.

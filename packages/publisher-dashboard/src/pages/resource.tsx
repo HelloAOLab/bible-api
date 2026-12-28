@@ -36,6 +36,7 @@ import {
     listTargetNames,
     targetOptions,
 } from '../components/targets.js';
+import { ProposeAudio, WaitingProposals } from './proposals.js';
 import { StatusBadge } from './resources.js';
 import { Upstream } from './updates.js';
 
@@ -245,13 +246,19 @@ export function ResourcePage({ kind, id }: Key) {
                                         canChange={canChange}
                                     />
                                 )}
+                            {canChange && (
+                                <WaitingProposals resource={resource} />
+                            )}
                             <Versions
                                 resource={resource}
                                 canChange={canChange}
                             />
                         </>
                     ) : (
-                        <p>Only the members of its group can see more.</p>
+                        <>
+                            <p>Only the members of its group can see more.</p>
+                            <ProposeAudio resource={resource} />
+                        </>
                     )}
                 </>
             )}

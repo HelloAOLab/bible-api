@@ -21,6 +21,7 @@ export type Action =
     | 'resource.adopt'
     | 'resource.approve'
     | 'resource.restore'
+    | 'proposal.create'
     | 'source.read'
     | 'source.purge'
     | 'group.read'
@@ -72,6 +73,7 @@ export const MATRIX = {
     'resource.adopt': ADMINS,
     'resource.approve': ADMINS,
     'resource.restore': ADMINS,
+    'proposal.create': EVERYONE,
     'source.read': MEMBERS,
     'source.purge': ADMINS,
     'group.read': MEMBERS,
@@ -131,6 +133,8 @@ export const REQUIREMENTS = {
     'resource.adopt': { scope: 'admin', area: 'group' },
     'resource.approve': { scope: 'admin', area: 'group' },
     'resource.restore': { scope: 'admin', area: 'group' },
+    /** A proposal belongs to the person who makes it. Accepting it is `resource.update`. */
+    'proposal.create': { scope: 'write', area: 'self' },
     'source.read': { scope: 'read', area: 'group' },
     'source.purge': { scope: 'admin', area: 'group' },
     'group.read': { scope: 'read', area: 'group' },

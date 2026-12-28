@@ -151,6 +151,25 @@ A revision of a translation SHALL be able to have a recording of any chapter for
 - **WHEN** an automatic update changes the text of a translation that has audio
 - **THEN** the audio stays, and doesn't count as a change that was made here
 
+### Requirement: Proposals
+
+Anyone who is signed in SHALL be able to propose audio for a translation that they can see, without getting access to its sources, revisions or group. Only members of its group and admins SHALL be able to accept or decline it. Accepting SHALL make a new revision that isn't published by itself. Until a proposal is accepted, its files SHALL NOT be in the source repository.
+
+#### Scenario: Accept a proposal
+
+- **WHEN** someone outside of the group sends recordings of a chapter, and a member accepts them
+- **THEN** there is a new revision with the files of the newest good version and the recordings, and what is live doesn't change until it's published
+
+#### Scenario: Not for everybody
+
+- **WHEN** someone who is neither its maker nor in the group asks for a proposal
+- **THEN** the response is the same as for one that doesn't exist
+
+#### Scenario: Nobody decides
+
+- **WHEN** a proposal has waited for 60 days
+- **THEN** it expires, and its files are deleted
+
 ### Requirement: Preview
 
 A member SHALL be able to view the generated API files of any ready revision before publishing it, served by the publisher under `/preview/{revision}/api/`. The links inside preview files SHALL point to other preview files.

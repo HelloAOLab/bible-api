@@ -26,6 +26,7 @@ import {
 import { GroupsPage, NewGroupPage } from './pages/groups.js';
 import { InvitePage } from './pages/invite.js';
 import { PreviewPage } from './pages/preview.js';
+import { ProposalPage, ProposalsPage } from './pages/proposals.js';
 import { PublishPage } from './pages/publish.js';
 import { NewResourcePage, ResourcesPage } from './pages/resources.js';
 import { ResourcePage, ResourceSettingsPage } from './pages/resource.js';
@@ -342,6 +343,33 @@ const approvalsRoute = createRoute({
     },
 });
 
+const proposalsRoute = createRoute({
+    ...page,
+    path: '/proposals',
+    validateSearch: z.object({
+        show: z
+            .enum(['own', 'accepted', 'rejected', 'expired'])
+            .optional()
+            .catch(undefined),
+    }),
+    component: function Proposals() {
+        return (
+            <ProposalsPage
+                show={proposalsRoute.useSearch().show ?? 'submitted'}
+            />
+        );
+    },
+});
+
+const proposalRoute = createRoute({
+    ...page,
+    path: '/proposals/$proposalId',
+    component: function Proposal() {
+        const { proposalId } = proposalRoute.useParams();
+        return <ProposalPage key={proposalId} proposalId={proposalId} />;
+    },
+});
+
 const updatesRoute = createRoute({
     ...page,
     path: '/updates',
@@ -436,6 +464,8 @@ export const router = createRouter({
             changesRoute,
             publishRoute,
             approvalsRoute,
+            proposalsRoute,
+            proposalRoute,
             updatesRoute,
             availableRoute,
             updateSettingsRoute,

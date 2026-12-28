@@ -25,7 +25,13 @@ export interface AudioFiles {
 /** Gets the audio out of what somebody chose, and finds out which chapter each file is for. */
 export async function readAudioFiles(
     chosen: readonly File[],
-    reader: string
+    reader: string,
+    {
+        splitTimings = false,
+    }: {
+        /** Makes a file for each chapter out of lists of timings. Proposals can only have those. */
+        splitTimings?: boolean;
+    } = {}
 ): Promise<AudioFiles> {
     const found: NewFile[] = [];
     for (const file of chosen) {
@@ -51,13 +57,19 @@ export async function readAudioFiles(
             unknown.push(name);
             continue;
         }
-        const other = files.get(placed.path);
-        if (other) {
-            throw new Error(
-                `${other.name} and ${name} would both be ${describe(placed.path)}. Rename one of them.`
-            );
+        const parts =
+            splitTimings && !parseAudioPath(placed.path)
+                ? await split(placed.content, name)
+                : [placed];
+        for (const part of parts) {
+            const other = files.get(part.path);
+            if (other) {
+                throw new Error(
+                    `${other.name} and ${name} would both be ${describe(part.path)}. Rename one of them.`
+                );
+            }
+            files.set(part.path, { ...part, name });
         }
-        files.set(placed.path, { ...placed, name });
     }
     check([...files.values()]);
     return { files: [...files.values()], unknown };
@@ -67,6 +79,25 @@ const describe = (path: string) => {
     const at = parseAudioPath(path);
     return at ? `${at.bookId} ${at.chapter}` : path;
 };
+
+/** Makes a file for each chapter that a list of timings has. */
+async function split(list: Blob, name: string): Promise<NewFile[]> {
+    const records = JSON.parse(await list.text()) as Record<string, unknown>[];
+    return records.map((record) => {
+        const { reader, bookId, chapterNumber } = record;
+        const path = timingsPath({
+            reader: String(reader),
+            bookId: String(bookId),
+            chapter: Number(chapterNumber),
+        });
+        if (!parseAudioPath(path)) {
+            throw new Error(
+                `${name} has timings that don’t say which reader, book and chapter they are for: ${JSON.stringify(record).slice(0, 100)}`
+            );
+        }
+        return { path, content: new Blob([JSON.stringify(record)]) };
+    });
+}
 
 async function place(
     name: string,

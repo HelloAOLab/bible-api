@@ -3,6 +3,8 @@ import { createSchemaFactory } from 'drizzle-zod';
 import {
     apiTokens,
     approvals,
+    proposals,
+    proposalState,
     approvalState,
     auditLog,
     auditVia,
@@ -29,6 +31,7 @@ import {
 import { HTTP_STATUS, type ErrorCode } from './errors.js';
 import {
     ApprovalIdSchema,
+    ProposalIdSchema,
     GroupIdSchema,
     InviteIdSchema,
     JobIdSchema,
@@ -38,12 +41,13 @@ import {
     TokenIdSchema,
     UserIdSchema,
 } from './ids.js';
-import { ReportSchema } from './imports/report.js';
+import { ReportReaderSchema, ReportSchema } from './imports/report.js';
 import {
     groupDescription,
     groupName,
     importUrl,
     inviteEmail,
+    proposalMessage,
     reason,
     revisionMessage,
     slug,
@@ -462,6 +466,71 @@ export const RevisionDetailsSchema = z
         }),
     })
     .openapi('RevisionDetails');
+
+export const ProposalStateSchema = z
+    .enum(proposalState.enumValues)
+    .openapi('ProposalState');
+
+export const ProposalSchema = createSelectSchema(proposals, {
+    id: ProposalIdSchema,
+    resourceId: ResourceIdSchema,
+    summary: orNull(
+        z.object({ readers: z.array(ReportReaderSchema), size })
+    ).openapi({ description: 'What is in it. Known once it is submitted' }),
+    createdBy: UserIdSchema,
+    createdAt: timestamp,
+    submittedAt: timestamp.nullable(),
+    decidedBy: UserIdSchema.nullable(),
+    decidedAt: timestamp.nullable(),
+    revisionId: orNull(RevisionIdSchema).openapi({
+        description: 'The revision that was made when it was accepted',
+    }),
+})
+    .extend({
+        proposer: z.object({
+            displayName: z.string().nullable(),
+            email: z.string().nullable(),
+        }),
+    })
+    .openapi('Proposal');
+
+export const ProposalDetailsSchema = z
+    .object({
+        proposal: ProposalSchema,
+        files: z.array(RevisionFileSchema).openapi({
+            description: 'They are gone once it was decided',
+        }),
+        effect: orNull(
+            z.object({
+                fromVersion: z.number().int(),
+                replaces: z.number().int(),
+            })
+        ).openapi({
+            description:
+                'For the group, while it waits: which version the files would be added to, and how many of its files they would replace',
+        }),
+    })
+    .openapi('ProposalDetails');
+
+export const CreateProposalSchema = z
+    .strictObject({
+        message: proposalMessage.openapi({
+            description:
+                'Who has recorded it, and that they allow everybody to use and share it',
+        }),
+    })
+    .openapi('CreateProposal');
+
+export const RejectProposalSchema = z
+    .strictObject({ reason })
+    .openapi('RejectProposal');
+
+export const AcceptedProposalSchema = z
+    .object({
+        proposal: ProposalSchema,
+        job: JobSchema.openapi({ description: 'Checks the new revision' }),
+    })
+    .openapi('AcceptedProposal');
 
 export const PreviewLinkSchema = z
     .object({

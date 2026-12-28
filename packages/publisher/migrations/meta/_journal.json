@@ -92,6 +92,13 @@
       "when": 1798491729620,
       "tag": "0012_authors",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798499411272,
+      "tag": "0013_proposals",
+      "breakpoints": true
     }
   ]
 }

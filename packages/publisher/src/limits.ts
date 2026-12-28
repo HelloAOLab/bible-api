@@ -18,6 +18,14 @@ export const LIMITS = {
     audio_size: 20 * GB,
     /** Their number. A Bible has 1,189 chapters. */
     audio_file_count: 10_000,
+    /** All files of a proposal. Anyone can make one. A whole Bible has about 2 GB. */
+    proposal_size: 5 * GB,
+    /** Their number. A recording and timings for each chapter of a Bible are 2,378. */
+    proposal_file_count: 3000,
+    /** The proposals of one person that nobody has decided on yet. */
+    proposals_waiting: 3,
+    /** The proposals that one person can start within 24 hours. */
+    proposals_per_day: 10,
     /** The number of files of a revision that have to be parsed. */
     source_file_count: 400,
     /** What an import from a URL downloads. */
@@ -32,3 +40,6 @@ export type LimitName = keyof typeof LIMITS;
 
 export const DOWNLOAD_TIMEOUT_MS = 20_000;
 export const UPLOAD_URL_LIFETIME_S = 15 * 60;
+
+/** After this, a lifecycle rule deletes uploads. Proposals that nobody has decided on expire then. */
+export const UPLOAD_LIFETIME_DAYS = 60;

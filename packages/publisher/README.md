@@ -54,6 +54,8 @@ A translation can have recordings of its chapters by any number of readers, and 
 - To remove a reader, delete the folder `audio/{reader}/` in a new revision.
 - The zip of a version leaves the recordings out. Each one can be downloaded.
 
+Anyone who can see a translation can also propose audio for it, without being in its group (`/v1/resources/{kind}/{id}/proposals`, `/v1/proposals`). The files stay in the staging bucket, away from the sources, until the group accepts or rejects the proposal. Accepting adds them to the newest version that was checked without errors, which makes an ordinary revision that has to be published like any other. A person can have 3 proposals waiting, with 5 GB each. Undecided ones expire after 60 days, because the lifecycle rule of the staging bucket deletes their files then. If you change the days of that rule, change `UPLOAD_LIFETIME_DAYS` too.
+
 ## Publishing a translation
 
 1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one. `GET /v1/revisions/{revision}/diff?against=previous` shows what is different from the version before it, and `…/diff/{book}` every difference in one book.

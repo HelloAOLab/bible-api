@@ -32,6 +32,8 @@ export type PublisherErrorInfo =
     | { code: 'validation_failed'; issues: ValidationIssue[] }
     | { code: 'unsupported_kind'; kind: string }
     | { code: 'revision_not_open' }
+    | { code: 'proposal_not_open' }
+    | { code: 'proposal_decided' }
     | { code: 'job_in_progress'; jobId: JobId }
     | { code: 'no_files' }
     | { code: 'upload_missing'; paths: string[] }
@@ -129,6 +131,10 @@ export function errorMessage(info: PublisherErrorInfo): string {
             return `Uploading a ${info.kind} is not supported yet.`;
         case 'revision_not_open':
             return "The revision has been submitted, so it can't be changed. Create a new one.";
+        case 'proposal_not_open':
+            return "The proposal has already been sent, so its files can't change any more.";
+        case 'proposal_decided':
+            return 'The proposal is not waiting for a decision any more.';
         case 'job_in_progress':
             return `The resource is being processed by the job ${info.jobId}. Wait until it is done.`;
         case 'no_files':
@@ -215,6 +221,8 @@ export const HTTP_STATUS = {
     invite_used: 409,
     group_archived: 409,
     revision_not_open: 409,
+    proposal_not_open: 409,
+    proposal_decided: 409,
     job_in_progress: 409,
     upload_missing: 409,
     unchanged: 409,

@@ -51,7 +51,7 @@ export const confirm = z
     .boolean()
     .optional()
     .describe(
-        'Leave this out first. Then nothing happens, and you get a summary of what would. Show it to the user, and only set this to true once they have agreed'
+        'Leave this out first, and you only get a summary of what would happen. Show it to the user. Set this to true once they have agreed'
     );
 
 const ANNOTATIONS: Record<ToolKind, ToolAnnotations> = {
@@ -172,6 +172,10 @@ export function toCompactJson(
             }
             if (jsonSchema.format) {
                 delete jsonSchema.pattern;
+            }
+            // They would only say that nothing is an ID, or a message.
+            if (jsonSchema.minLength === 1) {
+                delete jsonSchema.minLength;
             }
             if (Math.abs(jsonSchema.minimum ?? 0) >= 2 ** 31) {
                 delete jsonSchema.minimum;

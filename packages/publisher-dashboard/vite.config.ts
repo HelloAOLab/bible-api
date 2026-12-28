@@ -16,6 +16,8 @@ const HEADERS = {
         "script-src 'self'",
         "style-src 'self'",
         "img-src 'self' data:",
+        // Recordings that somebody has proposed.
+        'media-src blob:',
         // The publisher, signing in, and uploads.
         "connect-src 'self' https://*.supabase.co https://*.r2.cloudflarestorage.com",
         // The previews.

@@ -3,6 +3,7 @@ import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import {
     jobs,
+    proposals,
     resources,
     revisionFiles,
     revisions,
@@ -21,7 +22,7 @@ import {
     type StoredFile,
 } from '../storage/source-repository.js';
 import { mapConcurrently, readAll } from '../storage/streams.js';
-import { deleteObjects, listUploads } from '../storage/uploads.js';
+import { deleteUploads } from '../storage/uploads.js';
 import { buildsPrefix } from '../publishing/build.js';
 import {
     addAudio,
@@ -179,9 +180,14 @@ export async function commitSources(
         );
         await recordSources(db, sources, jobId, stored);
     }
-    await deleteObjects(staging, [
-        ...(await listUploads(staging, revision.id)).keys(),
-    ]);
+    await deleteUploads(staging, revision.id);
+    const [proposal] = await db
+        .select({ id: proposals.id })
+        .from(proposals)
+        .where(eq(proposals.revisionId, revision.id));
+    if (proposal) {
+        await deleteUploads(staging, proposal.id);
+    }
 }
 
 async function hasVersion(

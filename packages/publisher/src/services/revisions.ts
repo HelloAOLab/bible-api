@@ -13,7 +13,7 @@ import { extractZip } from '../imports/archive.js';
 import { findExceededLimit, sizeLimitOf } from '../imports/audio-paths.js';
 import { fetchPublicUrl, toDownloadError } from '../imports/fetch-url.js';
 import { parseFilePath } from '../imports/paths.js';
-import type { RevisionId } from '../ids.js';
+import type { ProposalId, RevisionId } from '../ids.js';
 import { LIMITS, UPLOAD_URL_LIFETIME_S } from '../limits.js';
 import { authorizeFor } from '../policy.js';
 import {
@@ -133,52 +133,13 @@ export async function createRevision(
     input: { fromVersion?: number | undefined; message?: string | undefined }
 ): Promise<Revision> {
     return await mutate(ctx, async (tx) => {
-        // The lock also makes sure that no two revisions get the same number.
-        const resource = await lockResource(tx, key);
-        authorizeFor(ctx.principal, 'resource.update', resource);
-        assertNotDeleted(resource);
-        if (key.kind !== 'translation') {
-            throw new PublisherError({
-                code: 'unsupported_kind',
-                kind: key.kind,
-            });
-        }
-        await lockActiveGroup(tx, resource.groupId, 'share');
-        const fromVersion = input.fromVersion ?? null;
-        if (fromVersion !== null) {
-            assertNotPurged(await findVersion(tx, key, fromVersion, 'share'));
-        }
-
-        const [last] = await tx
-            .select({
-                // After a restore, there are versions without revisions.
-                number: sql<number>`greatest(
-                    (select max(number) from ${revisions} where ${ofResource(key)}),
-                    (select max(number) from ${sourceVersions}
-                        where ${sourceVersions.kind} = ${key.kind} and ${sourceVersions.resourceId} = ${key.id}),
-                    0)`,
-            })
-            .from(sql`(select 1) as one`);
-        const [revision] = await tx
-            .insert(revisions)
-            .values({
-                kind: key.kind,
-                resourceId: key.id,
-                number: (last?.number ?? 0) + 1,
-                fromVersion,
-                message: input.message ?? '',
-                createdBy: ctx.principal.userId,
-            })
-            .returning();
-        if (!revision) {
-            throw new PublisherError({ code: 'internal' });
-        }
-        if (fromVersion !== null) {
-            await tx.execute(sql`
-                insert into revision_files (revision_id, path, sha256, size)
-                select ${revision.id}::uuid, path, sha256, size from source_version_files
-                where kind = ${key.kind}::resource_kind and resource_id = ${key.id} and number = ${fromVersion}`);
-        }
+        const { revision, resource } = await insertRevision(
+            ctx,
+            tx,
+            key,
+            input
+        );
+        const { number, fromVersion } = revision;
         return {
             result: revision,
             audit: {
@@ -186,12 +147,68 @@ export async function createRevision(
                 target: resourceTarget(key.kind, key.id),
                 groupId: resource.groupId,
                 details: {
-                    number: revision.number,
+                    number,
                     ...(fromVersion !== null && { fromVersion }),
                 },
             },
         };
     });
+}
+
+/** Creates a revision as a part of a larger change, and locks its resource. */
+export async function insertRevision(
+    ctx: ServiceContext,
+    tx: Transaction,
+    key: ResourceKey,
+    input: { fromVersion?: number | undefined; message?: string | undefined }
+): Promise<{ revision: Revision; resource: Resource }> {
+    // The lock also makes sure that no two revisions get the same number.
+    const resource = await lockResource(tx, key);
+    authorizeFor(ctx.principal, 'resource.update', resource);
+    assertNotDeleted(resource);
+    if (key.kind !== 'translation') {
+        throw new PublisherError({
+            code: 'unsupported_kind',
+            kind: key.kind,
+        });
+    }
+    await lockActiveGroup(tx, resource.groupId, 'share');
+    const fromVersion = input.fromVersion ?? null;
+    if (fromVersion !== null) {
+        assertNotPurged(await findVersion(tx, key, fromVersion, 'share'));
+    }
+
+    const [last] = await tx
+        .select({
+            // After a restore, there are versions without revisions.
+            number: sql<number>`greatest(
+                (select max(number) from ${revisions} where ${ofResource(key)}),
+                (select max(number) from ${sourceVersions}
+                    where ${sourceVersions.kind} = ${key.kind} and ${sourceVersions.resourceId} = ${key.id}),
+                0)`,
+        })
+        .from(sql`(select 1) as one`);
+    const [revision] = await tx
+        .insert(revisions)
+        .values({
+            kind: key.kind,
+            resourceId: key.id,
+            number: (last?.number ?? 0) + 1,
+            fromVersion,
+            message: input.message ?? '',
+            createdBy: ctx.principal.userId,
+        })
+        .returning();
+    if (!revision) {
+        throw new PublisherError({ code: 'internal' });
+    }
+    if (fromVersion !== null) {
+        await tx.execute(sql`
+            insert into revision_files (revision_id, path, sha256, size)
+            select ${revision.id}::uuid, path, sha256, size from source_version_files
+            where kind = ${key.kind}::resource_kind and resource_id = ${key.id} and number = ${fromVersion}`);
+    }
+    return { revision, resource };
 }
 
 function assertOpen(revision: Revision) {
@@ -260,7 +277,7 @@ function assertSize(path: string, size: number) {
     }
 }
 
-interface NewFile extends RevisionFile {
+export interface NewFile extends RevisionFile {
     uploadKey: string;
 }
 
@@ -307,6 +324,14 @@ async function addFiles(
     });
 }
 
+export async function readInlineFile(
+    body: ReadableStream<Uint8Array> | null
+): Promise<Uint8Array> {
+    return body
+        ? await readAll(body.pipeThrough(limitBytes('inline_file_size')))
+        : new Uint8Array();
+}
+
 /** Adds a file that was sent through the API. */
 export async function putRevisionFile(
     ctx: ServiceContext,
@@ -316,9 +341,7 @@ export async function putRevisionFile(
 ): Promise<RevisionFile> {
     const path = parseFilePath(inputPath);
     await assertCanUpload(ctx, revisionId);
-    const bytes = body
-        ? await readAll(body.pipeThrough(limitBytes('inline_file_size')))
-        : new Uint8Array();
+    const bytes = await readInlineFile(body);
     const file = { path, size: bytes.byteLength };
     const uploadKey = newUploadKey(revisionId);
     await withCleanup(ctx, async (created) => {
@@ -405,11 +428,22 @@ export async function createUploadUrls(
     revisionId: RevisionId,
     input: readonly RevisionFile[]
 ): Promise<{ uploads: UploadUrl[]; expiresAt: Date }> {
-    const { uploadSigner } = ctx;
+    const files = toUploads(revisionId, input);
+    await assertCanUpload(ctx, revisionId);
+    const urls = await signUploads(ctx, files);
+    await addFiles(ctx, revisionId, files, { uploads: files.length });
+    return urls;
+}
+
+/** Decides where files will be uploaded to. */
+export function toUploads(
+    owner: RevisionId | ProposalId,
+    input: readonly RevisionFile[]
+): NewFile[] {
     const files = input.map(({ path, size }) => ({
         path: parseFilePath(path),
         size,
-        uploadKey: newUploadKey(revisionId),
+        uploadKey: newUploadKey(owner),
     }));
     const paths = files.map((f) => f.path);
     if (new Set(paths).size < paths.length) {
@@ -421,7 +455,13 @@ export async function createUploadUrls(
     files.forEach(({ path, size }) => {
         assertSize(path, size);
     });
-    await assertCanUpload(ctx, revisionId);
+    return files;
+}
+
+export async function signUploads(
+    { uploadSigner }: ServiceContext,
+    files: readonly NewFile[]
+): Promise<{ uploads: UploadUrl[]; expiresAt: Date }> {
     if (!uploadSigner) {
         throw new PublisherError({ code: 'uploads_unavailable' });
     }
@@ -432,7 +472,6 @@ export async function createUploadUrls(
             url: await uploadSigner.sign(uploadKey, size),
         }))
     );
-    await addFiles(ctx, revisionId, files, { uploads: files.length });
     return { uploads, expiresAt };
 }
 
@@ -544,7 +583,7 @@ async function isZip(bucket: R2Bucket, key: string): Promise<boolean> {
 }
 
 /** Runs something that creates uploads, and deletes them again if it fails. */
-async function withCleanup<T>(
+export async function withCleanup<T>(
     { staging }: ServiceContext,
     task: (created: string[]) => Promise<T>
 ): Promise<T> {
@@ -558,6 +597,24 @@ async function withCleanup<T>(
         });
         throw error;
     }
+}
+
+/** Submits a revision as a part of a larger change. Start the job afterwards. */
+export async function queueRevision(
+    ctx: ServiceContext,
+    tx: Transaction,
+    key: ResourceKey,
+    revisionId: RevisionId
+): Promise<Job> {
+    await tx
+        .update(revisions)
+        .set({ state: 'queued', submittedAt: new Date() })
+        .where(eq(revisions.id, revisionId));
+    return await insertJob(tx, key, {
+        type: 'import',
+        revisionId,
+        createdBy: ctx.principal.userId,
+    });
 }
 
 /** Submits a revision. From then on, its files can't change. Returns the job that imports them. */
@@ -602,15 +659,7 @@ export async function submitRevision(
             });
         }
 
-        await tx
-            .update(revisions)
-            .set({ state: 'queued', submittedAt: new Date() })
-            .where(eq(revisions.id, revisionId));
-        const job = await insertJob(tx, key, {
-            type: 'import',
-            revisionId,
-            createdBy: ctx.principal.userId,
-        });
+        const job = await queueRevision(ctx, tx, key, revisionId);
         return {
             result: job,
             audit: {

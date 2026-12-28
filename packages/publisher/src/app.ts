@@ -14,6 +14,7 @@ import {
     registerPreviewLinkRoute,
     registerPreviewRoute,
 } from './routes/previews.js';
+import { registerProposalRoutes } from './routes/proposals.js';
 import { registerPublishingRoutes } from './routes/publishing.js';
 import { registerResourceRoutes } from './routes/resources.js';
 import { registerRevisionRoutes } from './routes/revisions.js';
@@ -24,7 +25,7 @@ import { registerUserRoutes } from './routes/users.js';
 import { createService } from './services/create.js';
 import { SourceRepository } from './storage/source-repository.js';
 
-const FILE_UPLOAD = /^\/v1\/revisions\/[^/]+\/files\//;
+const FILE_UPLOAD = /^\/v1\/(revisions|proposals)\/[^/]+\/files\//;
 /** The CLI sends one of these for each of its translations. */
 const SYNC = /^\/v1\/system\/publications\//;
 /** What people can read without signing in, if the resource's group allows it. */
@@ -129,6 +130,7 @@ export function createApp() {
     registerRevisionRoutes(app);
     registerSourceRoutes(app);
     registerPublishingRoutes(app);
+    registerProposalRoutes(app);
     registerUpstreamRoutes(app);
     registerSystemRoutes(app);
     registerPreviewRoute(app);
