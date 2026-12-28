@@ -407,7 +407,9 @@ describe('audio', () => {
         await importFiles(t, { ...textOf(t.id), ...audio });
         const zipped = await send(t.editor, 'GET', `${t.path}/sources/1/zip`);
         expect(
-            Object.keys(await unzip(new Uint8Array(await zipped.arrayBuffer())))
+            Object.keys(
+                await unzip(new Uint8Array(await zipped.arrayBuffer()))
+            ).sort()
         ).toEqual([
             'EXO.usfm',
             'GEN.usfm',
