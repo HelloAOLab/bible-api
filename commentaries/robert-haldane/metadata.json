@@ -1,0 +1,17 @@
+{
+    "id": "robert-haldane",
+    "name": "Robert Haldane's Exposition of the Epistle to the Romans",
+    "englishName": "Robert Haldane's Exposition of the Epistle to the Romans",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://godrules.net/library/haldane/haldane.htm",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}

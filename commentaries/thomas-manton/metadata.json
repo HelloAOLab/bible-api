@@ -1,0 +1,17 @@
+{
+    "id": "thomas-manton",
+    "name": "Thomas Manton's Commentaries on James and Jude",
+    "englishName": "Thomas Manton's Commentaries on James and Jude",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://ccel.org/ccel/manton",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}

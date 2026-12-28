@@ -1,0 +1,17 @@
+{
+    "id": "charles-hodge",
+    "name": "Charles Hodge's Commentaries on 1 Corinthians, 2 Corinthians and Ephesians",
+    "englishName": "Charles Hodge's Commentaries on 1 Corinthians, 2 Corinthians and Ephesians",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://godrules.net/library/hodge/hodge.htm",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}

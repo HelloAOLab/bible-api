@@ -1,0 +1,17 @@
+{
+    "id": "john-owen",
+    "name": "John Owen's Exposition of the Epistle to the Hebrews",
+    "englishName": "John Owen's Exposition of the Epistle to the Hebrews",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://godrules.net/library/owen/owen.htm",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}

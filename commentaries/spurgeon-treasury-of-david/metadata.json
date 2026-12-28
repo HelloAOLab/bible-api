@@ -1,0 +1,17 @@
+{
+    "id": "spurgeon-treasury-of-david",
+    "name": "Spurgeon's Treasury of David",
+    "englishName": "Spurgeon's Treasury of David",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://godrules.net/library/spurgeon/spurgeon.htm",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}

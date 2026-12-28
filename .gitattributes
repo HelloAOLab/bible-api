@@ -1,0 +1,3 @@
+# The commentary CSVs have line breaks inside quoted fields, which must stay LF
+# so that the imported text doesn't get carriage returns.
+commentaries/**/*.csv text eol=lf

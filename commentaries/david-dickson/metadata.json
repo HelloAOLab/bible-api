@@ -1,0 +1,17 @@
+{
+    "id": "david-dickson",
+    "name": "David Dickson's Explications of the Psalms and Matthew",
+    "englishName": "David Dickson's Explications of the Psalms and Matthew",
+    "language": "eng",
+    "direction": "ltr",
+    "website": "https://github.com/textcreationpartnership/A35941",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licenseNotice": null,
+    "license": {
+        "attribution": "not-required",
+        "commercialUse": "allowed",
+        "derivatives": "allowed",
+        "copyleft": false,
+        "publicDomain": true
+    }
+}
