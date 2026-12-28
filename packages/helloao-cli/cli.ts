@@ -28,6 +28,7 @@ import {
     reviewVerseOfTheDay,
     importInterlinear,
     importAudioTimings,
+    importTexts,
     importAudioTimingsFolder,
     importCommentaries,
     importCommentary,
@@ -612,6 +613,22 @@ async function start() {
         )
         .action(async (dir: string | undefined, options: any) => {
             await reviewVerseOfTheDay(dir ?? './bible/bsb', options);
+        });
+
+    program
+        .command('import-texts <dir>')
+        .description(
+            "Imports author texts (sermons, talks, essays and other texts that aren't aligned to the Bible) from the given directory into the database.\nThe directory has one subdirectory per author: {author}/author.json, {author}/{id}/text.json, {author}/{id}/{n}.txt (the text of part n) and {author}/{id}/{n}.{audio}.timings.json (word timings for an audio of part n).\nEverything is checked first, and every problem is reported at once. Each author replaces the stored author with the same ID."
+        )
+        .option(
+            '--dry-run',
+            'Check the texts and report what would be imported, without changing the database.'
+        )
+        .action(async (dir: string, options: any) => {
+            await importTexts(dir, {
+                ...program.opts(),
+                ...options,
+            });
         });
 
     program

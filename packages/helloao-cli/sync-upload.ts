@@ -25,6 +25,7 @@ import {
     uploadFilesUsingUploader,
 } from './uploads.js';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
+import { loadAuthorDatasets } from './author-texts.js';
 import { getCodeHashes, getGeneratorVersion } from './processor.js';
 import type { SyncItem, SyncItemKind, SyncOptions } from './sync.js';
 
@@ -325,6 +326,7 @@ export function getItemHashes(db: Database): Map<string, string> {
         ['translation', 'Translation'],
         ['commentary', 'Commentary'],
         ['dataset', 'Dataset'],
+        ['author', 'Author'],
     ] as const;
 
     for (let [kind, table] of tables) {
@@ -532,6 +534,23 @@ async function loadItems(
                     translations: [],
                     commentaries: [],
                     datasets: [dataset],
+                });
+            }
+        }
+    }
+
+    const authorIds = ids('author');
+    if (authorIds.length > 0) {
+        for await (let output of loadAuthorDatasets(
+            prisma,
+            authorIds.length,
+            authorIds
+        )) {
+            for (let author of output.authors) {
+                outputs.push({
+                    translations: [],
+                    commentaries: [],
+                    authors: [author],
                 });
             }
         }
@@ -775,6 +794,8 @@ function getSingleItem(output: DatasetOutput): SyncItem {
         return { kind: 'translation', id: output.translations[0].id };
     } else if (output.commentaries.length > 0) {
         return { kind: 'commentary', id: output.commentaries[0].id };
+    } else if (output.authors && output.authors.length > 0) {
+        return { kind: 'author', id: output.authors[0].id };
     } else {
         return { kind: 'dataset', id: output.datasets![0].id };
     }

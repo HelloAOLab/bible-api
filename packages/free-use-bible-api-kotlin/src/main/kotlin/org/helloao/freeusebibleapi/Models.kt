@@ -34,7 +34,7 @@ public data class PlainText(
      * The text.
      */
     public val text: String,
-) : VerseContent, HebrewSubtitleContent
+) : VerseContent, HebrewSubtitleContent, AuthorTextParagraphContentItem
 
 internal object PlainTextSerializer : KSerializer<PlainText> {
     override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("org.helloao.freeusebibleapi.PlainText", PrimitiveKind.STRING)
@@ -544,7 +544,7 @@ public data class InlineLineBreak(
      * The source paragraph marker (without its backslash) when the line break starts a new paragraph, for example `p`, `m`, `pi1` or `mi`. Omitted for plain line breaks.
      */
     public val paragraph: String? = null,
-) : VerseContent
+) : VerseContent, AuthorTextParagraphContentItem
 
 /**
  * Defines the schema for a footnote reference in a verse or a Hebrew Subtitle.
@@ -3775,6 +3775,735 @@ public data class DatasetCategory(
 )
 
 /**
+ * The list of available authors. Maps to the /api/available_authors.json endpoint.
+ */
+@Serializable
+public data class ApiAvailableAuthors(
+    /**
+     * The authors that own a text or are credited in one, sorted by ID.
+     */
+    public val authors: List<Author>,
+)
+
+/**
+ * Defines the schema for an author of texts. An author can own texts, be credited in texts that other authors own, or both.
+ */
+@Serializable
+public data class Author(
+    /**
+     * The ID of the author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+     */
+    public val id: String,
+
+    /**
+     * The name of the author.
+     */
+    public val name: String,
+
+    /**
+     * The author's website. Omitted if there is none.
+     */
+    public val website: String? = null,
+
+    /**
+     * A short description of the author. Omitted if there is none.
+     */
+    public val description: String? = null,
+
+    /**
+     * The URL of an image of the author. Omitted if there is none.
+     */
+    public val imageUrl: String? = null,
+
+    /**
+     * The number of texts that the author owns. Texts that only credit the author are not counted.
+     */
+    public val numberOfTexts: Int,
+
+    /**
+     * The API link to the author's list of texts (`/api/t/{author}/texts.json`).
+     */
+    public val listOfTextsApiLink: String,
+)
+
+/**
+ * The texts of an author. Maps to the /api/t/{author}/texts.json endpoint.
+ */
+@Serializable
+public data class ApiAuthorTexts(
+    /**
+     * The author.
+     */
+    public val author: Author,
+
+    /**
+     * The texts that the author owns, newest first. Texts without a date come last, sorted by ID.
+     */
+    public val texts: List<AuthorText>,
+
+    /**
+     * The texts owned by other authors that credit this author, newest first.
+     */
+    public val contributions: List<AuthorTextSummary>,
+)
+
+/**
+ * Defines the schema for a text: one work, such as a sermon, talk, essay or series, made of one or more parts.
+ */
+@Serializable
+public data class AuthorText(
+    /**
+     * The ID of the author that owns the text.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+     */
+    public val id: String,
+
+    /**
+     * The title of the text.
+     */
+    public val title: String,
+
+    /**
+     * A description of the text. Omitted if there is none.
+     */
+    public val description: String? = null,
+
+    /**
+     * The primary language of the text, as an ISO 639-3 code.
+     */
+    public val language: String,
+
+    /**
+     * The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.
+     */
+    public val additionalLanguages: List<String>,
+
+    /**
+     * The direction that the primary language is written in.
+     */
+    public val textDirection: String,
+
+    /**
+     * When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.
+     */
+    public val date: String? = null,
+
+    /**
+     * Where the text was produced. Null when unknown.
+     */
+    public val location: AuthorTextLocation? = null,
+
+    /**
+     * The authors credited in any part of the text, each once, in order of first appearance.
+     */
+    public val authors: List<AuthorCredit>,
+
+    /**
+     * The original text, when this text is a translation of it. Null for texts that are not translations.
+     */
+    public val translationOf: AuthorTextTranslationOf? = null,
+
+    /**
+     * The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.
+     */
+    public val translations: List<AuthorTextTranslation>,
+
+    /**
+     * The URL of the license for the text.
+     */
+    public val licenseUrl: String,
+
+    /**
+     * The API-added notes for the license.
+     */
+    public val licenseNotes: String? = null,
+
+    /**
+     * The notice that should be displayed when displaying the text.
+     */
+    public val licenseNotice: String? = null,
+
+    /**
+     * The structured license terms for the text, if known.
+     */
+    public val license: License? = null,
+
+    /**
+     * The number of parts in the text. Parts are numbered from 1 to numberOfParts.
+     */
+    public val numberOfParts: Int,
+
+    /**
+     * The API link to the first part.
+     */
+    public val firstPartApiLink: String,
+
+    /**
+     * The API link to the last part.
+     */
+    public val lastPartApiLink: String,
+
+    /**
+     * The parts of the text, in order.
+     */
+    public val parts: List<AuthorTextPartSummary>,
+)
+
+/**
+ * Defines the schema for the place that a text was produced, such as where a sermon was preached.
+ */
+@Serializable
+public data class AuthorTextLocation(
+    /**
+     * The name of the place, for example `Grace Community Church`.
+     */
+    public val name: String,
+
+    /**
+     * The city or town.
+     */
+    public val locality: String? = null,
+
+    /**
+     * The state, province or region.
+     */
+    public val region: String? = null,
+
+    /**
+     * The ISO 3166-1 alpha-2 country code, e.g. `US`.
+     */
+    public val country: String? = null,
+
+    /**
+     * The latitude in WGS 84 decimal degrees.
+     */
+    public val latitude: Double? = null,
+
+    /**
+     * The longitude in WGS 84 decimal degrees.
+     */
+    public val longitude: Double? = null,
+)
+
+/**
+ * Defines the schema for an author that is credited.
+ */
+@Serializable
+public data class AuthorCredit(
+    /**
+     * The ID of the credited author. Matches an author in `/api/available_authors.json`.
+     */
+    public val id: String,
+
+    /**
+     * The name of the credited author.
+     */
+    public val name: String,
+
+    /**
+     * The role of the author, for example `speaker`, `author`, `translator`, `interpreter` or `editor`. Free text: clients should accept roles they do not know. Omitted if no role was given.
+     */
+    public val role: String? = null,
+)
+
+/**
+ * Defines the schema for the link from a translated text to the original text that it translates.
+ */
+@Serializable
+public data class AuthorTextTranslationOf(
+    /**
+     * The ID of the author that owns the original text.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the original text.
+     */
+    public val id: String,
+
+    /**
+     * The API link to the first part of the original text.
+     */
+    public val link: String,
+)
+
+/**
+ * Defines the schema for a translation of a text, as listed on the original text.
+ */
+@Serializable
+public data class AuthorTextTranslation(
+    /**
+     * The ID of the author that owns the translation.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the translated text.
+     */
+    public val id: String,
+
+    /**
+     * The title of the translated text.
+     */
+    public val title: String,
+
+    /**
+     * The primary language of the translated text (ISO 639-3).
+     */
+    public val language: String,
+
+    /**
+     * The API link to the first part of the translation.
+     */
+    public val link: String,
+)
+
+/**
+ * Defines the schema for a part, as listed on its text.
+ */
+@Serializable
+public data class AuthorTextPartSummary(
+    /**
+     * The number of the part, starting at 1.
+     */
+    public val number: Int,
+
+    /**
+     * The title of the part. Omitted if it has none.
+     */
+    public val title: String? = null,
+
+    /**
+     * Whether the part has text. False for an audio-only part, which has audio but no transcript yet.
+     */
+    public val hasText: Boolean,
+
+    /**
+     * The API link to the part.
+     */
+    public val link: String,
+)
+
+/**
+ * Defines the schema for a short summary of a text that is owned by another author.
+ */
+@Serializable
+public data class AuthorTextSummary(
+    /**
+     * The ID of the author that owns the text.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the text.
+     */
+    public val id: String,
+
+    /**
+     * The title of the text.
+     */
+    public val title: String,
+
+    /**
+     * When the text was produced (ISO 8601), or null.
+     */
+    public val date: String? = null,
+
+    /**
+     * The API link to the first part of the text.
+     */
+    public val link: String,
+)
+
+/**
+ * Defines the schema for a part of a text. Maps to the /api/t/{author}/{id}/{partNumber}.json endpoint.
+ */
+@Serializable
+public data class AuthorTextPart(
+    /**
+     * The ID of the author that owns the text.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the text.
+     */
+    public val textId: String,
+
+    /**
+     * The number of the part, starting at 1.
+     */
+    public val number: Int,
+
+    /**
+     * The title of the part. Omitted if it has none.
+     */
+    public val title: String? = null,
+
+    /**
+     * The information about the text that the part belongs to.
+     */
+    public val text: AuthorTextInfo,
+
+    /**
+     * The authors credited in this part, in credit order.
+     */
+    public val authors: List<AuthorCredit>,
+
+    /**
+     * When this part was produced (ISO 8601): the part's own date, or the text's. Null when unknown.
+     */
+    public val date: String? = null,
+
+    /**
+     * Where this part was produced: the part's own location, or the text's. Null when unknown.
+     */
+    public val location: AuthorTextLocation? = null,
+
+    /**
+     * Whether the part has text. False for an audio-only part, whose content is empty until a transcript is added.
+     */
+    public val hasText: Boolean,
+
+    /**
+     * The content of the part, as blocks. Skip blocks whose type you do not know.
+     */
+    public val content: List<AuthorTextContent>,
+
+    /**
+     * The API link to this part.
+     */
+    public val thisPartLink: String,
+
+    /**
+     * The API link to the next part. Null on the last part.
+     */
+    public val nextPartApiLink: String? = null,
+
+    /**
+     * The API link to the previous part. Null on the first part.
+     */
+    public val previousPartApiLink: String? = null,
+
+    /**
+     * The audio files for this part, keyed by audio ID. Empty when there are none.
+     */
+    public val thisPartAudioLinks: AuthorTextPartAudioLinks,
+
+    /**
+     * The word-level timings files for this part, keyed by audio ID. Empty when there are none.
+     */
+    public val thisPartAudioTimings: AuthorTextPartAudioTimingsLinks,
+
+    /**
+     * Information about each audio of this part, keyed by audio ID.
+     */
+    public val thisPartAudio: Map<String, AuthorTextPartAudio>,
+
+    /**
+     * The audio files for the next part. Null on the last part.
+     */
+    public val nextPartAudioLinks: AuthorTextPartAudioLinks? = null,
+
+    /**
+     * The timings files for the next part. Null on the last part.
+     */
+    public val nextPartAudioTimings: AuthorTextPartAudioTimingsLinks? = null,
+
+    /**
+     * The audio files for the previous part. Null on the first part.
+     */
+    public val previousPartAudioLinks: AuthorTextPartAudioLinks? = null,
+
+    /**
+     * The timings files for the previous part. Null on the first part.
+     */
+    public val previousPartAudioTimings: AuthorTextPartAudioTimingsLinks? = null,
+
+    /**
+     * When the text is a translation, the API link to the part with the same number in the original. Null otherwise.
+     */
+    public val translationOfPartLink: String? = null,
+
+    /**
+     * Maps `{authorId}/{id}` of each translation of the text to its part with the same number. Empty when there are none.
+     */
+    public val translationPartLinks: Map<String, String>,
+)
+
+/**
+ * Defines the schema for the information about a text, without its list of parts.
+ */
+@Serializable
+public data class AuthorTextInfo(
+    /**
+     * The ID of the author that owns the text.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+     */
+    public val id: String,
+
+    /**
+     * The title of the text.
+     */
+    public val title: String,
+
+    /**
+     * A description of the text. Omitted if there is none.
+     */
+    public val description: String? = null,
+
+    /**
+     * The primary language of the text, as an ISO 639-3 code.
+     */
+    public val language: String,
+
+    /**
+     * The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.
+     */
+    public val additionalLanguages: List<String>,
+
+    /**
+     * The direction that the primary language is written in.
+     */
+    public val textDirection: String,
+
+    /**
+     * When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.
+     */
+    public val date: String? = null,
+
+    /**
+     * Where the text was produced. Null when unknown.
+     */
+    public val location: AuthorTextLocation? = null,
+
+    /**
+     * The authors credited in any part of the text, each once, in order of first appearance.
+     */
+    public val authors: List<AuthorCredit>,
+
+    /**
+     * The original text, when this text is a translation of it. Null for texts that are not translations.
+     */
+    public val translationOf: AuthorTextTranslationOf? = null,
+
+    /**
+     * The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.
+     */
+    public val translations: List<AuthorTextTranslation>,
+
+    /**
+     * The URL of the license for the text.
+     */
+    public val licenseUrl: String,
+
+    /**
+     * The API-added notes for the license.
+     */
+    public val licenseNotes: String? = null,
+
+    /**
+     * The notice that should be displayed when displaying the text.
+     */
+    public val licenseNotice: String? = null,
+
+    /**
+     * The structured license terms for the text, if known.
+     */
+    public val license: License? = null,
+
+    /**
+     * The number of parts in the text. Parts are numbered from 1 to numberOfParts.
+     */
+    public val numberOfParts: Int,
+
+    /**
+     * The API link to the first part.
+     */
+    public val firstPartApiLink: String,
+
+    /**
+     * The API link to the last part.
+     */
+    public val lastPartApiLink: String,
+)
+
+/**
+ * Defines a block of text content. Only `paragraph` exists today. More block types will be added: skip any block whose `type` you do not know.
+ */
+@Serializable
+@JsonClassDiscriminator("type")
+public sealed interface AuthorTextContent
+
+/**
+ * A AuthorTextContent that this version of the SDK does not recognize.
+ * The original JSON is kept in [raw].
+ */
+@Serializable(with = UnknownAuthorTextContentSerializer::class)
+public data class UnknownAuthorTextContent(public val raw: JsonElement) : AuthorTextContent
+
+/**
+ * Reads and writes [UnknownAuthorTextContent] as its raw JSON.
+ */
+internal object UnknownAuthorTextContentSerializer : KSerializer<UnknownAuthorTextContent> {
+    override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
+    override fun deserialize(decoder: Decoder): UnknownAuthorTextContent {
+        return UnknownAuthorTextContent(decoder.decodeSerializableValue(JsonElement.serializer()))
+    }
+    override fun serialize(encoder: Encoder, value: UnknownAuthorTextContent) {
+        encoder.encodeSerializableValue(JsonElement.serializer(), value.raw)
+    }
+}
+
+/**
+ * Defines the schema for a paragraph of a text.
+ */
+@Serializable
+@SerialName("paragraph")
+public data class AuthorTextParagraph(
+    /**
+     * The content of the paragraph: strings and line breaks. Render an unknown object that has a string `text` as that text, and ignore other unknown objects.
+     */
+    public val content: List<AuthorTextParagraphContentItem>,
+) : AuthorTextContent
+
+/**
+ * Maps an audio ID (for example `original`) to the URL of that audio file for the part. Has the same shape as the audio links of a chapter.
+ */
+public typealias AuthorTextPartAudioLinks = Map<String, String>
+
+/**
+ * Maps an audio ID to the API link of the word-level timings file for that audio of the part.
+ */
+public typealias AuthorTextPartAudioTimingsLinks = Map<String, String>
+
+/**
+ * Defines the schema for information about one audio of a part.
+ */
+@Serializable
+public data class AuthorTextPartAudio(
+    /**
+     * The language spoken in the audio (ISO 639-3). Omitted if not given.
+     */
+    public val language: String? = null,
+
+    /**
+     * The length of the audio in seconds. Omitted if not known.
+     */
+    public val durationSeconds: Double? = null,
+
+    /**
+     * True for the recording that the part's text is a transcript of. At most one audio per part has it.
+     */
+    public val isTranscriptSource: Boolean? = null,
+)
+
+/**
+ * Defines the schema for the word-level audio timings of a part, for one audio. Maps to the /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json endpoint.
+ */
+@Serializable
+public data class AuthorTextPartAudioTimings(
+    /**
+     * The ID of the author that owns the text.
+     */
+    public val authorId: String,
+
+    /**
+     * The ID of the text.
+     */
+    public val textId: String,
+
+    /**
+     * The number of the part.
+     */
+    public val partNumber: Int,
+
+    /**
+     * The ID of the audio that the timings are for.
+     */
+    public val audio: String,
+
+    /**
+     * The URL of the audio file that the timings are for.
+     */
+    public val audioLink: String,
+
+    /**
+     * The API link to the part.
+     */
+    public val thisPartLink: String,
+
+    /**
+     * The API link to the next part. Null on the last part.
+     */
+    public val nextPartLink: String? = null,
+
+    /**
+     * The API link to the previous part. Null on the first part.
+     */
+    public val previousPartLink: String? = null,
+
+    /**
+     * The API link to this timings file.
+     */
+    public val thisPartAudioTimingsLink: String,
+
+    /**
+     * The timed words, in the order they appear in the text. Ranges do not overlap and startTime never decreases. Words can be left untimed.
+     */
+    public val words: List<AuthorTextWordTiming>,
+
+    /**
+     * The startTime of the first timed word in each block of the part's content, or null if none of its words are timed. Has one entry per block.
+     */
+    public val blocks: List<Double?>,
+)
+
+/**
+ * Defines the schema for the timing of a word in a part's audio. The word is located by a range of characters in one item of the part's content.
+ */
+@Serializable
+public data class AuthorTextWordTiming(
+    /**
+     * The index of the block in the part's content.
+     */
+    public val block: Int,
+
+    /**
+     * The index of the item in that block's content. The item is a string (or an object with a string `text`).
+     */
+    public val item: Int,
+
+    /**
+     * The index of the word's first character in the item's text, in UTF-16 code units.
+     */
+    public val start: Int,
+
+    /**
+     * The index after the word's last character, in UTF-16 code units. text.slice(start, end) is the word.
+     */
+    public val end: Int,
+
+    /**
+     * When the word starts, in seconds from the start of the audio file.
+     */
+    public val startTime: Double,
+
+    /**
+     * When the word ends, in seconds from the start of the audio file.
+     */
+    public val endTime: Double,
+)
+
+/**
  * The content of a chapter of a dataset. Entity datasets (such as "theographic") return an ApiDatasetEntityBookChapter, while all other datasets return an ApiDatasetBookChapter.
  */
 @Serializable(with = ApiDatasetBookChapterResultSerializer::class)
@@ -3926,10 +4655,42 @@ public data class CommentaryChapterData(
     public val content: List<ChapterVerse>,
 )
 
+@Serializable(with = AuthorTextParagraphContentItemSerializer::class)
+public sealed interface AuthorTextParagraphContentItem
+
+internal object AuthorTextParagraphContentItemSerializer : JsonContentPolymorphicSerializer<AuthorTextParagraphContentItem>(AuthorTextParagraphContentItem::class) {
+    override fun selectDeserializer(element: JsonElement): DeserializationStrategy<AuthorTextParagraphContentItem> = when {
+        element is JsonPrimitive && element.isString -> PlainText.serializer()
+        element is JsonObject && "lineBreak" in element -> InlineLineBreak.serializer()
+        else -> UnknownAuthorTextParagraphContentItem.serializer()
+    }
+}
+
+/**
+ * A AuthorTextParagraphContentItem that this version of the SDK does not recognize.
+ * The original JSON is kept in [raw].
+ */
+@Serializable(with = UnknownAuthorTextParagraphContentItemSerializer::class)
+public data class UnknownAuthorTextParagraphContentItem(public val raw: JsonElement) : AuthorTextParagraphContentItem
+
+/**
+ * Reads and writes [UnknownAuthorTextParagraphContentItem] as its raw JSON.
+ */
+internal object UnknownAuthorTextParagraphContentItemSerializer : KSerializer<UnknownAuthorTextParagraphContentItem> {
+    override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
+    override fun deserialize(decoder: Decoder): UnknownAuthorTextParagraphContentItem {
+        return UnknownAuthorTextParagraphContentItem(decoder.decodeSerializableValue(JsonElement.serializer()))
+    }
+    override fun serialize(encoder: Encoder, value: UnknownAuthorTextParagraphContentItem) {
+        encoder.encodeSerializableValue(JsonElement.serializer(), value.raw)
+    }
+}
+
 /**
  * Decodes unrecognized members of discriminated unions as their Unknown variants.
  */
 internal val UnknownContentSerializersModule = SerializersModule {
     polymorphic(ChapterContent::class) { defaultDeserializer { UnknownChapterContent.serializer() } }
     polymorphic(SimpleChapterContent::class) { defaultDeserializer { UnknownSimpleChapterContent.serializer() } }
+    polymorphic(AuthorTextContent::class) { defaultDeserializer { UnknownAuthorTextContent.serializer() } }
 }

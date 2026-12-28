@@ -41,6 +41,12 @@ export interface CodeHashes {
     verseOfTheDay: string;
 
     /**
+     * The hash of the code that reads and checks author texts (@helloao/tools/generation/texts.ts and its imports).
+     * Optional, because builds from before author texts don't have it.
+     */
+    texts?: string;
+
+    /**
      * The hash of the code that generates the API files (@helloao/tools/generation/api.ts and its imports).
      */
     api: string;
@@ -78,6 +84,7 @@ export type SyncSourceType =
     | 'interlinear'
     | 'history-globe'
     | 'verse-of-the-day'
+    | 'texts'
     | 'api';
 
 /**
@@ -126,6 +133,11 @@ export function getProcessorVersion(
         versions = {
             import: IMPORT_VERSION,
             code: codeHashes?.historyGlobe ?? null,
+        };
+    } else if (type === 'texts') {
+        versions = {
+            import: IMPORT_VERSION,
+            code: codeHashes?.texts ?? null,
         };
     } else if (type === 'api') {
         versions = {

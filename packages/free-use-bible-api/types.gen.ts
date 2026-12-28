@@ -3210,6 +3210,604 @@ export type DatasetCategory = {
     verses: Array<DatasetCategoryVerse>;
 };
 
+/**
+ * The list of available authors. Maps to the /api/available_authors.json endpoint.
+ */
+export type ApiAvailableAuthors = {
+    /**
+     * The authors that own a text or are credited in one, sorted by ID.
+     */
+    authors: Array<Author>;
+};
+
+/**
+ * Defines the schema for an author of texts. An author can own texts, be credited in texts that other authors own, or both.
+ */
+export type Author = {
+    /**
+     * The ID of the author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+     */
+    id: string;
+    /**
+     * The name of the author.
+     */
+    name: string;
+    /**
+     * The author's website. Omitted if there is none.
+     */
+    website?: string;
+    /**
+     * A short description of the author. Omitted if there is none.
+     */
+    description?: string;
+    /**
+     * The URL of an image of the author. Omitted if there is none.
+     */
+    imageUrl?: string;
+    /**
+     * The number of texts that the author owns. Texts that only credit the author are not counted.
+     */
+    numberOfTexts: number;
+    /**
+     * The API link to the author's list of texts (`/api/t/{author}/texts.json`).
+     */
+    listOfTextsApiLink: string;
+};
+
+/**
+ * The texts of an author. Maps to the /api/t/{author}/texts.json endpoint.
+ */
+export type ApiAuthorTexts = {
+    /**
+     * The author.
+     */
+    author: Author;
+    /**
+     * The texts that the author owns, newest first. Texts without a date come last, sorted by ID.
+     */
+    texts: Array<AuthorText>;
+    /**
+     * The texts owned by other authors that credit this author, newest first.
+     */
+    contributions: Array<AuthorTextSummary>;
+};
+
+/**
+ * Defines the schema for a text: one work, such as a sermon, talk, essay or series, made of one or more parts.
+ */
+export type AuthorText = {
+    /**
+     * The ID of the author that owns the text.
+     */
+    authorId: string;
+    /**
+     * The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+     */
+    id: string;
+    /**
+     * The title of the text.
+     */
+    title: string;
+    /**
+     * A description of the text. Omitted if there is none.
+     */
+    description?: string;
+    /**
+     * The primary language of the text, as an ISO 639-3 code.
+     */
+    language: string;
+    /**
+     * The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.
+     */
+    additionalLanguages: Array<string>;
+    /**
+     * The direction that the primary language is written in.
+     */
+    textDirection: 'ltr' | 'rtl';
+    /**
+     * When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.
+     */
+    date: string | null;
+    /**
+     * Where the text was produced. Null when unknown.
+     */
+    location: AuthorTextLocation | null;
+    /**
+     * The authors credited in any part of the text, each once, in order of first appearance.
+     */
+    authors: Array<AuthorCredit>;
+    /**
+     * The original text, when this text is a translation of it. Null for texts that are not translations.
+     */
+    translationOf: AuthorTextTranslationOf | null;
+    /**
+     * The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.
+     */
+    translations: Array<AuthorTextTranslation>;
+    /**
+     * The URL of the license for the text.
+     */
+    licenseUrl: string;
+    /**
+     * The API-added notes for the license.
+     */
+    licenseNotes?: string | null;
+    /**
+     * The notice that should be displayed when displaying the text.
+     */
+    licenseNotice?: string | null;
+    /**
+     * The structured license terms for the text, if known.
+     */
+    license?: License | null;
+    /**
+     * The number of parts in the text. Parts are numbered from 1 to numberOfParts.
+     */
+    numberOfParts: number;
+    /**
+     * The API link to the first part.
+     */
+    firstPartApiLink: string;
+    /**
+     * The API link to the last part.
+     */
+    lastPartApiLink: string;
+    /**
+     * The parts of the text, in order.
+     */
+    parts: Array<AuthorTextPartSummary>;
+};
+
+/**
+ * Defines the schema for the place that a text was produced, such as where a sermon was preached.
+ */
+export type AuthorTextLocation = {
+    /**
+     * The name of the place, for example `Grace Community Church`.
+     */
+    name: string;
+    /**
+     * The city or town.
+     */
+    locality?: string;
+    /**
+     * The state, province or region.
+     */
+    region?: string;
+    /**
+     * The ISO 3166-1 alpha-2 country code, e.g. `US`.
+     */
+    country?: string;
+    /**
+     * The latitude in WGS 84 decimal degrees.
+     */
+    latitude?: number;
+    /**
+     * The longitude in WGS 84 decimal degrees.
+     */
+    longitude?: number;
+};
+
+/**
+ * Defines the schema for an author that is credited.
+ */
+export type AuthorCredit = {
+    /**
+     * The ID of the credited author. Matches an author in `/api/available_authors.json`.
+     */
+    id: string;
+    /**
+     * The name of the credited author.
+     */
+    name: string;
+    /**
+     * The role of the author, for example `speaker`, `author`, `translator`, `interpreter` or `editor`. Free text: clients should accept roles they do not know. Omitted if no role was given.
+     */
+    role?: string;
+};
+
+/**
+ * Defines the schema for the link from a translated text to the original text that it translates.
+ */
+export type AuthorTextTranslationOf = {
+    /**
+     * The ID of the author that owns the original text.
+     */
+    authorId: string;
+    /**
+     * The ID of the original text.
+     */
+    id: string;
+    /**
+     * The API link to the first part of the original text.
+     */
+    link: string;
+};
+
+/**
+ * Defines the schema for a translation of a text, as listed on the original text.
+ */
+export type AuthorTextTranslation = {
+    /**
+     * The ID of the author that owns the translation.
+     */
+    authorId: string;
+    /**
+     * The ID of the translated text.
+     */
+    id: string;
+    /**
+     * The title of the translated text.
+     */
+    title: string;
+    /**
+     * The primary language of the translated text (ISO 639-3).
+     */
+    language: string;
+    /**
+     * The API link to the first part of the translation.
+     */
+    link: string;
+};
+
+/**
+ * Defines the schema for a part, as listed on its text.
+ */
+export type AuthorTextPartSummary = {
+    /**
+     * The number of the part, starting at 1.
+     */
+    number: number;
+    /**
+     * The title of the part. Omitted if it has none.
+     */
+    title?: string;
+    /**
+     * Whether the part has text. False for an audio-only part, which has audio but no transcript yet.
+     */
+    hasText: boolean;
+    /**
+     * The API link to the part.
+     */
+    link: string;
+};
+
+/**
+ * Defines the schema for a short summary of a text that is owned by another author.
+ */
+export type AuthorTextSummary = {
+    /**
+     * The ID of the author that owns the text.
+     */
+    authorId: string;
+    /**
+     * The ID of the text.
+     */
+    id: string;
+    /**
+     * The title of the text.
+     */
+    title: string;
+    /**
+     * When the text was produced (ISO 8601), or null.
+     */
+    date: string | null;
+    /**
+     * The API link to the first part of the text.
+     */
+    link: string;
+};
+
+/**
+ * Defines the schema for a part of a text. Maps to the /api/t/{author}/{id}/{partNumber}.json endpoint.
+ */
+export type AuthorTextPart = {
+    /**
+     * The ID of the author that owns the text.
+     */
+    authorId: string;
+    /**
+     * The ID of the text.
+     */
+    textId: string;
+    /**
+     * The number of the part, starting at 1.
+     */
+    number: number;
+    /**
+     * The title of the part. Omitted if it has none.
+     */
+    title?: string;
+    /**
+     * The information about the text that the part belongs to.
+     */
+    text: AuthorTextInfo;
+    /**
+     * The authors credited in this part, in credit order.
+     */
+    authors: Array<AuthorCredit>;
+    /**
+     * When this part was produced (ISO 8601): the part's own date, or the text's. Null when unknown.
+     */
+    date: string | null;
+    /**
+     * Where this part was produced: the part's own location, or the text's. Null when unknown.
+     */
+    location: AuthorTextLocation | null;
+    /**
+     * Whether the part has text. False for an audio-only part, whose content is empty until a transcript is added.
+     */
+    hasText: boolean;
+    /**
+     * The content of the part, as blocks. Skip blocks whose type you do not know.
+     */
+    content: Array<AuthorTextContent>;
+    /**
+     * The API link to this part.
+     */
+    thisPartLink: string;
+    /**
+     * The API link to the next part. Null on the last part.
+     */
+    nextPartApiLink: string | null;
+    /**
+     * The API link to the previous part. Null on the first part.
+     */
+    previousPartApiLink: string | null;
+    /**
+     * The audio files for this part, keyed by audio ID. Empty when there are none.
+     */
+    thisPartAudioLinks: AuthorTextPartAudioLinks;
+    /**
+     * The word-level timings files for this part, keyed by audio ID. Empty when there are none.
+     */
+    thisPartAudioTimings: AuthorTextPartAudioTimingsLinks;
+    /**
+     * Information about each audio of this part, keyed by audio ID.
+     */
+    thisPartAudio: {
+        [key: string]: AuthorTextPartAudio;
+    };
+    /**
+     * The audio files for the next part. Null on the last part.
+     */
+    nextPartAudioLinks: AuthorTextPartAudioLinks | null;
+    /**
+     * The timings files for the next part. Null on the last part.
+     */
+    nextPartAudioTimings: AuthorTextPartAudioTimingsLinks | null;
+    /**
+     * The audio files for the previous part. Null on the first part.
+     */
+    previousPartAudioLinks: AuthorTextPartAudioLinks | null;
+    /**
+     * The timings files for the previous part. Null on the first part.
+     */
+    previousPartAudioTimings: AuthorTextPartAudioTimingsLinks | null;
+    /**
+     * When the text is a translation, the API link to the part with the same number in the original. Null otherwise.
+     */
+    translationOfPartLink: string | null;
+    /**
+     * Maps `{authorId}/{id}` of each translation of the text to its part with the same number. Empty when there are none.
+     */
+    translationPartLinks: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * Defines the schema for the information about a text, without its list of parts.
+ */
+export type AuthorTextInfo = {
+    /**
+     * The ID of the author that owns the text.
+     */
+    authorId: string;
+    /**
+     * The ID of the text. Unique within its author. Matches `^[a-z0-9][a-z0-9_-]*$`.
+     */
+    id: string;
+    /**
+     * The title of the text.
+     */
+    title: string;
+    /**
+     * A description of the text. Omitted if there is none.
+     */
+    description?: string;
+    /**
+     * The primary language of the text, as an ISO 639-3 code.
+     */
+    language: string;
+    /**
+     * The other languages that are used in the text (ISO 639-3), ordered by how much each is used. Never contains `language`. Empty when there are none.
+     */
+    additionalLanguages: Array<string>;
+    /**
+     * The direction that the primary language is written in.
+     */
+    textDirection: 'ltr' | 'rtl';
+    /**
+     * When the text was produced, as an ISO 8601 string at the precision that is known: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or a date-time with a UTC offset. Null when unknown.
+     */
+    date: string | null;
+    /**
+     * Where the text was produced. Null when unknown.
+     */
+    location: AuthorTextLocation | null;
+    /**
+     * The authors credited in any part of the text, each once, in order of first appearance.
+     */
+    authors: Array<AuthorCredit>;
+    /**
+     * The original text, when this text is a translation of it. Null for texts that are not translations.
+     */
+    translationOf: AuthorTextTranslationOf | null;
+    /**
+     * The translations of this text, sorted by language, then author ID, then ID. Empty when there are none.
+     */
+    translations: Array<AuthorTextTranslation>;
+    /**
+     * The URL of the license for the text.
+     */
+    licenseUrl: string;
+    /**
+     * The API-added notes for the license.
+     */
+    licenseNotes?: string | null;
+    /**
+     * The notice that should be displayed when displaying the text.
+     */
+    licenseNotice?: string | null;
+    /**
+     * The structured license terms for the text, if known.
+     */
+    license?: License | null;
+    /**
+     * The number of parts in the text. Parts are numbered from 1 to numberOfParts.
+     */
+    numberOfParts: number;
+    /**
+     * The API link to the first part.
+     */
+    firstPartApiLink: string;
+    /**
+     * The API link to the last part.
+     */
+    lastPartApiLink: string;
+};
+
+/**
+ * Defines a block of text content. Only `paragraph` exists today. More block types will be added: skip any block whose `type` you do not know.
+ */
+export type AuthorTextContent = {
+    type: 'paragraph';
+} & AuthorTextParagraph;
+
+/**
+ * Defines the schema for a paragraph of a text.
+ */
+export type AuthorTextParagraph = {
+    type: 'paragraph';
+    /**
+     * The content of the paragraph: strings and line breaks. Render an unknown object that has a string `text` as that text, and ignore other unknown objects.
+     */
+    content: Array<string | InlineLineBreak>;
+};
+
+/**
+ * Maps an audio ID (for example `original`) to the URL of that audio file for the part. Has the same shape as the audio links of a chapter.
+ */
+export type AuthorTextPartAudioLinks = {
+    [key: string]: string;
+};
+
+/**
+ * Maps an audio ID to the API link of the word-level timings file for that audio of the part.
+ */
+export type AuthorTextPartAudioTimingsLinks = {
+    [key: string]: string;
+};
+
+/**
+ * Defines the schema for information about one audio of a part.
+ */
+export type AuthorTextPartAudio = {
+    /**
+     * The language spoken in the audio (ISO 639-3). Omitted if not given.
+     */
+    language?: string;
+    /**
+     * The length of the audio in seconds. Omitted if not known.
+     */
+    durationSeconds?: number;
+    /**
+     * True for the recording that the part's text is a transcript of. At most one audio per part has it.
+     */
+    isTranscriptSource?: boolean;
+};
+
+/**
+ * Defines the schema for the word-level audio timings of a part, for one audio. Maps to the /api/t/{author}/{id}/{partNumber}.{audio}.audioTimings.json endpoint.
+ */
+export type AuthorTextPartAudioTimings = {
+    /**
+     * The ID of the author that owns the text.
+     */
+    authorId: string;
+    /**
+     * The ID of the text.
+     */
+    textId: string;
+    /**
+     * The number of the part.
+     */
+    partNumber: number;
+    /**
+     * The ID of the audio that the timings are for.
+     */
+    audio: string;
+    /**
+     * The URL of the audio file that the timings are for.
+     */
+    audioLink: string;
+    /**
+     * The API link to the part.
+     */
+    thisPartLink: string;
+    /**
+     * The API link to the next part. Null on the last part.
+     */
+    nextPartLink: string | null;
+    /**
+     * The API link to the previous part. Null on the first part.
+     */
+    previousPartLink: string | null;
+    /**
+     * The API link to this timings file.
+     */
+    thisPartAudioTimingsLink: string;
+    /**
+     * The timed words, in the order they appear in the text. Ranges do not overlap and startTime never decreases. Words can be left untimed.
+     */
+    words: Array<AuthorTextWordTiming>;
+    /**
+     * The startTime of the first timed word in each block of the part's content, or null if none of its words are timed. Has one entry per block.
+     */
+    blocks: Array<number | null>;
+};
+
+/**
+ * Defines the schema for the timing of a word in a part's audio. The word is located by a range of characters in one item of the part's content.
+ */
+export type AuthorTextWordTiming = {
+    /**
+     * The index of the block in the part's content.
+     */
+    block: number;
+    /**
+     * The index of the item in that block's content. The item is a string (or an object with a string `text`).
+     */
+    item: number;
+    /**
+     * The index of the word's first character in the item's text, in UTF-16 code units.
+     */
+    start: number;
+    /**
+     * The index after the word's last character, in UTF-16 code units. text.slice(start, end) is the word.
+     */
+    end: number;
+    /**
+     * When the word starts, in seconds from the start of the audio file.
+     */
+    startTime: number;
+    /**
+     * When the word ends, in seconds from the start of the audio file.
+     */
+    endTime: number;
+};
+
 export type GetAvailableTranslationsData = {
     body?: never;
     path?: never;
@@ -4164,3 +4762,127 @@ export type GetDatasetCategoryResponses = {
 
 export type GetDatasetCategoryResponse =
     GetDatasetCategoryResponses[keyof GetDatasetCategoryResponses];
+
+export type GetAvailableAuthorsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/available_authors.json';
+};
+
+export type GetAvailableAuthorsResponses = {
+    /**
+     * 200 OK
+     */
+    200: ApiAvailableAuthors;
+};
+
+export type GetAvailableAuthorsResponse =
+    GetAvailableAuthorsResponses[keyof GetAvailableAuthorsResponses];
+
+export type GetAuthorTextsData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".
+         */
+        author: string;
+    };
+    query?: never;
+    url: '/api/t/{author}/texts.json';
+};
+
+export type GetAuthorTextsErrors = {
+    /**
+     * 404 Not Found - The specified author was not found.
+     */
+    404: unknown;
+};
+
+export type GetAuthorTextsResponses = {
+    /**
+     * 200 OK
+     */
+    200: ApiAuthorTexts;
+};
+
+export type GetAuthorTextsResponse =
+    GetAuthorTextsResponses[keyof GetAuthorTextsResponses];
+
+export type GetAuthorTextPartData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".
+         */
+        author: string;
+        /**
+         * The ID of the text, unique within its author.
+         */
+        text: string;
+        /**
+         * The number of the part, starting at 1.
+         */
+        partNumber: number;
+    };
+    query?: never;
+    url: '/api/t/{author}/{text}/{partNumber}.json';
+};
+
+export type GetAuthorTextPartErrors = {
+    /**
+     * 404 Not Found - The specified author, text, or part was not found.
+     */
+    404: unknown;
+};
+
+export type GetAuthorTextPartResponses = {
+    /**
+     * 200 OK
+     */
+    200: AuthorTextPart;
+};
+
+export type GetAuthorTextPartResponse =
+    GetAuthorTextPartResponses[keyof GetAuthorTextPartResponses];
+
+export type GetAuthorTextPartAudioTimingsData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the author. For texts, this is the author that owns the text. For example, "gracechurch".
+         */
+        author: string;
+        /**
+         * The ID of the text, unique within its author.
+         */
+        text: string;
+        /**
+         * The number of the part, starting at 1.
+         */
+        partNumber: number;
+        /**
+         * The ID of the audio to get the timings for, as a key of the part's thisPartAudioLinks. For example, "original".
+         */
+        audio: string;
+    };
+    query?: never;
+    url: '/api/t/{author}/{text}/{partNumber}.{audio}.audioTimings.json';
+};
+
+export type GetAuthorTextPartAudioTimingsErrors = {
+    /**
+     * 404 Not Found - The specified author, text, part, or audio timings were not found.
+     */
+    404: unknown;
+};
+
+export type GetAuthorTextPartAudioTimingsResponses = {
+    /**
+     * 200 OK
+     */
+    200: AuthorTextPartAudioTimings;
+};
+
+export type GetAuthorTextPartAudioTimingsResponse =
+    GetAuthorTextPartAudioTimingsResponses[keyof GetAuthorTextPartAudioTimingsResponses];
