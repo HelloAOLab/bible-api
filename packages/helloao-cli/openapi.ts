@@ -26,12 +26,14 @@ import {
     ApiSimpleTranslationBookChapterSchema,
     ApiSimpleTranslationBookChapterWordsSchema,
     ApiSimpleTranslationCompleteSchema,
+    ApiSpurgeonSermonsSchema,
     ApiTranslationBookChapterAudioTimingsSchema,
     ApiTranslationBookChapterSchema,
     ApiTranslationBookChapterWordsSchema,
     ApiTranslationBooksSchema,
     ApiTranslationCompleteBookSchema,
     ApiTranslationCompleteSchema,
+    spurgeonSermonsPath,
 } from '@helloao/tools/generation/api.js';
 import {
     ApiAuthorTextsSchema,
@@ -139,6 +141,23 @@ export function createFreeUseBibleApiOpenApiDocument(): any {
             },
         ],
         paths: {
+            [spurgeonSermonsPath]: {
+                get: {
+                    operationId: 'getSpurgeonSermons',
+                    description:
+                        'Get the catalog URL for Spurgeon’s sermons and audio.',
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: ApiSpurgeonSermonsSchema,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
             '/api/available_translations.json': {
                 get: {
                     operationId: 'getAvailableTranslations',

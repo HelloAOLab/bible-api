@@ -4,6 +4,16 @@
 import Foundation
 
 extension FreeUseBibleAPI {
+    /// Get the catalog URL for Spurgeon’s sermons and audio.
+    ///
+    /// `GET /api/spurgeon-sermons.json`
+    ///
+    /// - Parameters:
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getSpurgeonSermons(endpoint: URL? = nil) async throws -> GetSpurgeonSermonsResponse {
+        try await getJSON("api/spurgeon-sermons.json", endpoint: endpoint)
+    }
+
     /// Get the list of available Bible translations.
     ///
     /// `GET /api/available_translations.json`

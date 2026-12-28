@@ -350,6 +350,22 @@ describe('validateAuthorTextDate()', () => {
     );
 });
 
+describe('resolveWordTimings() with positioned words', () => {
+    it.each([
+        ['punctuation', 9, 13],
+        ['leading whitespace', 5, 8],
+        ['trailing whitespace', 6, 9],
+    ])('should reject ranges that include %s', (_name, start, end) => {
+        expect(() =>
+            resolveWordTimings(plainTextToContent('Grace to you.'), {
+                words: [
+                    { block: 0, item: 0, start, end, startTime: 0, endTime: 1 },
+                ],
+            })
+        ).toThrow('starts or ends with whitespace or punctuation');
+    });
+});
+
 describe('isCountryCode()', () => {
     it('should accept ISO 3166-1 alpha-2 codes', () => {
         expect(isCountryCode('US')).toBe(true);
@@ -360,6 +376,10 @@ describe('isCountryCode()', () => {
         expect(isCountryCode('us')).toBe(false);
         expect(isCountryCode('USA')).toBe(false);
         expect(isCountryCode('XX')).toBe(false);
+        // The United Kingdom is GB. UK, EU and ZZ aren't assigned to a country.
+        expect(isCountryCode('UK')).toBe(false);
+        expect(isCountryCode('EU')).toBe(false);
+        expect(isCountryCode('ZZ')).toBe(false);
     });
 });
 

@@ -22,6 +22,7 @@ import type {
 } from './types.gen.js';
 
 const operationMethods = {
+    GetSpurgeonSermons: 'getSpurgeonSermons',
     GetAvailableTranslations: 'getAvailableTranslations',
     GetTranslationBooks: 'getTranslationBooks',
     GetTranslationBookChapter: 'getTranslationBookChapter',

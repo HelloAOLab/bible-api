@@ -5252,6 +5252,24 @@ public struct AuthorTextWordTiming: Codable, Hashable, Sendable {
     }
 }
 
+public struct GetSpurgeonSermonsResponse: Codable, Hashable, Sendable {
+    public var id: String
+
+    public var title: String
+
+    public var catalogUrl: String
+
+    public init(
+        id: String = "spurgeon-sermons",
+        title: String,
+        catalogUrl: String
+    ) {
+        self.id = id
+        self.title = title
+        self.catalogUrl = catalogUrl
+    }
+}
+
 public enum ApiDatasetBookChapterResponse: Codable, Hashable, Sendable {
     case datasetBookChapter(ApiDatasetBookChapter)
     case datasetEntityBookChapter(ApiDatasetEntityBookChapter)

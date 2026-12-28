@@ -2455,12 +2455,7 @@ export type DatasetEntityRef = {
  * The type of an entity in a dataset. Matches the collection segment of the entity API paths, so the API link for an entity can be constructed as `/api/d/{dataset}/{type}/{id}.json`.
  */
 export type DatasetEntityType =
-    | 'people'
-    | 'places'
-    | 'events'
-    | 'groups'
-    | 'lexicon'
-    | 'categories';
+    'people' | 'places' | 'events' | 'groups' | 'lexicon' | 'categories';
 
 /**
  * Defines the schema for information about a person in a dataset.
@@ -3807,6 +3802,27 @@ export type AuthorTextWordTiming = {
      */
     endTime: number;
 };
+
+export type GetSpurgeonSermonsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/spurgeon-sermons.json';
+};
+
+export type GetSpurgeonSermonsResponses = {
+    /**
+     * 200 OK
+     */
+    200: {
+        id: 'spurgeon-sermons';
+        title: string;
+        catalogUrl: string;
+    };
+};
+
+export type GetSpurgeonSermonsResponse =
+    GetSpurgeonSermonsResponses[keyof GetSpurgeonSermonsResponses];
 
 export type GetAvailableTranslationsData = {
     body?: never;

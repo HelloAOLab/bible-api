@@ -47,6 +47,7 @@ import type {
     SimpleTranslationCompleteChapter,
     TranslationChapterReference,
     TranslationCompleteChapter,
+    GetSpurgeonSermonsResponse,
 } from './types.gen.js';
 import {
     pickVerseOfTheDay,
@@ -1512,6 +1513,22 @@ export class FreeUseBibleApi {
             ...word,
             text: this.getSimpleWordText(verse, word),
         }));
+    }
+
+    /**
+     * Gets the link to the catalog of Spurgeon's sermons and audio, which is hosted separately.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getSpurgeonSermons(
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<GetSpurgeonSermonsResponse> {
+        return this._getJson<GetSpurgeonSermonsResponse>(
+            'api/spurgeon-sermons.json',
+            endpoint,
+            options
+        );
     }
 
     /**
