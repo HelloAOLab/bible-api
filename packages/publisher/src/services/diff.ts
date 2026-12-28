@@ -15,7 +15,7 @@ import { authorizeFor } from '../policy.js';
 import type { BuildSource } from '../publishing/build.js';
 import { getBuildSource } from '../publishing/publish.js';
 import { mapConcurrently } from '../storage/streams.js';
-import { describeVerse, diffChapters } from './chapter-diff.js';
+import { describeVerse, diffChapters, readersOf } from './chapter-diff.js';
 import type { ServiceContext } from './context.js';
 import { findRevision, type Revision } from './revisions.js';
 
@@ -277,7 +277,7 @@ async function loadBook(
     return book;
 }
 
-/** Compares two versions of a book. Headings and footnotes only count as a change of their chapter. */
+/** Compares two versions of a book. Headings, footnotes and audio only count as a change of their chapter. */
 export function diffContents(
     before: DatasetTranslationBook,
     after: DatasetTranslationBook
@@ -294,9 +294,9 @@ export function diffContents(
 
 const chaptersOf = (book: DatasetTranslationBook) =>
     new Map(
-        book.chapters.map(({ chapter }) => [
-            String(chapter.number),
-            JSON.stringify(chapter),
+        book.chapters.map((c) => [
+            String(c.chapter.number),
+            JSON.stringify([c.chapter, ...readersOf(c)]),
         ])
     );
 

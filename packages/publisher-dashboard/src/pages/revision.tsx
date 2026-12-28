@@ -6,6 +6,7 @@ import {
     ProgressLabel,
     ProgressValue,
 } from '@/components/ui/progress';
+import { isAudioPath } from '@helloao/publisher/audio-paths.js';
 import { importUrl, revisionMessage } from '@helloao/publisher/inputs.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
@@ -22,8 +23,9 @@ import {
     useRevision,
     type Schemas,
 } from '../api/client.js';
-import { putMetadata, uploadFiles, useMetadata } from '../api/files.js';
+import { putMetadata, UPLOAD, uploadFiles, useMetadata } from '../api/files.js';
 import { Button, ButtonLink, Buttons } from '../components/action.js';
+import { AudioEditor } from '../components/audio.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import { JobProgress } from '../components/job.js';
 import { MetadataForm } from '../components/metadata-form.js';
@@ -91,7 +93,6 @@ export function RevisionPage({ revisionId }: { revisionId: string }) {
 }
 
 const METADATA = 'metadata.json';
-const UPLOAD = ['upload'];
 /** The keys of everything that changes the files. The API client uses the method and the path. */
 const FILE_CHANGES = [
     UPLOAD,
@@ -99,7 +100,9 @@ const FILE_CHANGES = [
     ['post', '/v1/revisions/{revisionId}/import-url'],
 ];
 const isSource = (path: string) =>
-    path !== METADATA && /\.(usfm|usx|codex|json)$/i.test(path);
+    path !== METADATA &&
+    !isAudioPath(path) &&
+    /\.(usfm|usx|codex|json)$/i.test(path);
 
 /** Changes a revision that wasn't submitted yet. */
 function Editor({ details: { revision, files } }: { details: Details }) {
@@ -160,7 +163,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
             <Section title="1. Files">
                 <Files
                     revisionId={revisionId}
-                    files={files}
+                    files={files.filter((f) => !isAudioPath(f.path))}
                     onAdded={(paths) => {
                         if (paths.includes(METADATA)) {
                             setMetadataUploads((n) => n + 1);
@@ -177,7 +180,13 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                     onUnsaved={setUnsaved}
                 />
             </Section>
-            <Section title="3. Note">
+            <Section title="3. Audio (optional)">
+                <AudioEditor
+                    revisionId={revisionId}
+                    files={files.filter((f) => isAudioPath(f.path))}
+                />
+            </Section>
+            <Section title="4. Note">
                 <Note
                     value={note ?? revision.message}
                     onChange={setNote}
@@ -192,7 +201,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                 />
                 <ErrorNotice error={saveNote.error} />
             </Section>
-            <Section title="4. Check">
+            <Section title="5. Check">
                 <p>
                     The files are checked, and you can look at the result before
                     anything is published. The files and the note can’t be

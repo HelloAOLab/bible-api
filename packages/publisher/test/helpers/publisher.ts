@@ -53,6 +53,8 @@ export class FakeBucket {
     readonly log: { method: 'PUT' | 'DELETE' | 'CLEAR'; path: string }[] = [];
     /** The Cache-Control header of each file. */
     readonly cacheControl = new Map<string, string | null>();
+    /** The Content-Type header of each file. */
+    readonly contentType = new Map<string, string | null>();
     /** What CloudFront responds with, if it doesn't work. */
     cdnFailure: (() => Response) | null = null;
     /** Can make a request fail. */
@@ -105,18 +107,17 @@ export class FakeBucket {
                 headers: { 'x-amz-checksum-sha256': file?.hash ?? '' },
             });
         }
-        const text = await request.text();
+        const bytes = await request.arrayBuffer();
+        const text = new TextDecoder().decode(bytes);
         if (method === 'PUT') {
-            const digest = await crypto.subtle.digest(
-                'SHA-256',
-                new TextEncoder().encode(text)
-            );
+            const digest = await crypto.subtle.digest('SHA-256', bytes);
             const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
             if (request.headers.get('x-amz-checksum-sha256') !== hash) {
                 return new Response('BadDigest', { status: 400 });
             }
             this.files.set(path, { text, hash });
             this.cacheControl.set(path, request.headers.get('Cache-Control'));
+            this.contentType.set(path, request.headers.get('Content-Type'));
             this.log.push({ method, path });
             return new Response();
         }

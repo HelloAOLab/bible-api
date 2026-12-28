@@ -1,3 +1,4 @@
+import { isRecording } from '@helloao/publisher/audio-paths.js';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useMemo } from 'react';
@@ -84,6 +85,12 @@ export function SourcePage({ kind, id, number }: Key) {
                                 {formatSize(version.totalBytes)}, uploaded on{' '}
                                 <Time value={version.createdAt} />
                             </p>
+                            {files.some((f) => isRecording(f.path)) && (
+                                <p>
+                                    The zip has everything except for the
+                                    recordings. Download them one at a time.
+                                </p>
+                            )}
                             <Download version={{ kind, id, number }} />
                             <DataTable
                                 caption="Files"

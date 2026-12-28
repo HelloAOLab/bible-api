@@ -21,6 +21,7 @@ import {
 } from '../../api-schemas.js';
 import { PublisherError } from '../../errors.js';
 import { JobIdSchema } from '../../ids.js';
+import { isRecording } from '../../imports/audio-paths.js';
 import { authorizeFor } from '../../policy.js';
 import { diffRevision, diffRevisionBook } from '../../services/diff.js';
 import { getJob } from '../../services/jobs.js';
@@ -96,7 +97,7 @@ export const revisionTools = [
         name: 'put_revision_file',
         title: 'Add a file',
         description:
-            'Add a file to an open revision, or replace it. Send either `text` or `base64`. A translation needs one metadata.json (see the guide "metadata-schema"), and usually one file for each book (see the guide "source-formats"). At most 5 MB. Use get_upload_urls for larger files, and import_revision_from_url for files that are on a website.',
+            'Add a file to an open revision, or replace it. Send either `text` or `base64`. A translation needs one metadata.json (see the guide "metadata-schema"), and usually one file for each book (see the guide "source-formats"). It can have audio (see the guide "audio"). At most 5 MB. Use get_upload_urls for larger files, and import_revision_from_url for files that are on a website.',
         kind: 'upload',
         operations: ['putRevisionFile'],
         input: z.object({
@@ -173,7 +174,8 @@ export const revisionTools = [
     defineTool({
         name: 'delete_revision_file',
         title: 'Remove a file',
-        description: 'Remove a file from an open revision.',
+        description:
+            'Remove a file from an open revision, or a folder if the path ends with "/".',
         kind: 'write',
         operations: ['deleteRevisionFile'],
         input: z.object({ ...revisionKey, path: filePath }),
@@ -243,6 +245,18 @@ export const revisionTools = [
         run: async (service, { revisionId, path }) => {
             const { resource } = await findRevision(service.db, revisionId);
             authorizeFor(service.principal, 'resource.read_draft', resource);
+            if (isRecording(path)) {
+                throw new PublisherError({
+                    code: 'validation_failed',
+                    issues: [
+                        {
+                            path: 'path',
+                            message:
+                                'Recordings can only be listened to. Use get_preview_link for the user',
+                        },
+                    ],
+                });
+            }
             const file = await readPreview(
                 service,
                 revisionId,
@@ -288,7 +302,7 @@ export const revisionTools = [
         name: 'diff_revision_book',
         title: 'Compare a book',
         description:
-            'Get every difference in one book of a revision, with the text before and after: verses, headings, subtitles, footnotes and formatting. Use diff_revision first, to know which books change. Pass a `chapter` if there are many differences.',
+            'Get every difference in one book of a revision, with the text before and after: verses, headings, subtitles, footnotes, formatting and audio. Use diff_revision first, to know which books change. Pass a `chapter` if there are many differences.',
         kind: 'read',
         operations: ['diffRevisionBook'],
         input: z.object({

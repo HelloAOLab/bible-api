@@ -21,6 +21,7 @@ import {
     upstreamTranslations,
 } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
+import { isAudioPath } from '../imports/audio-paths.js';
 import type { RevisionId, UserId } from '../ids.js';
 import type { ServiceContext } from '../services/context.js';
 import { diffRevision } from '../services/diff.js';
@@ -403,7 +404,12 @@ export async function pullUpstream(
     const current = await findCurrent(ctx, resource, upstream.baseRevisionId);
     const files = mergeFiles(
         upstream.base?.files ?? null,
-        current?.files ?? {},
+        // The sources have none, so the audio always comes from here. It says nothing about the text.
+        Object.fromEntries(
+            Object.entries(current?.files ?? {}).filter(
+                ([path]) => !isAudioPath(path)
+            )
+        ),
         contents.files
     );
     const { metadata, licenseChanged } = mergeMetadata(

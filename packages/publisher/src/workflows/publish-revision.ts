@@ -74,8 +74,9 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
                     withPublishContext(env, target, task)
                 );
 
-        const { publishTo, removeFrom } = await run('targets', (context) =>
-            getJobTargets(context, jobId)
+        const { publishTo, removeFrom, separateBuilds } = await run(
+            'targets',
+            (context) => getJobTargets(context, jobId)
         );
         const failures: Failure[] = [];
         const attempt = async (
@@ -95,14 +96,19 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
             }
         };
 
-        const bookIds =
-            publishTo.length > 0 ? await build(jobId, run) : new Error();
+        // Usually the files are the same for every target.
+        const shared =
+            publishTo.length > 0 && !separateBuilds
+                ? await build(jobId, 0, run)
+                : null;
         for (const [index, target] of publishTo.entries()) {
             await attempt(target, async (step) => {
+                const round = separateBuilds ? 2 * index : index;
+                const bookIds = shared ?? (await build(jobId, round, step));
                 if (bookIds instanceof Error) {
                     throw bookIds;
                 }
-                await upload(jobId, bookIds, index + 1, step);
+                await upload(jobId, bookIds, round + 1, step);
                 await record(jobId, step, recordPublish);
             });
         }
@@ -115,9 +121,10 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
     }
 }
 
-/** Makes all files of the revision. They are the same for every target. Returns the books, or why it didn't work. */
+/** Makes all files of the revision. Returns the books, or why it didn't work. */
 async function build(
     jobId: PublishParams['jobId'],
+    rounds: number,
     step: RunStep
 ): Promise<string[] | Error> {
     try {
@@ -125,7 +132,7 @@ async function build(
             planPublish(context, jobId)
         );
         if (!built) {
-            let done = 0;
+            let done = bookIds.length * rounds;
             await mapConcurrently(bookIds, BOOKS_AT_ONCE, async (id) => {
                 await step(`build-book:${id}`, (context) =>
                     buildBook(context, jobId, id, done + 1)
@@ -214,6 +221,7 @@ export async function withPublishContext<T>(
                 ...context,
                 target,
                 url: info.url,
+                apiUrl: info.apiUrl,
                 getDestination: (signal) => {
                     const destination = getDestination(env, target, signal);
                     if (!destination) {

@@ -1,3 +1,4 @@
+import type { S3UploadFile } from '@helloao/tools/publishing/s3-fetch-uploader.js';
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { folderOf } from '../api-paths.js';
@@ -22,7 +23,7 @@ import type { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
 import type { ResourceKey } from '../services/resources.js';
 import { sortTargets, TARGET_NAMES, type PublishTarget } from '../targets.js';
-import { Build, type BuildSource } from './build.js';
+import { Build, hasRecordings, type BuildSource } from './build.js';
 import type { Destination } from './destination.js';
 import {
     deleteStaleFiles,
@@ -42,6 +43,8 @@ export interface BuildContext {
     readonly staging: R2Bucket;
     readonly sources: SourceRepository;
     readonly codeHashes: CodeHashes | null;
+    /** Where the API is that the files are for. Only needed if there are recordings. */
+    readonly apiUrl?: string;
 }
 
 /** For the steps that belong to one target. */
@@ -49,6 +52,7 @@ export interface PublishContext extends BuildContext {
     readonly target: PublishTarget;
     /** The URL of its bucket. */
     readonly url: string;
+    readonly apiUrl: string;
     readonly getDestination: (signal?: AbortSignal) => Destination;
 }
 
@@ -70,6 +74,7 @@ export function getBuildSource(
         revisionId: id,
         contentSha256,
         parsedBooks,
+        readBlob: (sha256) => sources.readBlob(sha256),
         readMetadata: async () => {
             const [file] = await db
                 .select({ sha256: sourceVersionFiles.sha256 })
@@ -115,7 +120,7 @@ async function loadJob(db: Database | Transaction, jobId: JobId) {
 }
 
 async function loadBuild(
-    { db, staging, sources, codeHashes }: BuildContext,
+    { db, staging, sources, codeHashes, apiUrl = '' }: BuildContext,
     jobId: JobId
 ) {
     const { job } = await loadJob(db, jobId);
@@ -129,7 +134,8 @@ async function loadBuild(
     if (!source) {
         throw new Error(`The job ${jobId} has no revision to publish`);
     }
-    return { build: new Build(staging, source, codeHashes), source };
+    const build = new Build(staging, source, codeHashes, { origin: apiUrl });
+    return { build, source };
 }
 
 async function setProgress(
@@ -153,13 +159,29 @@ export type JobTargets = Pick<
     'publishTo' | 'removeFrom'
 >;
 
-/** What the job does to which targets. */
+/** What the job does to which targets, and whether the files are different for each one. */
 export async function getJobTargets(
-    { db }: BuildContext,
+    ctx: BuildContext,
     jobId: JobId
-): Promise<JobTargets> {
-    const { job } = await loadJob(db, jobId);
-    return { publishTo: job.publishTo, removeFrom: job.removeFrom };
+): Promise<JobTargets & { separateBuilds: boolean }> {
+    const { job } = await loadJob(ctx.db, jobId);
+    const { publishTo, removeFrom } = job;
+    return {
+        publishTo,
+        removeFrom,
+        separateBuilds:
+            publishTo.length > 0 && (await isSeparate(ctx.db, job.revisionId)),
+    };
+}
+
+async function isSeparate(db: Database, revisionId: RevisionId | null) {
+    const [revision] = revisionId
+        ? await db
+              .select({ parsedBooks: revisions.parsedBooks })
+              .from(revisions)
+              .where(eq(revisions.id, revisionId))
+        : [];
+    return hasRecordings(revision?.parsedBooks ?? []);
 }
 
 export type PublishPlan = {
@@ -173,17 +195,19 @@ export async function planPublish(
     jobId: JobId
 ): Promise<PublishPlan> {
     const { job } = await loadJob(ctx.db, jobId);
-    const { build } = await loadBuild(ctx, jobId);
+    const { build, source } = await loadBuild(ctx, jobId);
     const built = (await build.manifest()) !== null;
     if (!built) {
         await build.buildIndex();
     }
     // Each book is built, then uploaded to each target.
+    const targets = job.publishTo.length;
+    const builds = hasRecordings(source.parsedBooks) ? targets : 1;
     await setProgress(
         ctx.db,
         jobId,
         0,
-        build.bookIds.length * (1 + job.publishTo.length)
+        build.bookIds.length * (builds + targets)
     );
     return { bookIds: build.bookIds, built };
 }
@@ -308,24 +332,26 @@ export async function uploadFiles(
         .from(publications)
         .where(publicationOf(url, resource));
     const { uploader } = ctx.getDestination();
-    const files =
-        bookId === null
-            ? await build.indexFiles()
-            : await build.bookFiles(bookId);
-    const changed = files.filter(
-        (f) => current?.files[f.path] !== f.sha256?.()
-    );
     let uploaded = 0;
-    await mapConcurrently(
-        changed,
-        // Workers have at most 6 open connections. The files about the whole translation have to stay in order.
-        bookId === null ? 1 : 5,
-        async (file) => {
+    const upload = async (files: S3UploadFile[], atOnce: number) => {
+        const changed = files.filter(
+            (f) => current?.files[f.path] !== f.sha256?.()
+        );
+        await mapConcurrently(changed, atOnce, async (file) => {
             if (await uploader.upload(file, true)) {
                 uploaded += 1;
             }
-        }
-    );
+        });
+    };
+    if (bookId === null) {
+        // The files about the whole translation have to stay in order.
+        await upload(await build.indexFiles(), 1);
+    } else {
+        const { recordings, files } = await build.bookFiles(bookId);
+        // Workers have at most 6 open connections, and each recording needs one to R2 too.
+        await upload(recordings, 2);
+        await upload(files, 5);
+    }
     await setProgress(db, jobId, done);
     return uploaded;
 }

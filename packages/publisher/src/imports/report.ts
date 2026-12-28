@@ -2,6 +2,8 @@ import { z } from '@hono/zod-openapi';
 
 /** What can be wrong with a revision. Errors stop it from being published, warnings don't. */
 export const ERROR_CODES = [
+    'audio_invalid',
+    'audio_path',
     'duplicate_book',
     'duplicate_chapter',
     'empty_book',
@@ -15,10 +17,12 @@ export const ERROR_CODES = [
     'no_source_files',
     'not_utf8',
     'parse_error',
+    'timings_invalid',
     'too_many_files',
     'unknown_book',
 ] as const;
 export const WARNING_CODES = [
+    'audio_unused',
     'duplicate_verse',
     'empty_chapter',
     'extra_chapters',
@@ -27,6 +31,8 @@ export const WARNING_CODES = [
     'missing_verses',
     'parse_warning',
     'peripheral_book',
+    'timings_count',
+    'timings_without_audio',
 ] as const;
 
 const locationShape = {
@@ -59,8 +65,25 @@ export const ReportBookSchema = z
     .openapi('ReportBook');
 export type ReportBook = z.infer<typeof ReportBookSchema>;
 
+export const ReportReaderSchema = z
+    .object({
+        reader: z.string(),
+        chapters: z.number().int().openapi({
+            description: 'How many chapters have a recording in this version',
+        }),
+        timings: z.number().int().openapi({
+            description:
+                'How many chapters have timings in this version. The recording can also be one that the API links to',
+        }),
+    })
+    .openapi('ReportReader');
+export type ReportReader = z.infer<typeof ReportReaderSchema>;
+
 export const ReportSchema = z
     .object({
+        audio: z.array(ReportReaderSchema).optional().openapi({
+            description: 'The audio that was uploaded, if there is any',
+        }),
         books: z.array(ReportBookSchema),
         chapterCount: z.number().int(),
         verseCount: z.number().int(),
@@ -86,6 +109,8 @@ export interface ParsedBook {
     bookId: string;
     /** The key of the parsed file that the book is in, in the staging bucket. */
     key: string;
+    /** How many of its recordings were uploaded. */
+    recordings?: number;
 }
 
 /** How many errors and warnings are kept, for each file and in the whole report. */

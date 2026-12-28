@@ -19,6 +19,19 @@ const COLUMNS = helper.columns([
     helper.accessor('path', { header: 'File' }),
 ]);
 
+const readers = columnsFor<NonNullable<Report['audio']>[number]>();
+const READER_COLUMNS = readers.columns([
+    readers.accessor('reader', { header: 'Reader' }),
+    readers.accessor('chapters', {
+        header: 'Chapters with audio',
+        cell: ({ getValue }) => formatNumber(getValue()),
+    }),
+    readers.accessor('timings', {
+        header: 'Chapters with timings',
+        cell: ({ getValue }) => formatNumber(getValue()),
+    }),
+]);
+
 /** What was found when the files were checked. */
 export function ReportView({ report }: { report: Report }) {
     return (
@@ -39,6 +52,17 @@ export function ReportView({ report }: { report: Report }) {
                 problems={report.warnings}
                 total={report.warningCount}
             />
+            {report.audio && report.audio.length > 0 && (
+                <>
+                    <h3>Audio</h3>
+                    <DataTable
+                        caption="Audio"
+                        columns={READER_COLUMNS}
+                        data={report.audio}
+                        empty=""
+                    />
+                </>
+            )}
             {report.books.length > 0 && (
                 <>
                     <h3>Books</h3>

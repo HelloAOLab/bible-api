@@ -5,7 +5,12 @@ import type { UploadableFile, Uploader } from './uploader.js';
 /**
  * A file that the S3 fetch uploader can upload.
  */
-export type S3UploadFile = S3ContentFile | S3StreamFile;
+export type S3UploadFile = (S3ContentFile | S3StreamFile) & {
+    /**
+     * The `Content-Type`. Defaults to `application/json`, which almost all files of the API are.
+     */
+    readonly contentType?: string | undefined;
+};
 
 /**
  * A file that is in memory.
@@ -184,7 +189,7 @@ export class S3FetchUploader implements Uploader<S3UploadFile> {
         }
 
         const headers: Record<string, string> = {
-            'content-type': 'application/json',
+            'content-type': file.contentType ?? 'application/json',
             'x-amz-checksum-sha256': hash,
         };
         const cacheControl =

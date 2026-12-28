@@ -17,16 +17,18 @@ We want a hosted publishing service. It lets those partners manage their own con
 - An append-only **audit log** records every change and who made it, and how: web, API or MCP.
 - Runtime-agnostic code moves out of `helloao-cli` into `@helloao/tools` so that the CLI and the Worker share it: merged-file fragments and merging, JSON serialization and hashing, and the generator version.
 
-Not in this change: billing, public self sign-up of new groups (an admin creates groups), audio upload, Typesense indexing of service-managed translations, and including service-managed resources in `bible.db` / `api.zip`. The last two are listed as a follow-up phase in `design.md`.
+Not in this change: billing, public self sign-up of new groups (an admin creates groups), Typesense indexing of service-managed translations, and including service-managed resources in `bible.db` / `api.zip`. The last two are listed as a follow-up phase in `design.md`.
 
 ## Capabilities
 
 ### New Capabilities
+
 - `publishing-access`: users, groups, memberships, admins, access tokens, the authorization policy and the audit log.
 - `publishing-pipeline`: resources, revisions, uploads, the source repository, validation, preview, publish, unpublish, rollback, and coexistence with the CLI sync in the same bucket.
 - `publishing-mcp`: the MCP endpoint, its authentication, and the tools it offers agents.
 
 ### Modified Capabilities
+
 - `sync-pipeline`: for a destination that a publisher manages, the sync sends its items' merged-file fragments to the publisher and does not upload merged files. It also skips resource IDs that the publisher owns.
 
 ## Impact

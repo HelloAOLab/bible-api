@@ -10,6 +10,7 @@ import {
 } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import { extractZip } from '../imports/archive.js';
+import { findExceededLimit, sizeLimitOf } from '../imports/audio-paths.js';
 import { fetchPublicUrl, toDownloadError } from '../imports/fetch-url.js';
 import { parseFilePath } from '../imports/paths.js';
 import type { RevisionId } from '../ids.js';
@@ -252,6 +253,13 @@ export async function updateRevision(
     return (await findRevision(ctx.db, revisionId)).revision;
 }
 
+function assertSize(path: string, size: number) {
+    const limit = sizeLimitOf(path);
+    if (size > LIMITS[limit]) {
+        throw new PublisherError({ code: 'limit_exceeded', limit });
+    }
+}
+
 interface NewFile extends RevisionFile {
     uploadKey: string;
 }
@@ -288,24 +296,13 @@ async function addFiles(
                     },
                 });
         }
-        const [total] = await tx
-            .select({
-                count: sql<number>`count(*)::int`,
-                size: sql<string>`coalesce(sum(size), 0)`,
-            })
+        const all = await tx
+            .select({ path: revisionFiles.path, size: revisionFiles.size })
             .from(revisionFiles)
             .where(eq(revisionFiles.revisionId, revisionId));
-        if ((total?.count ?? 0) > LIMITS.file_count) {
-            throw new PublisherError({
-                code: 'limit_exceeded',
-                limit: 'file_count',
-            });
-        }
-        if (Number(total?.size) > LIMITS.revision_size) {
-            throw new PublisherError({
-                code: 'limit_exceeded',
-                limit: 'revision_size',
-            });
+        const limit = findExceededLimit(all);
+        if (limit) {
+            throw new PublisherError({ code: 'limit_exceeded', limit });
         }
     });
 }
@@ -349,12 +346,7 @@ export async function changeRevisionFiles(
             async ([input, bytes]): Promise<NewFile> => {
                 const path = parseFilePath(input);
                 const size = bytes.byteLength;
-                if (size > LIMITS.file_size) {
-                    throw new PublisherError({
-                        code: 'limit_exceeded',
-                        limit: 'file_size',
-                    });
-                }
+                assertSize(path, size);
                 const uploadKey = newUploadKey(revisionId);
                 created.push(uploadKey);
                 await ctx.staging.put(uploadKey, bytes);
@@ -426,12 +418,9 @@ export async function createUploadUrls(
             issues: [{ path: 'files', message: 'A path is there twice' }],
         });
     }
-    if (files.some((f) => f.size > LIMITS.file_size)) {
-        throw new PublisherError({
-            code: 'limit_exceeded',
-            limit: 'file_size',
-        });
-    }
+    files.forEach(({ path, size }) => {
+        assertSize(path, size);
+    });
     await assertCanUpload(ctx, revisionId);
     if (!uploadSigner) {
         throw new PublisherError({ code: 'uploads_unavailable' });
@@ -447,6 +436,7 @@ export async function createUploadUrls(
     return { uploads, expiresAt };
 }
 
+/** Removes a file, or everything in a folder if the path ends with a slash. */
 export async function deleteRevisionFile(
     ctx: ServiceContext,
     revisionId: RevisionId,
@@ -458,7 +448,9 @@ export async function deleteRevisionFile(
             .where(
                 and(
                     eq(revisionFiles.revisionId, revisionId),
-                    eq(revisionFiles.path, path)
+                    path.endsWith('/')
+                        ? sql`starts_with(${revisionFiles.path}, ${path})`
+                        : eq(revisionFiles.path, path)
                 )
             )
             .returning({ path: revisionFiles.path });
@@ -511,14 +503,9 @@ export async function importFromUrl(
             }
             await Promise.all(pending);
         } else {
-            if (size > LIMITS.file_size) {
-                throw new PublisherError({
-                    code: 'limit_exceeded',
-                    limit: 'file_size',
-                });
-            }
             const name = url.pathname.split('/').at(-1) ?? '';
             const path = givenPath ?? parseFilePath(decodeName(name));
+            assertSize(path, size);
             files.push({ path, size, uploadKey: downloadKey });
         }
         if (files.length === 0) {

@@ -3,6 +3,10 @@ import {
     parseFilePath,
     withoutCommonFolder,
 } from '@helloao/publisher/paths.js';
+import {
+    findExceededLimit,
+    sizeLimitOf,
+} from '@helloao/publisher/audio-paths.js';
 import { LIMITS } from '@helloao/publisher/limits.js';
 import {
     BlobReader,
@@ -41,7 +45,8 @@ export async function readFiles(chosen: readonly File[]): Promise<NewFile[]> {
     return [...files.values()];
 }
 
-async function unzip(file: File): Promise<NewFile[]> {
+/** Unpacks a zip, without the folder that everything is in. */
+export async function unzip(file: File): Promise<NewFile[]> {
     const reader = new ZipReader(new BlobReader(file));
     try {
         const entries = (await reader.getEntries()).filter(
@@ -77,23 +82,31 @@ async function unzip(file: File): Promise<NewFile[]> {
     }
 }
 
-function check(files: { path: string; content: { size: number } }[]) {
-    if (files.length > LIMITS.file_count) {
-        throw new Error(
-            `There are ${files.length} files. The most is ${LIMITS.file_count}.`
-        );
-    }
-    const large = files.find((f) => f.content.size > LIMITS.file_size);
-    if (large) {
-        throw new Error(
-            `${large.path} is larger than ${LIMITS.file_size / MB} MB.`
-        );
-    }
-    if (
-        files.reduce((sum, f) => sum + f.content.size, 0) > LIMITS.revision_size
-    ) {
-        throw new Error(
-            `The files are larger than ${LIMITS.revision_size / MB} MB together.`
-        );
+export function check(files: { path: string; content: { size: number } }[]) {
+    const limit = findExceededLimit(
+        files.map(({ path, content: { size } }) => ({ path, size }))
+    );
+    switch (limit) {
+        case null:
+            return;
+        case 'file_count':
+        case 'audio_file_count':
+            throw new Error(
+                `There are ${files.length} files. The most is ${LIMITS[limit]}.`
+            );
+        case 'file_size':
+        case 'audio_file_size': {
+            const large = files.find(
+                (f) => f.content.size > LIMITS[sizeLimitOf(f.path)]
+            );
+            throw new Error(
+                `${large?.path} is larger than ${LIMITS[limit] / MB} MB.`
+            );
+        }
+        case 'revision_size':
+        case 'audio_size':
+            throw new Error(
+                `The files are larger than ${LIMITS[limit] / MB} MB together.`
+            );
     }
 }

@@ -1,5 +1,6 @@
 const KB = 1024;
 const MB = 1024 * KB;
+const GB = 1024 * MB;
 
 /** The limits on uploads. Errors name the limit that was exceeded. */
 export const LIMITS = {
@@ -7,10 +8,16 @@ export const LIMITS = {
     file_size: 10 * MB,
     /** One file that is sent through the API instead of to a presigned URL. */
     inline_file_size: 5 * MB,
-    /** All files of a revision. */
+    /** All files of a revision, except for audio. */
     revision_size: 500 * MB,
-    /** The number of files of a revision, or entries of an archive. */
+    /** The number of files of a revision, except for audio, or of entries of an archive. */
     file_count: 2000,
+    /** The recording of one chapter. They are never in memory as a whole. */
+    audio_file_size: 100 * MB,
+    /** All recordings of a revision, and their timings. */
+    audio_size: 20 * GB,
+    /** Their number. A Bible has 1,189 chapters. */
+    audio_file_count: 10_000,
     /** The number of files of a revision that have to be parsed. */
     source_file_count: 400,
     /** What an import from a URL downloads. */

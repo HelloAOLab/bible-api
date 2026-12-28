@@ -13,6 +13,22 @@ import { createLinkToken, type LinkType } from './links.js';
 import type { Resource } from './resources.js';
 import { findRevision } from './revisions.js';
 
+async function openBuild(
+    ctx: ServiceContext,
+    revisionId: RevisionId
+): Promise<Build> {
+    const { revision, resource } = await findRevision(ctx.db, revisionId);
+    authorizeFor(ctx.principal, 'resource.read_draft', resource);
+    const source = getBuildSource(revision, ctx.sources, ctx.db);
+    if (!source) {
+        throw new PublisherError({ code: 'not_publishable' });
+    }
+    return new Build(ctx.staging, source, ctx.codeHashes, {
+        pathPrefix: `/preview/${revisionId}`,
+        origin: ctx.publisherUrl,
+    });
+}
+
 /**
  * Reads a file of the API as it will be once the revision is published, except that its links lead to the preview.
  * The files are made when someone asks for them. The first one takes a few seconds.
@@ -23,23 +39,52 @@ export async function readPreview(
     /** Starts with `/preview/{revision}/api/`. */
     path: string
 ): Promise<string | ReadableStream<Uint8Array>> {
-    const { revision, resource } = await findRevision(ctx.db, revisionId);
-    authorizeFor(ctx.principal, 'resource.read_draft', resource);
-    const source = getBuildSource(revision, ctx.sources, ctx.db);
-    if (!source) {
-        throw new PublisherError({ code: 'not_publishable' });
-    }
-    const build = new Build(
-        ctx.staging,
-        source,
-        ctx.codeHashes,
-        `/preview/${revisionId}`
-    );
-    const file = await build.readFile(path);
+    const file = await (await openBuild(ctx, revisionId)).readFile(path);
     if (file === null) {
         throw new PublisherError({ code: 'not_found', what: 'file' });
     }
     return file;
+}
+
+export interface PreviewRecording {
+    body: ReadableStream;
+    size: number;
+    /** The part that was asked for. Null for all of it. */
+    range: { offset: number; length: number } | null;
+}
+
+/** Reads a recording of a preview, or a part of it. Safari doesn't play audio without that, and nobody could skip ahead. */
+export async function readPreviewRecording(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    path: string,
+    rangeHeader: string | undefined
+): Promise<PreviewRecording> {
+    const build = await openBuild(ctx, revisionId);
+    const recording = await build.findRecording(path);
+    if (!recording) {
+        throw new PublisherError({ code: 'not_found', what: 'file' });
+    }
+    const { sha256, size } = recording;
+    const range = parseRange(rangeHeader, size);
+    const { body } = await ctx.sources.readBlob(sha256, range ?? undefined);
+    return { body, size, range };
+}
+
+/** Anything that isn't one part of the file counts as all of it, which servers may always send. */
+export function parseRange(
+    header: string | undefined,
+    size: number
+): PreviewRecording['range'] {
+    const [, first = '', last = ''] =
+        /^bytes=(\d*)-(\d*)$/.exec(header ?? '') ?? [];
+    if (!first && !last) {
+        return null;
+    }
+    // Without a start, it's the number of bytes at the end.
+    const offset = first ? Number(first) : Math.max(0, size - Number(last));
+    const end = first && last ? Math.min(Number(last) + 1, size) : size;
+    return offset < end ? { offset, length: end - offset } : null;
 }
 
 const TargetSchema = z.object({ revisionId: RevisionIdSchema });
@@ -114,14 +159,43 @@ export async function readLinkedPreview(
     /** Starts with `/preview/{token}/api/`. */
     path: string
 ): Promise<string | ReadableStream<Uint8Array>> {
-    // It can have changed since the link was made.
-    const { resource } = await findRevision(ctx.db, revisionId);
-    assertShareable(resource);
     const own = `/preview/${revisionId}/`;
     const linked = `/preview/${token}/`;
-    const file = await readPreview(ctx, revisionId, path.replace(linked, own));
-    // Links are whole strings, so they come right after a quote.
-    return typeof file === 'string'
-        ? file.replaceAll(`"${own}`, `"${linked}`)
-        : file.pipeThrough(replaceText(`"${own}`, `"${linked}`));
+    await assertStillShareable(ctx, revisionId);
+    let file = await readPreview(ctx, revisionId, path.replace(linked, own));
+    // Links are whole strings, so they come right after a quote. The ones of audio have the address too.
+    for (const start of ['"', `"${ctx.publisherUrl}`]) {
+        const [from, to] = [start + own, start + linked];
+        file =
+            typeof file === 'string'
+                ? file.replaceAll(from, to)
+                : file.pipeThrough(replaceText(from, to));
+    }
+    return file;
+}
+
+/** The same for a recording. */
+export async function readLinkedRecording(
+    ctx: ServiceContext,
+    revisionId: RevisionId,
+    token: string,
+    path: string,
+    range: string | undefined
+): Promise<PreviewRecording> {
+    await assertStillShareable(ctx, revisionId);
+    return await readPreviewRecording(
+        ctx,
+        revisionId,
+        path.replace(`/preview/${token}/`, `/preview/${revisionId}/`),
+        range
+    );
+}
+
+/** It can have changed since the link was made. */
+async function assertStillShareable(
+    ctx: ServiceContext,
+    revisionId: RevisionId
+) {
+    const { resource } = await findRevision(ctx.db, revisionId);
+    assertShareable(resource);
 }

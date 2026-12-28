@@ -11,7 +11,10 @@ export interface CompleteTranslation {
 
 interface CompleteBook {
     id: string;
-    chapters: { chapter: { number: number } }[];
+    chapters: {
+        chapter: { number: number };
+        thisChapterAudioTimings?: Record<string, number[]>;
+    }[];
 }
 
 /**

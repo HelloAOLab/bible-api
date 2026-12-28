@@ -80,8 +80,10 @@ export function MetadataForm({
 }) {
     const [result, setResult] = useState<{ error?: unknown } | null>(null);
     const [initial] = useState(metadata);
+    // The form goes back to these when it's drawn again, so they have to be what was saved last.
+    const [saved, setSaved] = useState(() => toValues(initial));
     const form = useAppForm({
-        defaultValues: toValues(initial),
+        defaultValues: saved,
         validationLogic: checkOnSubmit,
         validators: {
             onDynamic: ({ value }) => {
@@ -112,6 +114,7 @@ export function MetadataForm({
             }
             try {
                 await onSave(metadata);
+                setSaved(value);
                 formApi.reset(value);
                 setResult({});
             } catch (error) {
@@ -123,7 +126,7 @@ export function MetadataForm({
     useEffect(() => {
         onUnsaved?.(unsaved);
     }, [unsaved, onUnsaved]);
-    const saved = result !== null && result.error === undefined && !unsaved;
+    const isSaved = result !== null && result.error === undefined && !unsaved;
 
     return (
         <form.AppForm>
@@ -222,7 +225,7 @@ export function MetadataForm({
                     )}
                 </form.AppField>
                 <ErrorNotice error={result?.error} />
-                {saved && <Notice tone="good">Saved.</Notice>}
+                {isSaved && <Notice tone="good">Saved.</Notice>}
                 <form.SubmitButton>Save details</form.SubmitButton>
             </form.Form>
         </form.AppForm>

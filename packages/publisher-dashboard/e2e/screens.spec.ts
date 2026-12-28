@@ -688,6 +688,84 @@ test('the changes of a version show what is different', async ({
     await checkAccessibility(page);
 });
 
+test('audio is added for a reader, and stays in new versions', async ({
+    page,
+    site,
+}) => {
+    const id = newId();
+    const mp3 = (name: string) => ({
+        name,
+        mimeType: 'audio/mpeg',
+        buffer: Buffer.from(`ID3 ${id} ${name}`),
+    });
+    await signIn(page, site);
+    await createTranslation(page, id, 'Bethlehem Bibles');
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([book('GEN', ['Text']), book('1JN', ['Text'])]);
+    await fillInDetails(page);
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+
+    const audio = page.getByLabel('Recordings and timings');
+    const chosen = [
+        mp3('BSB_01_Gen_001_H.mp3'),
+        mp3('1 John 1.mp3'),
+        mp3('Introduction.mp3'),
+        file('GEN 1.json', '{"verses":[0.5]}'),
+    ];
+    await audio.setInputFiles(chosen);
+    await expect(page.getByText('Say who the reader is first')).toBeVisible();
+    await page.getByLabel('Reader', { exact: true }).fill('ann');
+    await audio.setInputFiles(chosen);
+    await expect(
+        page.getByRole('row', { name: /BSB_01.*GEN 1, recording of ann/ })
+    ).toBeVisible();
+    await expect(page.getByText(/1 file will be left out/)).toContainText(
+        'Introduction.mp3'
+    );
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Add 3 audio files' }).click();
+    await expect(page.getByText('3 audio files were added.')).toBeVisible();
+    // What was saved is still there, after everything was loaded again.
+    await expect(page.getByLabel('Name', { exact: true })).not.toHaveValue('');
+    await expect(page.getByRole('row', { name: /^ann 2 1/ })).toBeVisible();
+
+    await checkFiles(page);
+    await expect(
+        page
+            .getByRole('table', { name: 'Audio' })
+            .getByRole('row', { name: 'ann 2 1' })
+    ).toBeVisible();
+
+    await page
+        .getByRole('button', { name: 'New version from this one' })
+        .click();
+    await expect(page.getByRole('row', { name: /^ann 2 1/ })).toBeVisible();
+    await page.getByLabel('Reader', { exact: true }).fill('ann');
+    await audio.setInputFiles({ ...mp3('GEN 1.mp3') });
+    await page.getByRole('button', { name: 'Add 1 audio file' }).click();
+    await expect(page.getByText('1 audio file was added.')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(page.getByText('Audio, changed')).toBeVisible();
+    await expect(
+        page.getByText('The recording or its timings are different.')
+    ).toBeVisible();
+    await page.getByRole('link', { name: 'Version 2' }).click();
+
+    await page
+        .getByRole('button', { name: 'New version from this one' })
+        .click();
+    await page.getByRole('button', { name: 'Remove ann' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Remove ann' })
+        .click();
+    await expect(page.getByRole('row', { name: /^ann/ })).toBeHidden();
+    await expect(page.getByRole('row', { name: /GEN\.usfm/ })).toBeVisible();
+});
+
 test('links only lead to pages of the dashboard after signing in', async ({
     page,
     site,

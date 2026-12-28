@@ -694,10 +694,11 @@ export const BookDiffSchema = z
                                         'verse',
                                         'formatting',
                                         'footnote',
+                                        'audio',
                                     ])
                                     .openapi({
                                         description:
-                                            '"formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes',
+                                            '"formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes. "audio" for the recording or the timings of a reader',
                                     }),
                                 verse: size.nullable().openapi({
                                     description:

@@ -713,7 +713,10 @@ export interface paths {
          */
         put: operations['putRevisionFile'];
         post?: never;
-        /** Remove a file from a revision */
+        /**
+         * Remove a file from a revision
+         * @description If the path ends with "/", such as "audio/hays/", everything in that folder is removed.
+         */
         delete: operations['deleteRevisionFile'];
         options?: never;
         head?: never;
@@ -1144,7 +1147,7 @@ export interface components {
                     /** @enum {string} */
                     change: 'added' | 'changed' | 'removed';
                     /**
-                     * @description "formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes
+                     * @description "formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes. "audio" for the recording or the timings of a reader
                      * @enum {string}
                      */
                     type:
@@ -1152,7 +1155,8 @@ export interface components {
                         | 'heading'
                         | 'verse'
                         | 'formatting'
-                        | 'footnote';
+                        | 'footnote'
+                        | 'audio';
                     /** @description The verse that it is in, or in front of */
                     verse: number | null;
                 }[];
@@ -1411,6 +1415,9 @@ export interface components {
                     | 'inline_file_size'
                     | 'revision_size'
                     | 'file_count'
+                    | 'audio_file_size'
+                    | 'audio_size'
+                    | 'audio_file_count'
                     | 'source_file_count'
                     | 'download_size'
                     | 'expanded_size'
@@ -1575,6 +1582,8 @@ export interface components {
             reason: string;
         };
         Report: {
+            /** @description The audio that was uploaded, if there is any */
+            audio?: components['schemas']['ReportReader'][];
             books: components['schemas']['ReportBook'][];
             chapterCount: number;
             errorCount: number;
@@ -1598,6 +1607,8 @@ export interface components {
             chapter?: number;
             /** @enum {string} */
             code:
+                | 'audio_invalid'
+                | 'audio_path'
                 | 'duplicate_book'
                 | 'duplicate_chapter'
                 | 'empty_book'
@@ -1611,6 +1622,7 @@ export interface components {
                 | 'no_source_files'
                 | 'not_utf8'
                 | 'parse_error'
+                | 'timings_invalid'
                 | 'too_many_files'
                 | 'unknown_book';
             column?: number;
@@ -1618,11 +1630,19 @@ export interface components {
             message: string;
             path?: string;
         };
+        ReportReader: {
+            /** @description How many chapters have a recording in this version */
+            chapters: number;
+            reader: string;
+            /** @description How many chapters have timings in this version. The recording can also be one that the API links to */
+            timings: number;
+        };
         ReportWarning: {
             book?: string;
             chapter?: number;
             /** @enum {string} */
             code:
+                | 'audio_unused'
                 | 'duplicate_verse'
                 | 'empty_chapter'
                 | 'extra_chapters'
@@ -1630,7 +1650,9 @@ export interface components {
                 | 'missing_chapters'
                 | 'missing_verses'
                 | 'parse_warning'
-                | 'peripheral_book';
+                | 'peripheral_book'
+                | 'timings_count'
+                | 'timings_without_audio';
             column?: number;
             line?: number;
             message: string;

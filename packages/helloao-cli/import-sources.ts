@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DOMParser, Element, Node } from 'linkedom';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
@@ -130,6 +130,10 @@ export interface ImportedSource {
      */
     fingerprint?: string;
     contentSha256?: string;
+    /**
+     * How many chapters have audio timings. The sources don't have them, so they come from the API.
+     */
+    timings?: number;
     error?: string;
     /**
      * The version in the publisher.
@@ -311,8 +315,15 @@ export async function importSources(
             ])
         ),
     };
+    // Several translations can be done at the same time, but only one may write. The file is replaced as a whole, so that
+    // it can still be read if the command is stopped in between.
+    let saving = Promise.resolve();
     const save = () =>
-        writeFile(options.report, JSON.stringify(report, null, 4));
+        (saving = saving.then(async () => {
+            const next = `${options.report}.tmp`;
+            await writeFile(next, JSON.stringify(report, null, 4));
+            await rename(next, options.report);
+        }));
     await save();
 
     let target: Target | null = null;
@@ -343,7 +354,7 @@ export async function importSources(
                 result.revisionId = await importTranslation(
                     target,
                     id,
-                    compared.files,
+                    compared,
                     result
                 );
             }
@@ -735,13 +746,31 @@ async function moveToGroup(
 }
 
 /**
+ * When each verse of a chapter starts, in the format that the publisher and the CLI import.
+ */
+interface ChapterTimings {
+    bookId: string;
+    chapterNumber: number;
+    reader: string;
+    verses: number[];
+}
+
+/**
+ * What a version is made from.
+ */
+interface VersionContent {
+    files: InputFile[];
+    timings: ChapterTimings[];
+}
+
+/**
  * Compares the sources of a translation with the APIs that have it, and chooses the one that they were made from.
  */
 async function compareSources(
     candidates: DiscoveredSource[],
     items: LiveItem[],
     previous: ImportedSource | undefined
-): Promise<{ result: ImportedSource; files: InputFile[] }> {
+): Promise<VersionContent & { result: ImportedSource }> {
     const options: {
         source: DiscoveredSource;
         files: InputFile[];
@@ -757,23 +786,37 @@ async function compareSources(
                 (previous.status === 'same' || candidates.length === 1)
             ) {
                 const { revisionId, ...result } = previous;
-                return { result, files };
+                const timings = result.timings
+                    ? findTimings(await Promise.all(items.map(readComplete)))
+                    : [];
+                return { result, files, timings };
             }
             options.push({ source, files, fingerprint });
         }
     }
     const errors: string[] = [];
-    let best: {
-        result: ImportedSource;
-        files: InputFile[];
-        same: number;
-    } | null = null;
+    let best:
+        | (VersionContent & { result: ImportedSource; same: number })
+        | null = null;
     const liveFiles = new Map<LiveItem, CompleteTranslation>();
+    const loadLive = async (item: LiveItem) => {
+        const live = liveFiles.get(item) ?? (await readComplete(item));
+        liveFiles.set(item, live);
+        return live;
+    };
     for (const { source, files, fingerprint } of options) {
         // Parsing takes seconds without a pause. This lets the others go on in between.
         await sleep(0);
         try {
-            const next = generate(files);
+            let next = generate(files);
+            let timings: ChapterTimings[] = [];
+            // The hash covers the timings, so there are none if it's the same.
+            if (items.some((i) => i.sha256 !== next.translation.sha256)) {
+                timings = findTimings(await Promise.all(items.map(loadLive)));
+                if (timings.length > 0) {
+                    next = generate(files, timings);
+                }
+            }
             const contentSha256 = next.translation.sha256 as string;
             const apis: Record<string, ComparedApi> = {};
             for (const item of items) {
@@ -783,9 +826,7 @@ async function compareSources(
                     apis[destination] = { status: 'same' };
                     continue;
                 }
-                const live = liveFiles.get(item) ?? (await readComplete(item));
-                liveFiles.set(item, live);
-                const differences = compareWithLive(live, next);
+                const differences = compareWithLive(await loadLive(item), next);
                 apis[destination] = {
                     status: 'different',
                     summary: differences
@@ -803,12 +844,13 @@ async function compareSources(
                 apis,
                 fingerprint,
                 contentSha256,
+                ...(timings.length > 0 && { timings: timings.length }),
             };
             if (result.status === 'same') {
-                return { result, files };
+                return { result, files, timings };
             }
             if (!best || same > best.same) {
-                best = { result, files, same };
+                best = { result, files, timings, same };
             }
         } catch (err) {
             errors.push(
@@ -835,6 +877,8 @@ function getFingerprint(
                 items.map((i) => [i.api.destination, i.sha256]),
                 files[0].metadata,
                 files.map((f) => [path.basename(f.name ?? ''), f.sha256]),
+                // Results from before the timings were compared too don't count.
+                'timings',
             ])
         )
         .digest('hex');
@@ -849,9 +893,36 @@ async function readComplete({ api, folder }: LiveItem) {
 }
 
 /**
+ * Gets the audio timings of the first API that has some.
+ */
+function findTimings(apis: CompleteTranslation[]): ChapterTimings[] {
+    for (const { books } of apis) {
+        const timings = books.flatMap(({ id, chapters }) =>
+            chapters.flatMap(({ chapter, thisChapterAudioTimings }) =>
+                Object.entries(thisChapterAudioTimings ?? {}).map(
+                    ([reader, verses]) => ({
+                        bookId: id,
+                        chapterNumber: chapter.number,
+                        reader,
+                        verses,
+                    })
+                )
+            )
+        );
+        if (timings.length > 0) {
+            return timings;
+        }
+    }
+    return [];
+}
+
+/**
  * Makes the complete.json of a translation the way that the publisher does.
  */
-function generate(files: InputFile[]): CompleteTranslation {
+function generate(
+    files: InputFile[],
+    timings: ChapterTimings[] = []
+): CompleteTranslation {
     const logger = log.getLogger();
     log.setLogger({ log() {}, warn() {}, error() {} });
     try {
@@ -859,6 +930,25 @@ function generate(files: InputFile[]): CompleteTranslation {
             files,
             new DOMParser() as unknown as globalThis.DOMParser
         );
+        const chapters = new Map(
+            output.translations.flatMap(({ books }) =>
+                books.flatMap((book) =>
+                    book.chapters.map((c) => [
+                        `${book.id} ${c.chapter.number}`,
+                        c,
+                    ])
+                )
+            )
+        );
+        for (const { bookId, chapterNumber, reader, verses } of timings) {
+            const chapter = chapters.get(`${bookId} ${chapterNumber}`);
+            if (chapter) {
+                chapter.thisChapterAudioTimings = {
+                    ...chapter.thisChapterAudioTimings,
+                    [reader]: verses,
+                };
+            }
+        }
         const { translationComplete } = generateApiForDataset(
             prepareDatasetForPublishing(output, hashText),
             {
@@ -883,7 +973,7 @@ function generate(files: InputFile[]): CompleteTranslation {
 async function importTranslation(
     target: Target,
     id: string,
-    files: InputFile[],
+    content: VersionContent,
     { status, contentSha256 }: ImportedSource
 ): Promise<string> {
     const { client, check } = target;
@@ -912,7 +1002,7 @@ async function importTranslation(
             );
         const path = { revisionId: revision.id };
         if (revision.state === 'open') {
-            await uploadFiles(target, revision.id, getUploads(files));
+            await uploadFiles(target, revision.id, getUploads(content));
             check(
                 await client.POST('/v1/revisions/{revisionId}/submit', {
                     params: { path },
@@ -976,7 +1066,7 @@ interface Upload {
 /**
  * Gets the files that the publisher needs. It only reads metadata.json, so the others are converted to that.
  */
-function getUploads(files: InputFile[]): Upload[] {
+function getUploads({ files, timings }: VersionContent): Upload[] {
     const metadata = files[0].metadata as InputTranslationMetadata;
     const { id, name, englishName, shortName, website, language, direction } =
         metadata;
@@ -997,11 +1087,18 @@ function getUploads(files: InputFile[]): Upload[] {
         null,
         4
     );
+    const toBytes = async (text: string) =>
+        Uint8Array.from(Buffer.from(text, 'utf-8'));
     return [
-        {
-            path: 'metadata.json',
-            content: async () => Uint8Array.from(Buffer.from(json, 'utf-8')),
-        },
+        { path: 'metadata.json', content: () => toBytes(json) },
+        ...(timings.length > 0
+            ? [
+                  {
+                      path: 'audio/timings.json',
+                      content: () => toBytes(JSON.stringify(timings)),
+                  },
+              ]
+            : []),
         ...files.map((file) => ({
             path: path.basename(file.name!),
             // The bytes, because the text could have lost something.

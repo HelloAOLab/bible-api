@@ -37,6 +37,23 @@ It's being built in phases. Phase 1 is the control plane: users, groups, invites
 
 `GET /v1/resources/translation/{id}/sources` lists all versions, and `…/sources/{number}/zip` downloads one.
 
+### Audio
+
+A translation can have recordings of its chapters by any number of readers, and the times at which the verses start. They are files of a revision like the others, so new versions keep them, and they are part of the preview, the changes and the approval. In the dashboard, "Audio" finds out from the names of the files which chapter each one is for. In the API, their paths say it:
+
+| Path                                                | What it is                                                                   |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `audio/{reader}/{book}/{chapter}.mp3`               | A recording, such as `audio/hays/GEN/1.mp3`                                  |
+| `audio/{reader}/{book}/{chapter}.audioTimings.json` | Its timings: a file like the ones of the API, or only its `verses`           |
+| `audio/{any name}.json`                             | The timings of many chapters: the format of the CLI's `import-audio-timings` |
+
+- The ID of a reader has small letters, digits, `-` and `_`. Apps remember it, so it shouldn't change.
+- A recording can have up to 100 MB, and all of them together 20 GB. They count apart from the other files. Upload them with URLs from `upload-urls`, a few at a time.
+- Timings with another number of verses than the chapter, or without a recording, are warnings.
+- Recordings are published to the bucket of each API, at `/api/{id}/{book}/{chapter}.{reader}.mp3`. Links to them are absolute, like the ones to audio on other websites.
+- To remove a reader, delete the folder `audio/{reader}/` in a new revision.
+- The zip of a version leaves the recordings out. Each one can be downloaded.
+
 ## Publishing a translation
 
 1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one. `GET /v1/revisions/{revision}/diff?against=previous` shows what is different from the version before it, and `…/diff/{book}` every difference in one book.

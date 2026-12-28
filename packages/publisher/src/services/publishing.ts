@@ -116,14 +116,22 @@ async function assertChanged(
                 eq(publications.resourceId, id)
             )
         );
-    const { generatorVersion } = new Build(ctx.staging, source, ctx.codeHashes);
-    const upToDate = current.filter(
-        (p) =>
+    const upToDate = current.filter((p) => {
+        const { apiUrl = '' } =
+            ctx.targets.find((t) => t.url === p.destination) ?? {};
+        const { generatorVersion } = new Build(
+            ctx.staging,
+            source,
+            ctx.codeHashes,
+            { origin: apiUrl }
+        );
+        return (
             p.revisionId &&
             !p.changingJobId &&
             p.sha256 === source.contentSha256 &&
             p.generatorVersion === generatorVersion
-    );
+        );
+    });
     if (
         upToDate.length === targets.length &&
         liveTargets.length === targets.length

@@ -55,11 +55,35 @@ export class SourceRepository {
 
     /** Makes sure that the contents are in the bucket. They stay for at least a day, even if nothing refers to them. */
     async storeBlob(bytes: Uint8Array<ArrayBuffer>): Promise<Sha256> {
-        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        return await this.store(
+            await crypto.subtle.digest('SHA-256', bytes),
+            bytes.byteLength,
+            () => Promise.resolve(bytes)
+        );
+    }
+
+    /** The same, for something that can be too large to have in memory. It's read twice. */
+    async storeObject(open: () => Promise<R2ObjectBody>): Promise<Sha256> {
+        const object = await open();
+        const hash = new crypto.DigestStream('SHA-256');
+        await object.body.pipeTo(hash);
+        return await this.store(
+            await hash.digest,
+            object.size,
+            // R2 checks the hash, so it can't be something else than what was just read.
+            async () => (await open()).body
+        );
+    }
+
+    private async store(
+        digest: ArrayBuffer,
+        size: number,
+        open: () => Promise<Uint8Array<ArrayBuffer> | ReadableStream>
+    ): Promise<Sha256> {
         const sha256 = Sha256Schema.parse(toHex(digest));
         const [blob] = await this.db
             .insert(sourceBlobs)
-            .values({ sha256, size: bytes.byteLength })
+            .values({ sha256, size })
             .onConflictDoUpdate({
                 target: sourceBlobs.sha256,
                 set: { lastClaimedAt: sql`now()` },
@@ -71,15 +95,38 @@ export class SourceRepository {
         }
         // The row alone doesn't mean that the contents are there. Whoever inserted it may have crashed before storing them.
         if (!blob.storedAt) {
-            await this.bucket.put(SourceRepository.blobKey(sha256), bytes, {
-                sha256: digest,
-            });
+            await this.bucket.put(
+                SourceRepository.blobKey(sha256),
+                await open(),
+                { sha256: digest }
+            );
             await this.db
                 .update(sourceBlobs)
                 .set({ storedAt: sql`now()` })
                 .where(eq(sourceBlobs.sha256, sha256));
         }
         return sha256;
+    }
+
+    /**
+     * Makes sure that a blob stays until the transaction ends. Call it in the one that makes something refer to the blob.
+     * If the garbage collector was faster, it has to be stored again.
+     */
+    async claimBlob(tx: Transaction, sha256: Sha256): Promise<void> {
+        const [blob] = await tx
+            .select({ sha256: sourceBlobs.sha256 })
+            .from(sourceBlobs)
+            .where(
+                and(
+                    eq(sourceBlobs.sha256, sha256),
+                    isNull(sourceBlobs.deletingAt),
+                    isNotNull(sourceBlobs.storedAt)
+                )
+            )
+            .for('share');
+        if (!blob) {
+            throw new BlobBusyError(sha256);
+        }
     }
 
     /**
@@ -119,22 +166,31 @@ export class SourceRepository {
             fileCount: files.length,
             totalBytes: files.reduce((sum, f) => sum + f.size, 0),
         });
-        await tx.insert(sourceVersionFiles).values(
-            files.map((file) => ({
-                kind: version.kind,
-                resourceId: version.resourceId,
-                number: version.number,
-                path: file.path,
-                sha256: file.sha256,
-                size: file.size,
-            }))
-        );
+        // Postgres only accepts so many values at once.
+        for (let i = 0; i < files.length; i += 1000) {
+            await tx.insert(sourceVersionFiles).values(
+                files.slice(i, i + 1000).map((file) => ({
+                    kind: version.kind,
+                    resourceId: version.resourceId,
+                    number: version.number,
+                    path: file.path,
+                    sha256: file.sha256,
+                    size: file.size,
+                }))
+            );
+        }
         return missing;
     }
 
     /** Reads the contents of a blob that a version refers to. */
-    async readBlob(sha256: Sha256): Promise<R2ObjectBody> {
-        const object = await this.bucket.get(SourceRepository.blobKey(sha256));
+    async readBlob(
+        sha256: Sha256,
+        range?: { offset: number; length: number }
+    ): Promise<R2ObjectBody> {
+        const object = await this.bucket.get(
+            SourceRepository.blobKey(sha256),
+            range && { range }
+        );
         if (!object) {
             throw new Error(`The blob ${sha256} is not in the bucket`);
         }

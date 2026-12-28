@@ -39,13 +39,28 @@ export async function saveParsed(
     books: DatasetTranslationBook[],
     result: FileResult
 ) {
+    await saveBooks(bucket, key, books);
+    // Last, because its existence means that the books are there.
+    await bucket.put(resultKey(key), JSON.stringify(result));
+}
+
+export async function saveBooks(
+    bucket: R2Bucket,
+    key: string,
+    books: DatasetTranslationBook[]
+) {
     const compressed = new Response(JSON.stringify(books)).body?.pipeThrough(
         new CompressionStream('gzip')
     );
     await bucket.put(key, await new Response(compressed).arrayBuffer());
-    // Last, because its existence means that the books are there.
-    await bucket.put(resultKey(key), JSON.stringify(result));
 }
+
+/** The key of a book with its audio. It's next to the parsed file without it, so that they are deleted together. */
+export const withAudioKey = (key: string, bookId: string, audioHash: string) =>
+    `${key}.audio/${bookId}/${audioHash}`;
+
+/** The key of the parsed file that audio was added to, or the same one if it has none. */
+export const withoutAudio = (key: string) => key.replace(/\.audio\/.*$/, '');
 
 /** Reads the books of a parsed file. */
 export async function loadBooks(

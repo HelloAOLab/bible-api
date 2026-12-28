@@ -19,7 +19,8 @@ interface Item {
     /** What isn't in the text, such as which words are poetry. */
     format: string;
 }
-type Items = Record<DifferenceType, Item[]>;
+type TextType = Exclude<DifferenceType, 'audio'>;
+type Items = Record<TextType, Item[]>;
 
 /** Finds what is different in each chapter of a book. */
 export function diffChapters(
@@ -32,21 +33,85 @@ export function diffChapters(
         (a, b) => a - b
     );
     return numbers.flatMap((number): ChapterDiff[] => {
-        const a = old.get(number);
-        const b = current.get(number);
+        const [a, aAudio] = old.get(number) ?? [];
+        const [b, bAudio] = current.get(number) ?? [];
         if (!a || !b) {
             return [
                 { number, change: b ? 'added' : 'removed', differences: [] },
             ];
         }
-        return JSON.stringify(a) === JSON.stringify(b)
+        const differences = [
+            ...(JSON.stringify(a) === JSON.stringify(b)
+                ? []
+                : diffChapter(a, b)),
+            ...diffAudio(aAudio, bAudio),
+        ];
+        return differences.length === 0
             ? []
-            : [{ number, change: 'changed', differences: diffChapter(a, b) }];
+            : [{ number, change: 'changed', differences }];
     });
 }
 
+type Chapter = DatasetTranslationBook['chapters'][number];
+type Readers = Map<string, { text: string; content: string }>;
+
 const chaptersOf = (book: DatasetTranslationBook) =>
-    new Map(book.chapters.map(({ chapter }) => [chapter.number, chapter]));
+    new Map(
+        book.chapters.map((c) => [
+            c.chapter.number,
+            [c.chapter, readersOf(c)] as const,
+        ])
+    );
+
+/** Describes the audio of a chapter, such as "hays (audio, timings)". */
+export function readersOf({
+    thisChapterAudioLinks: links,
+    thisChapterAudioTimings: timings,
+}: Chapter): Readers {
+    return new Map(
+        [...new Set([...Object.keys(links), ...Object.keys(timings)])]
+            .sort()
+            .map((reader) => {
+                const parts = [
+                    links[reader] && 'audio',
+                    timings[reader] && 'timings',
+                ].filter(Boolean);
+                return [
+                    reader,
+                    {
+                        text: `${reader} (${parts.join(', ')})`,
+                        content: JSON.stringify([
+                            links[reader],
+                            timings[reader],
+                        ]),
+                    },
+                ];
+            })
+    );
+}
+
+function diffAudio(
+    before: Readers = new Map(),
+    after: Readers = new Map()
+): Difference[] {
+    return [...new Set([...before.keys(), ...after.keys()])].flatMap(
+        (reader): Difference[] => {
+            const a = before.get(reader);
+            const b = after.get(reader);
+            return a?.content === b?.content
+                ? []
+                : [
+                      {
+                          type: 'audio',
+                          verse: null,
+                          change: a && b ? 'changed' : b ? 'added' : 'removed',
+                          before: a?.text ?? null,
+                          after: b?.text ?? null,
+                      },
+                  ];
+        }
+    );
+}
 
 const isReformattedText = ({ type, after }: Difference) =>
     type === 'formatting' && after !== null;
@@ -54,7 +119,7 @@ const isReformattedText = ({ type, after }: Difference) =>
 function diffChapter(before: ChapterData, after: ChapterData): Difference[] {
     const old = itemsOf(before);
     const current = itemsOf(after);
-    const all = (Object.keys(current) as DifferenceType[]).flatMap((type) =>
+    const all = (Object.keys(current) as TextType[]).flatMap((type) =>
         diffItems(type, old[type], current[type])
     );
     // One entry says enough about a verse, so the paragraph in front of it doesn't need its own.
@@ -166,7 +231,7 @@ function itemsOf({ content, footnotes }: ChapterData): Items {
 }
 
 function diffItems(
-    type: DifferenceType,
+    type: TextType,
     before: Item[],
     after: Item[]
 ): Difference[] {

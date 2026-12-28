@@ -18,9 +18,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { log } from '@helloao/tools';
 import type { PublisherSchemas } from '@helloao/publisher-client';
 import { importSources, ImportSourcesOptions, LiveApi } from './import-sources';
+import { updateTranslationHashes, upsertChapterAudioTiming } from './db';
 import { compareWithLive } from './live-compare';
 import { syncWithConfig } from './sync';
 
@@ -320,7 +322,11 @@ beforeEach(async () => {
     log.setLogger({ log: add, warn: add, error: add });
     jest.spyOn(console, 'log').mockImplementation(() => {});
 
-    // The API, the way that the CLI uploads it.
+    await syncLive();
+});
+
+/** Uploads the API, the way that the CLI does it. */
+async function syncLive() {
     const { errors } = await syncWithConfig(
         {
             baseDir: dir,
@@ -335,7 +341,7 @@ beforeEach(async () => {
     );
     expect(errors).toEqual([]);
     hashes = new Map(readList().map((t) => [t.id, t.sha256]));
-});
+}
 
 afterEach(() => {
     delete process.env.PUBLISHER_TOKEN;
@@ -506,6 +512,41 @@ describe('importSources', () => {
                 error: expect.stringContaining('a.usfm: Broken'),
             },
         });
+    });
+
+    it('should take the audio timings from the API', async () => {
+        const verses = [0.5, 3.25];
+        const db = new Database(path.join(dir, 'bible.db'));
+        for (const reader of ['ann', 'bob']) {
+            upsertChapterAudioTiming(db, 'eng_gld', 'GEN', 1, reader, verses);
+        }
+        updateTranslationHashes(db, ['eng_gld']);
+        db.close();
+        await syncLive();
+
+        const expectTimings = () => {
+            const [revision] = revisions.get('eng_gld')!;
+            expect(
+                JSON.parse(revision.files.get('audio/timings.json')!)
+            ).toEqual(
+                ['ann', 'bob'].map((reader) => ({
+                    bookId: 'GEN',
+                    chapterNumber: 1,
+                    reader,
+                    verses,
+                }))
+            );
+            expect(revisions.get('heb_gld')![0].files.size).toBeGreaterThan(0);
+            expect(
+                revisions.get('heb_gld')![0].files.has('audio/timings.json')
+            ).toBe(false);
+        };
+        // The result of a dry run is used again, but the timings are still uploaded.
+        const report = await run({ dryRun: true });
+        expect(statuses(report)).toEqual(ALL_SAME);
+        expect(report.translations.eng_gld.timings).toBe(2);
+        expect(statuses(await run())).toEqual(ALL_SAME);
+        expectTimings();
     });
 
     it('should upload through the API without upload URLs', async () => {

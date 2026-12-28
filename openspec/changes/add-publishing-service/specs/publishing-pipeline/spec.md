@@ -131,6 +131,26 @@ Submitting a revision SHALL start an import job. The job SHALL validate the meta
 -   **WHEN** a revision's parsed content and metadata hash the same as the live revision's
 -   **THEN** the revision is `ready` and marked `unchanged`, and publishing it is rejected with `409`
 
+### Requirement: Audio
+
+A revision of a translation SHALL be able to have a recording of any chapter for any number of readers, as MP3 files at `audio/{reader}/{book}/{chapter}.mp3`, and the timings of its verses in the format of the API. They SHALL be kept, compared, previewed, published and rolled back with the rest of the version. The links in the API SHALL be absolute, and lead to the API that they are in.
+
+#### Scenario: Add a reader
+
+- **WHEN** a member adds recordings and timings of a new reader to a version, and publishes it
+- **THEN** the chapters have the audio link and the timings of that reader, next to those of the other readers
+- **AND** each recording is in the bucket before the chapter that links to it
+
+#### Scenario: Timings that don't match
+
+- **WHEN** the timings of a chapter have another number of verses than the chapter
+- **THEN** the report has a warning with the reader, the book and the chapter, and the version can be published
+
+#### Scenario: Update of the text
+
+- **WHEN** an automatic update changes the text of a translation that has audio
+- **THEN** the audio stays, and doesn't count as a change that was made here
+
 ### Requirement: Preview
 
 A member SHALL be able to view the generated API files of any ready revision before publishing it, served by the publisher under `/preview/{revision}/api/`. The links inside preview files SHALL point to other preview files.

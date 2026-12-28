@@ -9,12 +9,17 @@ import { connect } from '../db/client.js';
 import { JobIdSchema } from '../ids.js';
 import {
     abandonImport,
+    addBookAudio,
     commitSources,
+    findBooksWithAudio,
     parseFile,
+    readAudio,
+    storeUploads,
     summarize,
     validateManifest,
     type FileOutcome,
     type ImportContext,
+    type Manifest,
     type SourceFile,
 } from '../imports/import.js';
 import { Issues } from '../imports/report.js';
@@ -46,6 +51,11 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
     ): Promise<void> {
         const { jobId } = ImportParamsSchema.parse(event.payload);
         try {
+            for (let i = 0, more = true; more; i++) {
+                more = await step.do(`store-uploads:${i}`, RELIABLE, () =>
+                    this.withContext((context) => storeUploads(context, jobId))
+                );
+            }
             await step.do('commit-sources', RELIABLE, () =>
                 this.withContext((context) => commitSources(context, jobId))
             );
@@ -77,9 +87,12 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                 }
             );
 
+            const audio = manifest.hasAudio
+                ? await this.readAudio(step, jobId, manifest, files)
+                : null;
             await step.do('summarize', RELIABLE, () =>
                 this.withContext((context) =>
-                    summarize(context, jobId, manifest, files)
+                    summarize(context, jobId, manifest, files, audio)
                 )
             );
         } catch (error) {
@@ -88,6 +101,37 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                 this.withContext(({ db }) => abandonImport(db, jobId))
             );
         }
+    }
+
+    /** Checks the audio, and adds it to the books. */
+    private async readAudio(
+        step: WorkflowStep,
+        jobId: ImportParams['jobId'],
+        { metadata }: Manifest,
+        files: FileOutcome[]
+    ) {
+        const audio = await step.do('read-audio', RELIABLE, () =>
+            this.withContext((context) => readAudio(context, jobId))
+        );
+        const books = metadata
+            ? await mapConcurrently(
+                  findBooksWithAudio(audio, files),
+                  2,
+                  ({ bookId, file }) =>
+                      step.do(`add-audio:${bookId}`, RELIABLE, () =>
+                          this.withContext((context) =>
+                              addBookAudio(
+                                  context,
+                                  jobId,
+                                  bookId,
+                                  file,
+                                  metadata
+                              )
+                          )
+                      )
+              )
+            : [];
+        return { ...audio, books };
     }
 
     /**

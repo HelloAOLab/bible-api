@@ -262,6 +262,7 @@ const TYPES = {
     verse: ['Verse', 'verse'],
     formatting: ['Formatting', 'formatting change'],
     footnote: ['Footnote', 'footnote'],
+    audio: ['Audio', 'audio change'],
 } as const satisfies Record<Difference['type'], [string, string]>;
 
 function ChapterSummary({ book, chapter }: { book: Book; chapter: Chapter }) {
@@ -316,6 +317,13 @@ function DifferenceView({
                     <span className="text-sm text-muted-foreground italic">
                         The words are the same, but not the paragraphs, poetry,
                         words of Jesus or places of footnotes.
+                    </span>
+                </>
+            ) : type === 'audio' && before === after ? (
+                <>
+                    <span className="block">{after}</span>
+                    <span className="text-sm text-muted-foreground italic">
+                        The recording or its timings are different.
                     </span>
                 </>
             ) : (

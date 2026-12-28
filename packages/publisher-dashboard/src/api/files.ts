@@ -5,7 +5,13 @@ import { errorCode, unwrap } from './errors.js';
 
 // Requests that aren't JSON, or aren't in the OpenAPI document.
 
+/** The key of the mutations that upload files. */
+export const UPLOAD = ['upload'];
+
 const UPLOADS_AT_ONCE = 6;
+/** The addresses to upload to only work for 15 minutes, so slow connections can't have too many of them at once. */
+const BATCH_COUNT = 100;
+const BATCH_BYTES = 100 * 1024 * 1024;
 
 export interface NewFile {
     path: string;
@@ -18,6 +24,40 @@ export async function uploadFiles(
     files: readonly NewFile[],
     onProgress: (sentBytes: number) => void
 ): Promise<void> {
+    let before = 0;
+    for (const batch of toBatches(files)) {
+        await uploadBatch(revisionId, batch, (sent) => {
+            onProgress(before + sent);
+        });
+        before += sizeOf(batch);
+    }
+}
+
+const sizeOf = (files: readonly NewFile[]) =>
+    files.reduce((sum, f) => sum + f.content.size, 0);
+
+function toBatches(files: readonly NewFile[]): NewFile[][] {
+    const batches: NewFile[][] = [];
+    for (const file of files) {
+        const last = batches.at(-1);
+        if (
+            last &&
+            last.length < BATCH_COUNT &&
+            sizeOf(last) + file.content.size <= BATCH_BYTES
+        ) {
+            last.push(file);
+        } else {
+            batches.push([file]);
+        }
+    }
+    return batches;
+}
+
+async function uploadBatch(
+    revisionId: string,
+    files: readonly NewFile[],
+    onProgress: (sentBytes: number) => void
+) {
     const sent = files.map(() => 0);
     const progress = (index: number, bytes: number) => {
         sent[index] = bytes;
@@ -30,7 +70,7 @@ export async function uploadFiles(
             const [index, { path, content }] = next;
             const url = urls?.get(path);
             if (url) {
-                await putToBucket(url, content, (bytes) => {
+                await putWithRetries(url, content, (bytes) => {
                     progress(index, bytes);
                 });
             } else {
@@ -47,27 +87,31 @@ async function getUploadUrls(
     revisionId: string,
     files: readonly NewFile[]
 ): Promise<Map<string, string> | null> {
-    // There can be more files than fit in one request.
-    const urls = new Map<string, string>();
-    for (let i = 0; i < files.length; i += 500) {
-        const result = await client.POST(
-            '/v1/revisions/{revisionId}/upload-urls',
-            {
-                params: { path: { revisionId } },
-                body: {
-                    files: files.slice(i, i + 500).map((f) => ({
-                        path: f.path,
-                        size: f.content.size,
-                    })),
-                },
-            }
-        );
-        if (errorCode(result.error) === 'uploads_unavailable') {
-            return null;
-        }
-        unwrap(result).uploads.forEach(({ path, url }) => urls.set(path, url));
+    const result = await client.POST('/v1/revisions/{revisionId}/upload-urls', {
+        params: { path: { revisionId } },
+        body: {
+            files: files.map((f) => ({ path: f.path, size: f.content.size })),
+        },
+    });
+    if (errorCode(result.error) === 'uploads_unavailable') {
+        return null;
     }
-    return urls;
+    return new Map(unwrap(result).uploads.map(({ path, url }) => [path, url]));
+}
+
+/** There can be thousands of files, so one hiccup shouldn't end all of it. */
+async function putWithRetries(...args: Parameters<typeof putToBucket>) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            await putToBucket(...args);
+            return;
+        } catch (error) {
+            if (attempt === 3) {
+                throw error;
+            }
+            await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+        }
+    }
 }
 
 /** Only XMLHttpRequest says how much of an upload was sent. */

@@ -318,6 +318,8 @@ export function registerRevisionRoutes(app: App) {
             path: '/v1/revisions/{revisionId}/files/{path}',
             operationId: 'deleteRevisionFile',
             summary: 'Remove a file from a revision',
+            description:
+                'If the path ends with "/", such as "audio/hays/", everything in that folder is removed.',
             security,
             request: { params: fileParams },
             responses: {

@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { resources, revisions } from '../db/schema.js';
-import { deleteParsed } from '../imports/parsed-files.js';
+import { deleteParsed, withoutAudio } from '../imports/parsed-files.js';
 import { deleteBuilds } from '../publishing/build.js';
 
 /**
@@ -38,7 +38,9 @@ export async function cleanUpDeleted(
             .where(eq(revisions.id, id));
         await deleteBuilds(staging, id);
         await deleteParsed(staging, [
-            ...new Set(parsedBooks?.map((b) => b.key)),
+            ...new Set(
+                parsedBooks?.flatMap((b) => [b.key, withoutAudio(b.key)])
+            ),
         ]);
     }
     return old.length;

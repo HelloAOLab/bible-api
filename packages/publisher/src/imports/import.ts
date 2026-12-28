@@ -1,5 +1,5 @@
 import { bookOrderMap } from '@helloao/tools/generation/book-order.js';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import {
     jobs,
@@ -10,7 +10,7 @@ import {
     sourceVersions,
     type SourceFormat,
 } from '../db/schema.js';
-import type { JobId, Sha256 } from '../ids.js';
+import { RevisionIdSchema, type JobId, type Sha256 } from '../ids.js';
 import { LIMITS } from '../limits.js';
 import { matchPublications } from '../publishing/publish.js';
 import { recordAudit, resourceTarget } from '../services/context.js';
@@ -22,10 +22,26 @@ import {
 } from '../storage/source-repository.js';
 import { mapConcurrently, readAll } from '../storage/streams.js';
 import { deleteObjects, listUploads } from '../storage/uploads.js';
+import { buildsPrefix } from '../publishing/build.js';
+import {
+    addAudio,
+    hashEntries,
+    indexAudio,
+    summarizeReaders,
+    type AudioIndex,
+} from './audio.js';
+import { isAudioPath, sizeLimitOf } from './audio-paths.js';
 import { hashContent } from './content-hash.js';
 import { parseMetadata, type TranslationMetadata } from './metadata.js';
 import { parseSource, type SourceFileType } from './parse-source.js';
-import { loadResult, parsedKey, saveParsed } from './parsed-files.js';
+import {
+    loadBooks,
+    loadResult,
+    parsedKey,
+    saveBooks,
+    saveParsed,
+    withAudioKey,
+} from './parsed-files.js';
 import {
     Issues,
     MAX_ISSUES,
@@ -34,6 +50,7 @@ import {
     type ParsedBook,
     type Report,
     type ReportBook,
+    type ReportReader,
 } from './report.js';
 
 // The steps of importing a revision. The workflow runs each one until it works, so all of them can be repeated.
@@ -67,50 +84,104 @@ async function loadJob(db: Database, jobId: JobId) {
     return row;
 }
 
+/** How much of the uploads is stored in one step, so that it's over long before the step's time is. */
+const STORE_COUNT = 100;
+const STORE_BYTES = 1024 ** 3;
+
 /**
- * Stores the revision's files permanently, as a version with the same number.
- * If it crashes before the transaction, there may be blobs that nothing uses, but never a version without its blobs.
+ * Stores some of the uploaded files permanently. Returns whether there are more. Audio can be gigabytes, so if something
+ * goes wrong, only the last ones are stored again.
  */
-export async function commitSources(
+export async function storeUploads(
     { db, staging, sources }: ImportContext,
     jobId: JobId
+): Promise<boolean> {
+    const { revision } = await loadJob(db, jobId);
+    const waiting = await db
+        .select()
+        .from(revisionFiles)
+        .where(
+            and(
+                eq(revisionFiles.revisionId, revision.id),
+                isNotNull(revisionFiles.uploadKey)
+            )
+        )
+        .orderBy(asc(revisionFiles.path))
+        .limit(STORE_COUNT + 1);
+    let bytes = 0;
+    const files = waiting.slice(0, STORE_COUNT).filter((file, i) => {
+        bytes += file.size;
+        return i === 0 || bytes <= STORE_BYTES;
+    });
+    // Only 2 at once, because the small ones are read into memory.
+    await mapConcurrently(files, 2, async ({ path, uploadKey }) => {
+        const key = uploadKey ?? '';
+        const { sha256, size } = await storeUpload(staging, sources, key, path);
+        await db.transaction(async (tx) => {
+            await sources.claimBlob(tx, sha256);
+            await tx
+                .update(revisionFiles)
+                .set({ sha256, size, uploadKey: null })
+                .where(
+                    and(
+                        eq(revisionFiles.revisionId, revision.id),
+                        eq(revisionFiles.uploadKey, key)
+                    )
+                );
+        });
+    });
+    return files.length < waiting.length;
+}
+
+async function storeUpload(
+    staging: R2Bucket,
+    sources: SourceRepository,
+    key: string,
+    path: string
+) {
+    const limit = sizeLimitOf(path);
+    const open = async () => {
+        const object = await staging.get(key);
+        if (!object || object.size > LIMITS[limit]) {
+            throw new Error(`The upload ${key} is missing or too large`);
+        }
+        return object;
+    };
+    if (limit === 'audio_file_size') {
+        const { size } = (await staging.head(key)) ?? { size: 0 };
+        return { size, sha256: await sources.storeObject(open) };
+    }
+    const bytes = await readAll(
+        (await open()).body as ReadableStream<Uint8Array>
+    );
+    return { size: bytes.byteLength, sha256: await sources.storeBlob(bytes) };
+}
+
+/**
+ * Stores the revision's files as a version with the same number. If it crashes before the transaction, there may be blobs
+ * that nothing uses, but never a version without its blobs.
+ */
+export async function commitSources(
+    context: ImportContext,
+    jobId: JobId
 ): Promise<void> {
+    const { db, staging, sources } = context;
     const { revision } = await loadJob(db, jobId);
     if (!(await hasVersion(db, revision.id))) {
+        while (await storeUploads(context, jobId));
         const files = await db
             .select()
             .from(revisionFiles)
             .where(eq(revisionFiles.revisionId, revision.id))
             .orderBy(asc(revisionFiles.path));
-        // Only 2 at once, because each one is read into memory.
-        const stored = await mapConcurrently(
-            files,
-            2,
-            async ({ path, size, sha256, uploadKey }): Promise<StoredFile> => {
-                if (sha256) {
-                    return { path, size, sha256 };
-                }
-                const bytes = await readUpload(staging, uploadKey ?? '');
-                return {
-                    path,
-                    size: bytes.byteLength,
-                    sha256: await sources.storeBlob(bytes),
-                };
-            }
+        const stored = files.flatMap(({ path, size, sha256 }): StoredFile[] =>
+            sha256 ? [{ path, size, sha256 }] : []
         );
         await recordSources(db, sources, jobId, stored);
     }
     await deleteObjects(staging, [
         ...(await listUploads(staging, revision.id)).keys(),
     ]);
-}
-
-async function readUpload(staging: R2Bucket, key: string) {
-    const object = await staging.get(key);
-    if (!object || object.size > LIMITS.file_size) {
-        throw new Error(`The upload ${key} is missing or too large`);
-    }
-    return await readAll(object.body as ReadableStream<Uint8Array>);
 }
 
 async function hasVersion(
@@ -208,6 +279,7 @@ export type Manifest = {
     metadata: TranslationMetadata | null;
     sourceFormat: SourceFormat | null;
     sources: SourceFile[];
+    hasAudio: boolean;
     issues: IssueLists;
 };
 
@@ -232,17 +304,8 @@ export async function validateManifest(
     jobId: JobId
 ): Promise<Manifest> {
     const { revision, resource } = await loadJob(db, jobId);
-    const files = await db
-        .select()
-        .from(sourceVersionFiles)
-        .where(
-            and(
-                eq(sourceVersionFiles.kind, revision.kind),
-                eq(sourceVersionFiles.resourceId, revision.resourceId),
-                eq(sourceVersionFiles.number, revision.number)
-            )
-        )
-        .orderBy(asc(sourceVersionFiles.path));
+    const all = await listVersionFiles(db, revision);
+    const files = all.filter((f) => !isAudioPath(f.path));
 
     const issues = new Issues(MAX_ISSUES);
     let metadata: TranslationMetadata | null = null;
@@ -299,9 +362,26 @@ export async function validateManifest(
         metadata,
         sourceFormat: formats.length > 1 ? 'mixed' : (formats[0] ?? null),
         sources: found,
+        hasAudio: files.length < all.length,
         issues: issues.toJSON(),
     };
 }
+
+const listVersionFiles = async (
+    db: Database,
+    { kind, resourceId, number }: typeof revisions.$inferSelect
+) =>
+    await db
+        .select()
+        .from(sourceVersionFiles)
+        .where(
+            and(
+                eq(sourceVersionFiles.kind, kind),
+                eq(sourceVersionFiles.resourceId, resourceId),
+                eq(sourceVersionFiles.number, number)
+            )
+        )
+        .orderBy(asc(sourceVersionFiles.path));
 
 const NOT_UTF8 = {
     code: 'not_utf8',
@@ -371,12 +451,101 @@ export interface FileOutcome extends SourceFile {
     result: FileResult;
 }
 
+/** With the builds, so that it's deleted along with them. */
+const audioIndexKey = (revisionId: string) =>
+    `${buildsPrefix(RevisionIdSchema.parse(revisionId))}audio.json`;
+
+export type AudioBooks = { bookIds: string[]; issues: IssueLists };
+
+/** Finds out which books have audio, and checks the files of it. */
+export async function readAudio(
+    { db, staging, sources }: ImportContext,
+    jobId: JobId
+): Promise<AudioBooks> {
+    const { revision } = await loadJob(db, jobId);
+    const files = (await listVersionFiles(db, revision)).filter((f) =>
+        isAudioPath(f.path)
+    );
+    const { index, issues } = await indexAudio(sources, files);
+    // All timings are too much for the result of a step.
+    await staging.put(audioIndexKey(revision.id), JSON.stringify(index));
+    return { bookIds: Object.keys(index), issues };
+}
+
+/** A book with its audio, which replaces the one of the file that it's in. */
+export type BookAudio = {
+    bookId: string;
+    sha256: string;
+    key: string;
+    recordings: number;
+    readers: ReportReader[];
+    issues: IssueLists;
+};
+
+/** Adds the audio of one book to what was parsed. */
+export async function addBookAudio(
+    { db, staging, processorVersion }: ImportContext,
+    jobId: JobId,
+    bookId: string,
+    { sha256, fileType }: SourceFile,
+    metadata: TranslationMetadata
+): Promise<BookAudio> {
+    const { revision } = await loadJob(db, jobId);
+    const index = await (
+        await staging.get(audioIndexKey(revision.id))
+    )?.json<AudioIndex>();
+    const entries = index?.[bookId];
+    const parsed = parsedKey(sha256, fileType, metadata, processorVersion);
+    const book = (await loadBooks(staging, parsed)).find(
+        (b) => b.id === bookId
+    );
+    if (!entries || !book) {
+        throw new Error(`There is no audio, or no text, of ${bookId}`);
+    }
+    const { used, ...result } = addAudio(book, entries, metadata);
+    const key = withAudioKey(parsed, bookId, hashEntries(entries));
+    await saveBooks(staging, key, [result.book]);
+    return {
+        bookId,
+        key,
+        sha256: result.sha256,
+        recordings: result.recordings,
+        readers: summarizeReaders(used),
+        issues: result.issues,
+    };
+}
+
+/** The books of the files that have audio, with the file that each one is in. */
+export function findBooksWithAudio(
+    { bookIds }: AudioBooks,
+    files: readonly FileOutcome[]
+): { bookId: string; file: SourceFile }[] {
+    return bookIds.flatMap((bookId) => {
+        const file = files.find((f) =>
+            f.result.books.some((b) => b.id === bookId)
+        );
+        return file
+            ? [
+                  {
+                      bookId,
+                      file: {
+                          path: file.path,
+                          sha256: file.sha256,
+                          fileType: file.fileType,
+                      },
+                  },
+              ]
+            : [];
+    });
+}
+
 /** Writes the report, and makes the revision ready, or fails it. */
 export async function summarize(
     { db, processorVersion, urls }: ImportContext,
     jobId: JobId,
     manifest: Manifest,
-    files: readonly FileOutcome[]
+    files: readonly FileOutcome[],
+    audio: (AudioBooks & { books: readonly BookAudio[] }) | null = null
 ): Promise<void> {
     const { metadata } = manifest;
     const issues = new Issues(MAX_ISSUES);
@@ -410,12 +579,39 @@ export async function summarize(
             message: 'None of the files has a book of the Bible',
         });
     }
+    if (audio) {
+        issues.add(audio.issues);
+        for (const bookId of audio.bookIds) {
+            if (!books.some((b) => b.id === bookId)) {
+                issues.warn({
+                    code: 'audio_unused',
+                    message:
+                        'There is audio of the book, but the book isn’t in the translation',
+                    book: bookId,
+                });
+            }
+        }
+        for (const {
+            bookId,
+            sha256,
+            key,
+            recordings,
+            issues: own,
+        } of audio.books) {
+            issues.add(own);
+            const book = books.find((b) => b.id === bookId);
+            if (book) {
+                Object.assign(book, { sha256, key, recordings });
+            }
+        }
+    }
     books.sort(
         (a, b) => (bookOrderMap.get(a.id) ?? 0) - (bookOrderMap.get(b.id) ?? 0)
     );
 
     const report: Report = {
-        books: books.map(({ bookId, key, ...book }) => book),
+        books: books.map(({ bookId, key, recordings, ...book }) => book),
+        ...(audio && { audio: sumReaders(audio.books) }),
         chapterCount: books.reduce((sum, b) => sum + b.chapters, 0),
         verseCount: books.reduce((sum, b) => sum + b.verses, 0),
         ...issues.toJSON(),
@@ -428,14 +624,30 @@ export async function summarize(
                   report,
                   urls,
                   contentSha256: hashContent(metadata, books),
-                  parsedBooks: books.map(({ bookId, key }) => ({
+                  parsedBooks: books.map(({ bookId, key, recordings }) => ({
                       bookId,
                       key,
+                      ...(recordings && { recordings }),
                   })),
               }
             : { report },
         { sourceFormat: manifest.sourceFormat, processorVersion }
     );
+}
+
+function sumReaders(books: readonly BookAudio[]): ReportReader[] {
+    const all = Map.groupBy(
+        books.flatMap((b) => b.readers),
+        (r) => r.reader
+    );
+    return [...all.keys()].sort().map((reader) => {
+        const parts = all.get(reader) ?? [];
+        return {
+            reader,
+            chapters: parts.reduce((sum, p) => sum + p.chapters, 0),
+            timings: parts.reduce((sum, p) => sum + p.timings, 0),
+        };
+    });
 }
 
 /** Ends the import. Without a content hash, it failed. */

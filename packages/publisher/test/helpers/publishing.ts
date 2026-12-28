@@ -5,7 +5,10 @@ import type {
     JobSchema,
     PublishResultSchema,
 } from '../../src/api-schemas.js';
-import { getDestination } from '../../src/publishing/destination.js';
+import {
+    getDestination,
+    listTargets,
+} from '../../src/publishing/destination.js';
 import type { PublishContext } from '../../src/publishing/publish.js';
 import type { PublishTarget } from '../../src/targets.js';
 import {
@@ -99,6 +102,7 @@ export function publishContext(target: PublishTarget = 'free'): PublishContext {
         codeHashes: null,
         target,
         url: (target === 'free' ? bucket : privateBucket).url,
+        apiUrl: listTargets(env).find((t) => t.target === target)?.apiUrl ?? '',
         getDestination: (signal) => {
             const destination = getDestination(env, target, signal);
             if (!destination) {

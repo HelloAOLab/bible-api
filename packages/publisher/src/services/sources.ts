@@ -12,6 +12,7 @@ import { PublisherError } from '../errors.js';
 import { createZip } from '../imports/archive.js';
 import { authorizeFor } from '../policy.js';
 import { deleteBuilds } from '../publishing/build.js';
+import { isRecording } from '../imports/audio-paths.js';
 import type { StoredFile } from '../storage/source-repository.js';
 import { isRestricted } from '../targets.js';
 import {
@@ -145,7 +146,10 @@ export async function getSourceFile(
     return { file, body };
 }
 
-/** Makes a zip of a version while it's being read. */
+/**
+ * Makes a zip of a version while it's being read. Recordings aren't in it, because together they can be many gigabytes.
+ * They can be downloaded one at a time.
+ */
 export async function getSourceZip(
     ctx: ReadContext,
     key: ResourceKey,
@@ -154,13 +158,15 @@ export async function getSourceZip(
     const { version, files } = await getSource(ctx, key, number);
     assertNotPurged(version);
     return createZip(
-        files.map(({ path, sha256 }) => ({
-            path,
-            read: async () => {
-                const blob = await ctx.sources.readBlob(sha256);
-                return new Uint8Array(await blob.arrayBuffer());
-            },
-        })),
+        files
+            .filter((f) => !isRecording(f.path))
+            .map(({ path, sha256 }) => ({
+                path,
+                read: async () => {
+                    const blob = await ctx.sources.readBlob(sha256);
+                    return new Uint8Array(await blob.arrayBuffer());
+                },
+            })),
         version.createdAt
     );
 }

@@ -4,6 +4,7 @@ import { PreviewLinkSchema, toJson } from '../api-schemas.js';
 import { connect } from '../db/client.js';
 import { PublisherError } from '../errors.js';
 import { RevisionIdSchema } from '../ids.js';
+import { isRecording } from '../imports/audio-paths.js';
 import { limitRate } from '../limit-rate.js';
 import { createService } from '../services/create.js';
 import { openLinkToken } from '../services/links.js';
@@ -11,7 +12,10 @@ import {
     createPreviewLink,
     PREVIEW_LINK,
     readLinkedPreview,
+    readLinkedRecording,
     readPreview,
+    readPreviewRecording,
+    type PreviewRecording,
 } from '../services/previews.js';
 import { SourceRepository } from '../storage/source-repository.js';
 import {
@@ -31,6 +35,21 @@ const HEADERS = {
     'Cache-Control': 'private, no-store',
 };
 
+function toRecordingResponse({ body, size, range }: PreviewRecording) {
+    return new Response(body, {
+        status: range ? 206 : 200,
+        headers: {
+            ...HEADERS,
+            'Content-Type': 'audio/mpeg',
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(range?.length ?? size),
+            ...(range && {
+                'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${size}`,
+            }),
+        },
+    });
+}
+
 /**
  * Serves the preview of a revision. It isn't in the OpenAPI document, because its files are the ones of the public API.
  */
@@ -41,6 +60,16 @@ export function registerPreviewRoute(app: App) {
         );
         if (!revisionId.success) {
             throw new PublisherError({ code: 'not_found', what: 'revision' });
+        }
+        if (isRecording(c.req.path)) {
+            return toRecordingResponse(
+                await readPreviewRecording(
+                    c.var.service,
+                    revisionId.data,
+                    c.req.path,
+                    c.req.header('Range')
+                )
+            );
         }
         const file = await readPreview(
             c.var.service,
@@ -102,9 +131,22 @@ export function registerPreviewLinkRoute(app: App) {
             env.SOURCES_BUCKET,
             env.STAGING_BUCKET
         );
+        const service = createService(env, { db, principal, sources });
+        const { revisionId } = target;
+        if (isRecording(c.req.path)) {
+            return toRecordingResponse(
+                await readLinkedRecording(
+                    service,
+                    revisionId,
+                    token,
+                    c.req.path,
+                    c.req.header('Range')
+                )
+            );
+        }
         const file = await readLinkedPreview(
-            createService(env, { db, principal, sources }),
-            target.revisionId,
+            service,
+            revisionId,
             token,
             c.req.path
         );

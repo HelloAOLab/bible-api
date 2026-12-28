@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+    bookChapterAudioApiLink,
     generateApiForDataset,
     generateFilesForApi,
     type ApiOutput,
@@ -17,10 +18,12 @@ import { splitMergableFiles } from '@helloao/tools/publishing/merge.js';
 import type { S3UploadFile } from '@helloao/tools/publishing/s3-fetch-uploader.js';
 import {
     getGeneratorVersion,
+    hashJson,
     type CodeHashes,
 } from '@helloao/tools/publishing/versions.js';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
 import type { RevisionId, Sha256 } from '../ids.js';
+import { parseReference } from '../imports/audio.js';
 import { hashBooks, toTranslation } from '../imports/content-hash.js';
 import type { TranslationMetadata } from '../imports/metadata.js';
 import { loadBooks } from '../imports/parsed-files.js';
@@ -34,11 +37,10 @@ import { PUBLISH_OPTIONS } from './destination.js';
 // faster than storing thousands of them separately.
 
 /** What the files of one book depend on in the other books: the links to the next chapter, its audio and its words, and the totals. */
-interface OutlineChapter
-    extends Pick<
-        TranslationBookChapter,
-        'thisChapterAudioLinks' | 'thisChapterAudioTimings'
-    > {
+interface OutlineChapter extends Pick<
+    TranslationBookChapter,
+    'thisChapterAudioLinks' | 'thisChapterAudioTimings'
+> {
     number: number;
     verses: number;
     /** Whether it has a file with the words of its verses, and one for the simple text. */
@@ -66,6 +68,15 @@ interface BuiltBook {
     files: BuiltFile[];
     /** The book in each of the files that have the whole translation. */
     complete: string[];
+    /** The recordings that were uploaded for it. Missing if there are none. */
+    recordings?: Recording[];
+}
+/** A recording of a chapter, which is only in the source repository. */
+export interface Recording {
+    path: string;
+    /** In hex, like in the source repository. */
+    sha256: Sha256;
+    size: number;
 }
 interface BuiltIndex {
     /** The files that are about the whole translation, except for the complete ones. */
@@ -88,12 +99,27 @@ export interface BuildSource {
     readonly contentSha256: Sha256;
     readonly parsedBooks: readonly ParsedBook[];
     readonly readMetadata: () => Promise<TranslationMetadata>;
+    readonly readBlob: (sha256: Sha256) => Promise<R2ObjectBody>;
+}
+
+/** Whether recordings were uploaded for it. Then its files are different in each API, because they have its address. */
+export const hasRecordings = (books: readonly ParsedBook[]) =>
+    books.some((b) => b.recordings);
+
+export interface BuildOptions {
+    /** What the links in the files start with, for previews. */
+    readonly pathPrefix?: string;
+    /**
+     * Where the API is, such as `https://bible.helloao.org`. Other links have no address, but people pass the ones of audio
+     * to players as they are, and all the other audio that the API links to has one.
+     */
+    readonly origin?: string;
 }
 
 /** Builds are deleted by a lifecycle rule after 30 days. One that is about to be isn't used any more. */
 const MAX_AGE_MS = 25 * 24 * 60 * 60 * 1000;
 
-const buildsPrefix = (revisionId: RevisionId) => `builds/${revisionId}/`;
+export const buildsPrefix = (revisionId: RevisionId) => `builds/${revisionId}/`;
 
 export const hashHex = (text: string) =>
     createHash('sha256').update(text).digest('hex');
@@ -135,18 +161,24 @@ const hasSimpleWords = ({
 export class Build {
     readonly generatorVersion: string;
     private readonly prefix: string;
+    private readonly pathPrefix: string;
+    private readonly origin: string;
 
     constructor(
         private readonly bucket: R2Bucket,
         private readonly source: BuildSource,
         codeHashes: CodeHashes | null,
-        /** What the links in the files start with, for previews. */
-        private readonly pathPrefix = ''
+        { pathPrefix = '', origin = '' }: BuildOptions = {}
     ) {
-        this.generatorVersion = getGeneratorVersion(
+        this.pathPrefix = pathPrefix;
+        this.origin = origin.replace(/\/+$/, '');
+        const version = getGeneratorVersion(
             { ...PUBLISH_OPTIONS, pathPrefix },
             codeHashes
         );
+        this.generatorVersion = hasRecordings(source.parsedBooks)
+            ? hashJson([version, this.origin])
+            : version;
         this.prefix = `${buildsPrefix(source.revisionId)}${this.generatorVersion}/`;
     }
 
@@ -190,10 +222,12 @@ export class Build {
     async buildBook(bookId: string): Promise<BuiltBook> {
         return await this.cached(`books/${bookId}.json.gz`, async () => {
             const outline = await this.outline();
+            const chapters = await this.loadChapters(outline, bookId);
             const { api, files } = this.generate(outline, {
                 id: bookId,
-                chapters: await this.loadChapters(outline, bookId),
+                chapters,
             });
+            const recordings = this.findRecordings(outline, bookId, chapters);
             const index = outline.books.findIndex((b) => b.info.id === bookId);
             return {
                 files: files
@@ -202,6 +236,7 @@ export class Build {
                 complete: completeOf(api).map((c) =>
                     JSON.stringify(c.books[index])
                 ),
+                ...(recordings.length > 0 && { recordings }),
             };
         });
     }
@@ -261,7 +296,11 @@ export class Build {
             }
         };
         for (const id of this.bookIds) {
-            add((await this.buildBook(id)).files);
+            const { files: own, recordings = [] } = await this.buildBook(id);
+            for (const { path, sha256 } of recordings) {
+                files[path] = toBase64(sha256);
+            }
+            add(own);
         }
         for (const { path } of index.complete) {
             files[path] = (await this.completeInfo(path)).sha256;
@@ -274,9 +313,31 @@ export class Build {
         } satisfies BuildManifest);
     }
 
-    /** Gets the files of one book, to upload them. */
-    async bookFiles(bookId: string): Promise<S3UploadFile[]> {
-        return (await this.buildBook(bookId)).files.map(toUpload);
+    /** Gets the files of one book, to upload them. The recordings have to be there before the files that link to them. */
+    async bookFiles(
+        bookId: string
+    ): Promise<{ recordings: S3UploadFile[]; files: S3UploadFile[] }> {
+        const { files, recordings = [] } = await this.buildBook(bookId);
+        return {
+            recordings: recordings.map(({ path, sha256, size }) => ({
+                path,
+                contentType: 'audio/mpeg',
+                sha256: () => toBase64(sha256),
+                open: async () =>
+                    withLength(await this.source.readBlob(sha256), size),
+            })),
+            files: files.map(toUpload),
+        };
+    }
+
+    /** Finds the recording that is at a path. */
+    async findRecording(path: string): Promise<Recording | null> {
+        const bookId = path.split('/').at(-2) ?? '';
+        if (!this.bookIds.includes(bookId)) {
+            return null;
+        }
+        const { recordings = [] } = await this.buildBook(bookId);
+        return recordings.find((r) => r.path === path) ?? null;
     }
 
     /** Gets the files about the whole translation, to upload them after the ones of the books. */
@@ -293,12 +354,7 @@ export class Build {
                         if (!object) {
                             throw new Error(`There is no ${key}`);
                         }
-                        const { readable, writable } = new FixedLengthStream(
-                            size
-                        );
-                        // If it fails, reading does too.
-                        object.body.pipeTo(writable).catch(() => undefined);
-                        return readable;
+                        return withLength(object, size);
                     },
                 };
             })
@@ -334,11 +390,73 @@ export class Build {
         return files.find((f) => f.path === path)?.content ?? null;
     }
 
+    private recordingPath(
+        { translation }: Outline,
+        bookId: string,
+        chapter: number,
+        reader: string
+    ) {
+        return bookChapterAudioApiLink(
+            translation.id,
+            bookId,
+            chapter,
+            reader,
+            this.pathPrefix
+        );
+    }
+
+    private findRecordings(
+        outline: Outline,
+        bookId: string,
+        chapters: readonly TranslationBookChapter[]
+    ): Recording[] {
+        return chapters.flatMap(({ chapter, thisChapterAudioLinks }) =>
+            Object.entries(thisChapterAudioLinks).flatMap(([reader, link]) => {
+                const recording = parseReference(link);
+                const path = this.recordingPath(
+                    outline,
+                    bookId,
+                    chapter.number,
+                    reader
+                );
+                return recording ? [{ path, ...recording }] : [];
+            })
+        );
+    }
+
+    /** Replaces the references to recordings with where they will be. */
+    private withAudioLinks(
+        outline: Outline,
+        bookId: string,
+        chapters: TranslationBookChapter[]
+    ): TranslationBookChapter[] {
+        return chapters.map((chapter) => ({
+            ...chapter,
+            thisChapterAudioLinks: Object.fromEntries(
+                Object.entries(chapter.thisChapterAudioLinks).map(
+                    ([reader, link]) => [
+                        reader,
+                        parseReference(link)
+                            ? this.origin +
+                              this.recordingPath(
+                                  outline,
+                                  bookId,
+                                  chapter.chapter.number,
+                                  reader
+                              )
+                            : link,
+                    ]
+                )
+            ),
+        }));
+    }
+
     /** Generates the files, with only the outline of all books except for one. */
     private generate(
-        { translation, books }: Outline,
+        outline: Outline,
         full?: { id: string; chapters: TranslationBookChapter[] }
     ) {
+        const { translation, books } = outline;
         const api = generateApiForDataset(
             {
                 translations: [
@@ -346,10 +464,13 @@ export class Build {
                         ...translation,
                         books: books.map(({ info, chapters }) => ({
                             ...info,
-                            chapters:
+                            chapters: this.withAudioLinks(
+                                outline,
+                                info.id,
                                 info.id === full?.id
                                     ? full.chapters
-                                    : toOutlineChapters(chapters),
+                                    : toOutlineChapters(chapters)
+                            ),
                         })),
                     },
                 ],
@@ -515,6 +636,24 @@ function toFile(path: string, content: unknown): BuiltFile {
 
 function toUpload({ path, content, sha256 }: BuiltFile): S3UploadFile {
     return { path, content, sha256: () => sha256 };
+}
+
+const toBase64 = (hex: string) =>
+    btoa(
+        String.fromCharCode(
+            ...(hex.match(/../g) ?? []).map((byte) => parseInt(byte, 16))
+        )
+    );
+
+/** S3 has to know the length of what is sent. */
+function withLength(
+    object: R2ObjectBody,
+    size: number
+): ReadableStream<Uint8Array> {
+    const { readable, writable } = new FixedLengthStream(size);
+    // If it fails, reading does too.
+    object.body.pipeTo(writable).catch(() => undefined);
+    return readable;
 }
 
 async function loadJson<T>(bucket: R2Bucket, key: string): Promise<T | null> {

@@ -402,13 +402,14 @@ describe('the garbage collector', () => {
         const { bytes, sha256 } = await createGarbage();
         const { jobId } = await queueImport(translation, { 'x.usfm': bytes });
         const context = importContext();
-        const record = context.sources.recordVersion.bind(context.sources);
-        vi.spyOn(context.sources, 'recordVersion').mockImplementation(
+        const store = context.sources.storeBlob.bind(context.sources);
+        vi.spyOn(context.sources, 'storeBlob').mockImplementation(
             async (...args) => {
+                const stored = await store(...args);
                 // It takes a day until this can happen.
                 await age([sha256]);
                 await importContext().sources.collectGarbage();
-                return await record(...args);
+                return stored;
             }
         );
         await expect(commitSources(context, jobId)).rejects.toThrow(

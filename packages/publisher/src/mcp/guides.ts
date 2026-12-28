@@ -42,7 +42,7 @@ USFM and USX give the same result: USFM is converted to USX first. So upload the
 
 Other files are stored with the sources, but not used. SFM files are USFM, so rename them to \`.usfm\`.
 
-Files have to be UTF-8. One file can have at most ${LIMITS.file_size / MB} MB, and a revision ${LIMITS.file_count} files.
+Files have to be UTF-8. One file can have at most ${LIMITS.file_size / MB} MB, and a revision ${LIMITS.file_count} files. A translation can also have audio (see the guide "audio").
 
 ## A USFM file
 
@@ -73,6 +73,51 @@ Never change the wording of the text to make a problem go away. If something is 
 
 Errors stop a revision from being published. Common ones are a missing or invalid \`metadata.json\`, an unknown book ID, a book without a name, the same book or chapter twice, and a book without verses.
 Warnings don't stop it. They say what may be wrong, such as missing chapters or verses. Some translations leave out verses on purpose, so ask the user.
+`;
+
+const AUDIO = `# Audio
+
+A translation can have recordings of its chapters by any number of readers, and timings that say when each verse starts. They are files of a revision, like the text:
+
+| Path | What it is |
+| --- | --- |
+| \`audio/{reader}/{book}/{chapter}.mp3\` | The recording of a chapter, such as \`audio/hays/GEN/1.mp3\` |
+| \`audio/{reader}/{book}/{chapter}.audioTimings.json\` | Its timings |
+| \`audio/{any name}.json\` | The timings of many chapters |
+
+- \`{reader}\` is an ID with small letters, digits, \`-\` and \`_\`, such as \`hays\`. Apps show it to people and remember it, so don't change it later. Ask the user what to call a new reader.
+- \`{book}\` is a book ID (see the guide "book-ids"). \`{chapter}\` has no zeros in front.
+- Recordings have to be MP3, with at most ${LIMITS.audio_file_size / MB} MB each. A revision can have ${LIMITS.audio_file_count} files with audio and ${LIMITS.audio_size / MB / 1024} GB of them. Don't convert or cut recordings without asking the user.
+- Only chapters that are in the translation can have audio. Not all of them need it.
+
+## Add audio to a translation
+
+1. create_revision with \`fromVersion\`, so that the text and the other audio stay.
+2. Add the recordings: get_upload_urls if you can send files, or import_revision_from_url with a \`path\` for each one that is on a website.
+3. Add the timings with put_revision_file. Then submit, look at the report, and publish as always.
+
+Later revisions that start from this one keep the audio, and so do automatic updates. To remove a reader, delete the files in a new revision.
+
+## Timings
+
+\`verses\` has the second at which each verse starts, in the order of the verses, with one number for each verse of the chapter. It's the same format that the API has at \`/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json\`, so such a file works as it is. This is enough for a chapter:
+
+\`\`\`json
+{ "verses": [4.245, 8.308, 18.737] }
+\`\`\`
+
+And this for many of them:
+
+\`\`\`json
+[
+    { "bookId": "GEN", "chapterNumber": 1, "reader": "hays", "verses": [4.245, 8.308, 18.737] },
+    { "bookId": "GEN", "chapterNumber": 2, "reader": "hays", "verses": [3.9, 11.2] }
+]
+\`\`\`
+
+Never make up timings. The report has a warning if a chapter has another number of verses, which often means that the timings belong to another translation. After the text changes, timings and recordings may no longer fit, so tell the user.
+
+Timings also work for a reader that the translation has already in the API, without uploading the recordings.
 `;
 
 const LICENSE_FIELDS = Object.keys(LicenseSchema.shape) as (keyof License)[];
@@ -138,6 +183,12 @@ export const GUIDES = {
         description: 'Which files a translation can have, with an example',
         mimeType: 'text/markdown',
         text: () => SOURCE_FORMATS,
+    },
+    audio: {
+        title: 'Audio',
+        description: 'How to add recordings and timings of the verses',
+        mimeType: 'text/markdown',
+        text: () => AUDIO,
     },
     'book-ids': {
         title: 'Book IDs',

@@ -326,6 +326,33 @@ describe('updating', () => {
         expect(liveVerse(t.id, 'EXO')).toContain('Changed here');
     });
 
+    it('keeps the audio, and does not ask because of it', async () => {
+        const { t, sourceId, files } = await createConnected('publish');
+        const { revision } = await importFiles(
+            t,
+            { 'audio/ann/EXO/1.mp3': encode(`ID3${t.id}`) },
+            { fromVersion: 2 }
+        );
+        await publish(t.editor, revision.id);
+        await putAtEBible({
+            sourceId,
+            id: t.id,
+            files: {
+                ...files,
+                'GEN.usfm': usfm('GEN', 'Corrected text', t.id),
+            },
+        });
+        await night(t);
+        expect(await getUpstream(t.editor, t)).toMatchObject({
+            state: 'idle',
+            pendingRevisionId: null,
+        });
+        expect(liveVerse(t.id)).toContain('Corrected text');
+        expect(bucket.paths(`/api/${t.id}/EXO/`)).toContain(
+            `/api/${t.id}/EXO/1.ann.mp3`
+        );
+    });
+
     it('does not bring back what was rolled back', async () => {
         const { t, sourceId, files } = await createConnected('publish');
         const [first] = await versionsOf(t);

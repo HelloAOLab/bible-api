@@ -22,7 +22,7 @@ The publisher must reproduce steps 1, 3 and 4 inside Cloudflare Workers. It must
 
 **Non-Goals (this change)**
 
-- Audio uploads and audio timings.
+- Converting, cutting or aligning audio. Recordings have to be MP3 files with one chapter each, and timings are made elsewhere.
 - Typesense search indexing, `bible.db` and `api.zip` for service-managed resources (later changes, after phase 7).
 - Public self sign-up of groups, billing and quotas beyond rate limits.
 - Editing verse text in the browser. The unit of change is an uploaded source bundle.
@@ -492,6 +492,16 @@ Most translations come from eBible, fetch.bible, the Berean Bible website, IBT, 
 
 _Considered:_ merging the verses instead of the files. A mistake would then publish a mix that nobody has ever read. _Considered:_ the CLI's importers in a scheduled GitHub Action. They need Java and hours for a full run, and would have to learn who changed what.
 
+### 17. Audio
+
+Recordings and timings are files of a version, at `audio/{reader}/{book}/{chapter}.mp3` and `.audioTimings.json`. They could have been a separate thing next to the versions, which could be changed on its own. As files they need nothing new: they are deduplicated, carried over, compared, previewed, approved and rolled back like the text, and a recording can't be live without the chapters that it belongs to.
+
+- **Parsed books** have a reference to each recording (`recording:{sha256}:{size}`) in place of its link, so the hashes of the books cover the audio. The build puts in the links. They have to be absolute, because apps use them as they are, so a version with recordings is built once for each API that it's published to. The recordings are copied to each bucket before the chapters that link to them.
+- **Timings** have one time for each verse. If there are more or fewer, it's a warning and not an error, because the API has such chapters already.
+- **Limits** for audio are its own: 100 MB for a file, 20 GB and 10,000 files for a version. Uploads go straight to R2, and the workflow copies them in batches without having them in memory.
+- **Automatic updates** only merge the other files, so audio stays, and it isn't a reason to ask someone.
+- **From the CLI**, `import-sources` takes the timings from the `complete.json` of the API, because the sources don't have them. Audio on other websites is still linked by the code that it comes from.
+
 ## Risks / Trade-offs
 
 - **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.
@@ -520,7 +530,7 @@ The work ships in eight phases. Each one can be deployed and checked on its own,
 
 Phases 4 and 5 depend only on phase 3 and can run in parallel. Staging (a staging Supabase project, Worker and `s3://ao-bible-api-staging`) exists from phase 1 on. Production is touched only in phase 6.
 
-Later work, each as its own change: pushing CLI sources into the source repository, Typesense indexing, inclusion in `bible.db` and `api.zip`, audio uploads, and adopting sourced translations.
+Later work, each as its own change: pushing CLI sources into the source repository, Typesense indexing, inclusion in `bible.db` and `api.zip`, and adopting sourced translations.
 
 **Rollback plan.** Remove `publisher` from `fubapi.config.json`. The CLI then goes back to writing merged files from its local `SyncUpload` state. Service-published items would drop out of the lists, so before that, export their fragments into the CLI with `helloao-cli publisher export-fragments`.
 
