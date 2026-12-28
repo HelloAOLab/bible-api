@@ -65,7 +65,11 @@ export class SourceRepository {
     /** The same, for something that can be too large to have in memory. It's read twice. */
     async storeObject(open: () => Promise<R2ObjectBody>): Promise<Sha256> {
         const object = await open();
-        const hash = new crypto.DigestStream('SHA-256');
+        // The scripts use the types of Node.js, whose `crypto` doesn't have it.
+        const { DigestStream: Digest } = crypto as unknown as {
+            DigestStream: typeof DigestStream;
+        };
+        const hash = new Digest('SHA-256');
         await object.body.pipeTo(hash);
         return await this.store(
             await hash.digest,

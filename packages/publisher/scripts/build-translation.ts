@@ -94,6 +94,7 @@ const build = new Build(
         contentSha256: hashContent(metadata, books),
         parsedBooks: books.map(({ id, key }) => ({ bookId: id, key })),
         readMetadata: () => Promise.resolve(metadata),
+        readBlob: () => Promise.reject(new Error('There is no audio')),
     },
     null
 );

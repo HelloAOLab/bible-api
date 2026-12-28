@@ -423,6 +423,8 @@ test('a translation is added from eBible, and kept up to date', async ({
             { timeout: 60_000 }
         )
         .toContain('At first');
+    // The files are there before the update is over, and it can't be disconnected until then.
+    await expectSoon('Up to date');
 
     // The source can have the translation with another ID.
     await page.getByRole('button', { name: 'Disconnect' }).click();
