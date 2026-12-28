@@ -62,13 +62,12 @@
         // The AWS region where the address above is verified in SES, such as us-east-1.
         "SES_REGION": "us-east-1",
         // The bucket that the API is served from. In the CLI's sync config, it's the destination `s3://{bucket}`.
-        "S3_BUCKET": "ao-bible-api-staging",
+        "S3_BUCKET": "ao-bible-api",
         "S3_REGION": "us-east-1",
-        // Where people get the published files. Here it's the bucket itself, because staging has no CDN.
-        // The bucket only answers if its policy lets everyone read it.
-        "API_URL": "https://ao-bible-api-staging.s3.us-east-1.amazonaws.com",
+        // Where people get the published files.
+        "API_URL": "https://bible.helloao.org",
         // The CloudFront distribution in front of that bucket. Its cache is cleared after publishing. Empty if there is none.
-        "CLOUDFRONT_DISTRIBUTION_ID": "",
+        "CLOUDFRONT_DISTRIBUTION_ID": "E27F6WOCCYAF49",
         // For upload URLs. The account that has the buckets.
         "R2_ACCOUNT_ID": "2b0802515136fd1d2dc2f18f4a1cffed",
         "R2_STAGING_BUCKET_NAME": "fubapi-publisher-staging",

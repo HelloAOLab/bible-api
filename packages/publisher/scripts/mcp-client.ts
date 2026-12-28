@@ -20,10 +20,10 @@ export class ToolError extends Error {
 }
 
 /**
- * These scripts publish things, so they only run against staging or a local publisher.
+ * These scripts publish things, so they don't run against a publisher that publishes to the real API.
  * Reads the settings that they share.
  */
-export function readSettings() {
+export async function readSettings() {
     // The generated types say that the settings of the Worker are always set here.
     const settings: Record<string, string | undefined> = process.env;
     const { PUBLISHER_URL, PUBLISHER_TOKEN, GROUP } = settings;
@@ -32,9 +32,13 @@ export function readSettings() {
             'PUBLISHER_URL, PUBLISHER_TOKEN and GROUP are required'
         );
     }
-    const { hostname } = new URL(PUBLISHER_URL);
-    if (!hostname.includes('staging') && hostname !== 'localhost') {
-        throw new Error('Only use this with staging, because it publishes');
+    if (new URL(PUBLISHER_URL).hostname !== 'localhost') {
+        // The address of the publisher doesn't say which bucket it has.
+        const response = await fetch(new URL('/v1/config', PUBLISHER_URL));
+        const { apiUrl } = await response.json<{ apiUrl: string }>();
+        if (!new URL(apiUrl).hostname.includes('staging')) {
+            throw new Error(`This would publish to ${apiUrl}`);
+        }
     }
     return {
         url: new URL('/mcp', PUBLISHER_URL).href,

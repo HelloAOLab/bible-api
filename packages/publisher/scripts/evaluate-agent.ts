@@ -33,7 +33,7 @@ const SOURCES = fileURLToPath(new URL('../../../bible/bsb/', import.meta.url));
 const MAX_RUN_MS = 15 * 60_000;
 const REQUIRED = 0.8;
 
-const { url, token, group } = readSettings();
+const { url, token, group } = await readSettings();
 const settings: Record<string, string | undefined> = process.env;
 const runs = Number(settings.RUNS ?? '5');
 const model = settings.MODEL;

@@ -29,6 +29,15 @@ export const test = base.extend<{ local: LocalSite }, { site: Site }>({
     site: [
         async ({}, use) => {
             if (process.env.PUBLISHER_URL) {
+                const response = await fetch(
+                    new URL('/v1/config', process.env.PUBLISHER_URL)
+                );
+                const { apiUrl } = (await response.json()) as {
+                    apiUrl: string;
+                };
+                if (!new URL(apiUrl).hostname.includes('staging')) {
+                    throw new Error(`The tests would publish to ${apiUrl}`);
+                }
                 await use({
                     url: process.env.PUBLISHER_URL,
                     email: required('E2E_EMAIL'),

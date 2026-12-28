@@ -83,7 +83,7 @@ Every operation of the REST API needs a tool, or a reason in `REST_ONLY` (`src/m
 
 ```json
 {
-    "url": "s3://ao-bible-api-staging",
+    "url": "s3://ao-bible-api",
     "publisher": { "url": "https://…", "tokenEnv": "PUBLISHER_TOKEN" }
 }
 ```
@@ -245,7 +245,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     ```
 
 9. **The S3 bucket.** The API's files go to `S3_BUCKET` in `S3_REGION` (see `wrangler.jsonc`). Without this step, everything else works, and publishing returns `publishing_unavailable`. `API_URL` is where people get the files, which is what the dashboard shows. If that's the bucket itself, its policy has to let everyone read it.
-    - Create the bucket. For staging, never use the production one.
+    - Create the bucket. There is only one environment for now, and it publishes to the production bucket, `ao-bible-api`, although its Worker is still called staging.
     - Create an IAM user for this only, called `fubapi-publisher`, with this policy and nothing else:
 
     ```json
@@ -255,7 +255,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
             {
                 "Effect": "Allow",
                 "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-                "Resource": "arn:aws:s3:::ao-bible-api-staging/api/*"
+                "Resource": "arn:aws:s3:::ao-bible-api/api/*"
             }
         ]
     }
@@ -312,7 +312,7 @@ You need a Supabase project and a Cloudflare account on a paid Workers plan. Sta
     pnpm check:staging
     ```
 
-    This publishes a small translation through the MCP server, and deletes it again:
+    This publishes a small translation through the MCP server, and deletes it again. Like the next one, it refuses to run if the publisher has a real API. Use a local one:
 
     ```bash
     pnpm check:mcp

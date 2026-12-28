@@ -29,7 +29,7 @@ const usfm = (id: string, name: string) => `\\id ${id}
 \\v 2 The second verse of ${name}.
 `;
 
-const { url, token, group } = readSettings();
+const { url, token, group } = await readSettings();
 const { call, tools, close } = await connect(url, token);
 
 async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
