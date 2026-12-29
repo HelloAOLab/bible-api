@@ -7,7 +7,10 @@ import {
 } from '@helloao/tools/publishing/versions.js';
 import type { AuthorIndex } from '../author-index.js';
 import type { ResourceId, RevisionId, Sha256 } from '../ids.js';
-import type { TranslationMetadata } from '../imports/metadata.js';
+import type {
+    CommentaryMetadata,
+    TranslationMetadata,
+} from '../imports/metadata.js';
 import type { ParsedBook } from '../imports/report.js';
 import type { AuthorMetadata } from '../imports/texts.js';
 import { putStream } from '../storage/streams.js';
@@ -43,8 +46,8 @@ export interface BuiltIndex {
     files: BuiltFile[];
     /** What the translation adds to the merged files. */
     merged: Record<string, unknown>;
-    /** The complete files, as they are up to the list of books. */
-    complete: { path: string; start: string }[];
+    /** The complete files, as they are up to the list of books, and what comes after it if that's more than its end. */
+    complete: { path: string; start: string; end?: string }[];
 }
 
 /** What a build has. The files are in the order in which they have to be uploaded. */
@@ -63,6 +66,12 @@ export interface TranslationSource extends BuildSourceBase {
     readonly kind: 'translation';
     readonly readMetadata: () => Promise<TranslationMetadata>;
 }
+export interface CommentarySource extends BuildSourceBase {
+    readonly kind: 'commentary';
+    /** Where its profiles are in the staging bucket. Null if it has none. */
+    readonly parsedProfiles: string | null;
+    readonly readMetadata: () => Promise<CommentaryMetadata>;
+}
 /** For authors, a book is a text. */
 export interface AuthorSource extends BuildSourceBase {
     readonly kind: 'author';
@@ -72,7 +81,7 @@ export interface AuthorSource extends BuildSourceBase {
 }
 
 /** What a revision is built from. */
-export type BuildSource = TranslationSource | AuthorSource;
+export type BuildSource = TranslationSource | CommentarySource | AuthorSource;
 
 /** Whether recordings were uploaded for it. Then its files are different in each API, because they have its address. */
 export const hasRecordings = (books: readonly ParsedBook[]) =>
@@ -148,10 +157,10 @@ export abstract class Build {
     /** Makes the files with the whole translation, without ever having them in memory. */
     async buildComplete(): Promise<void> {
         const { complete } = await this.buildIndex();
-        for (const [i, { path, start }] of complete.entries()) {
+        for (const [i, { path, start, end }] of complete.entries()) {
             const hash = createHash('sha256');
             const encoder = new TextEncoder();
-            const parts = this.completeParts(i, start);
+            const parts = this.completeParts(i, start, end);
             const key = this.fileKey(path);
             const size = await putStream(
                 this.bucket,
@@ -178,13 +187,13 @@ export abstract class Build {
         }
     }
 
-    private async *completeParts(i: number, start: string) {
+    private async *completeParts(i: number, start: string, end = ']}') {
         yield start;
         for (const [n, id] of this.bookIds.entries()) {
             const { complete } = await this.buildBook(id);
             yield `${n > 0 ? ',' : ''}${complete[i] ?? ''}`;
         }
-        yield ']}';
+        yield end;
     }
 
     /** Writes the manifest, which completes the build. */

@@ -5,5 +5,6 @@ declare module 'node:zlib' {
         data: Uint8Array,
         options?: { level?: number }
     ): Uint8Array<ArrayBuffer>;
+    export function inflateSync(data: Uint8Array): Uint8Array<ArrayBuffer>;
     export function gunzipSync(data: Uint8Array): Uint8Array<ArrayBuffer>;
 }

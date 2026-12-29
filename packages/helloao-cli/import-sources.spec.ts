@@ -24,7 +24,9 @@ import type { PublisherSchemas } from '@helloao/publisher-client';
 import { importSources, ImportSourcesOptions, LiveApi } from './import-sources';
 import { updateTranslationHashes, upsertChapterAudioTiming } from './db';
 import { compareWithLive } from './live-compare';
-import { syncWithConfig } from './sync';
+import { SyncSourceConfig, syncWithConfig } from './sync';
+import { buildSwordTestament } from '@helloao/tools/parser/test/sword-module-builder.js';
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
 
 const FIXTURES = path.resolve(__dirname, 'test-fixtures', 'publishing');
 const LIST = '/api/available_translations.json';
@@ -248,10 +250,12 @@ async function respond(
             revision.contentSha256 = hashes.get(id) ?? null;
             revision.state = revision.contentSha256 ? 'ready' : 'failed';
             if (
-                [...destinations.values()].some(
-                    (p) =>
-                        p.get(`translation:${id}`)?.sha256 ===
-                        revision.contentSha256
+                [...destinations.values()].some((p) =>
+                    [...p].some(
+                        ([key, { sha256 }]) =>
+                            key.endsWith(`:${id}`) &&
+                            sha256 === revision.contentSha256
+                    )
                 )
             ) {
                 revision.state = 'published';
@@ -326,7 +330,7 @@ beforeEach(async () => {
 });
 
 /** Uploads the API, the way that the CLI does it. */
-async function syncLive() {
+async function syncLive(sources: SyncSourceConfig[] = []) {
     const { errors } = await syncWithConfig(
         {
             baseDir: dir,
@@ -334,13 +338,19 @@ async function syncLive() {
             sources: [
                 { type: 'translations', path: 'translations' },
                 { type: 'verse-of-the-day' },
+                ...sources,
             ],
             destinations: [{ url: 'live' }],
         },
         { codeHashes: null }
     );
     expect(errors).toEqual([]);
-    hashes = new Map(readList().map((t) => [t.id, t.sha256]));
+    hashes = new Map(
+        [...readList(), ...readList('commentaries')].map((t) => [
+            t.id,
+            t.sha256,
+        ])
+    );
 }
 
 afterEach(() => {
@@ -348,8 +358,12 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-const readList = (): { id: string; sha256: string }[] =>
-    JSON.parse(readFileSync(file(LIST), 'utf-8')).translations;
+const readList = (name = 'translations'): { id: string; sha256: string }[] => {
+    const list = file(`/api/available_${name}.json`);
+    return existsSync(list)
+        ? JSON.parse(readFileSync(list, 'utf-8'))[name]
+        : [];
+};
 
 const run = (options: Partial<ImportSourcesOptions> = {}) =>
     importSources([path.join(dir, 'translations')], {
@@ -565,8 +579,8 @@ describe('importSources', () => {
         );
         const report = await run();
         expect(report).toMatchObject({
-            withoutSource: ['heb_gld'],
-            notInApi: ['eng_gux'],
+            withoutSource: ['translation:heb_gld'],
+            notInApi: ['translation:eng_gux'],
             unknownFolders: ['/api/eng_gux/'],
         });
         expect(statuses(report)).toEqual({ eng_gld: 'same' });
@@ -602,6 +616,153 @@ describe('importSources', () => {
         expect(resources.get('author:jdoe')).toMatchObject({
             origin: 'cli',
             groupId: GROUP.id,
+        });
+    });
+
+    describe('with commentaries', () => {
+        const METADATA = {
+            name: 'Notes',
+            englishName: 'Notes',
+            language: 'eng',
+            direction: 'ltr',
+            website: 'https://example.com',
+            licenseUrl: 'https://example.com/license',
+        };
+        const CSV = [
+            'book,chapter,verse,commentaries',
+            'Genesis,,,About Genesis',
+            ',1,,About the chapter',
+            ',,Genesis 1:1,In the beginning',
+        ].join('\n');
+        const CONF = [
+            '[TestCom]',
+            'DataPath=./modules/comments/zcom/testcom/',
+            'ModDrv=zCom',
+            'SourceType=OSIS',
+            'Encoding=UTF-8',
+            'CompressType=ZIP',
+            'BlockType=BOOK',
+            'Versification=KJV',
+            'Lang=en',
+        ].join('\n');
+        const source = (...names: string[]) =>
+            path.join(dir, 'comments', ...names);
+        const importAll = (options: Partial<ImportSourcesOptions> = {}) =>
+            importSources(
+                [path.join(dir, 'translations'), path.join(dir, 'sync.json')],
+                {
+                    apis: [{ destination: DESTINATION, live }],
+                    publisher: { url },
+                    group: GROUP.slug,
+                    report: path.join(dir, 'report.json'),
+                    pollMs: 1,
+                    ...options,
+                }
+            );
+
+        beforeEach(async () => {
+            const sources: SyncSourceConfig[] = [
+                { type: 'commentaries', path: 'comments' },
+            ];
+            for (const id of ['notes', 'testcom']) {
+                mkdirSync(source(id), { recursive: true });
+                writeFileSync(
+                    source(id, 'metadata.json'),
+                    JSON.stringify({ id, ...METADATA, licenseNotes: 'Free' })
+                );
+            }
+            writeFileSync(source('notes', 'notes.csv'), CSV);
+            const { index, data, blocks } = buildSwordTestament('nt', [
+                ['JHN', 3, 16, 'For God'],
+            ]);
+            const zip = new ZipWriter(new Uint8ArrayWriter());
+            for (const [name, content] of Object.entries({
+                'mods.d/testcom.conf': new TextEncoder().encode(CONF),
+                'modules/comments/zcom/testcom/nt.bzv': index,
+                'modules/comments/zcom/testcom/nt.bzz': data,
+                'modules/comments/zcom/testcom/nt.bzs': blocks!,
+                'README.txt': new TextEncoder().encode('Not needed'),
+            })) {
+                await zip.add(name, new Uint8ArrayReader(content));
+            }
+            writeFileSync(source('testcom', 'TestCom.zip'), await zip.close());
+            writeFileSync(
+                path.join(dir, 'sync.json'),
+                JSON.stringify({ sources, destinations: [{ url: 'live' }] })
+            );
+            await syncLive(sources);
+        });
+
+        it('should import their sources', async () => {
+            const report = await importAll();
+            expect(statuses(report)).toEqual(ALL_SAME);
+            expect(statuses({ translations: report.commentaries })).toEqual({
+                notes: 'same',
+                testcom: 'same',
+            });
+            expect(report).toMatchObject({ withoutSource: [], notInApi: [] });
+            expect(resources.get('commentary:notes')).toMatchObject({
+                origin: 'publisher',
+                groupId: GROUP.id,
+            });
+
+            const [notes] = revisions.get('notes')!;
+            expect([...notes.files.keys()].sort()).toEqual([
+                'metadata.json',
+                'notes.csv',
+            ]);
+            expect(notes.files.get('notes.csv')).toBe(CSV);
+            expect(JSON.parse(notes.files.get('metadata.json')!)).toEqual({
+                id: 'notes',
+                ...METADATA,
+                licenseNotes: 'Free',
+            });
+            // The publisher gets the files of a module instead of its ZIP file.
+            const [module] = revisions.get('testcom')!;
+            expect([...module.files.keys()].sort()).toEqual([
+                'metadata.json',
+                'mods.d/testcom.conf',
+                'modules/comments/zcom/testcom/nt.bzs',
+                'modules/comments/zcom/testcom/nt.bzv',
+                'modules/comments/zcom/testcom/nt.bzz',
+            ]);
+
+            // Nothing is done again.
+            requests.length = 0;
+            await importAll();
+            expect(requests.filter((r) => r.endsWith('/submit'))).toEqual([]);
+        });
+
+        it('should say what is different', async () => {
+            writeFileSync(
+                source('notes', 'notes.csv'),
+                CSV.replace('About the chapter', 'Changed')
+            );
+            const report = await importAll({ dryRun: true });
+            expect(report.commentaries).toMatchObject({
+                notes: {
+                    status: 'different',
+                    apis: {
+                        [DESTINATION]: {
+                            summary: '1 different chapters (GEN 1)',
+                        },
+                    },
+                },
+                testcom: { status: 'same' },
+            });
+        });
+
+        it('should only know them from a config', async () => {
+            const report = await run();
+            expect(report.commentaries).toEqual({});
+            expect(report.withoutSource).toEqual([
+                'commentary:notes',
+                'commentary:testcom',
+            ]);
+            expect(resources.get('commentary:notes')).toMatchObject({
+                origin: 'cli',
+                groupId: GROUP.id,
+            });
         });
     });
 
@@ -792,6 +953,19 @@ describe('compareWithLive', () => {
             extraChapters: ['GEN 3'],
             changedChapters: ['GEN 1'],
         });
+    });
+
+    it('should compare the profiles of commentaries', () => {
+        const withProfiles = (content: string) => ({
+            ...translation(),
+            profiles: [{ id: 'adam', content: [content] }],
+        });
+        expect(
+            compareWithLive(withProfiles('A'), withProfiles('A'))
+        ).toBeNull();
+        expect(
+            compareWithLive(withProfiles('A'), withProfiles('B'))?.fields
+        ).toEqual(['profiles']);
     });
 
     it('should notice another order of the books', () => {

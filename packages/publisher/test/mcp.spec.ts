@@ -704,6 +704,7 @@ describe('an agent', () => {
             ],
             chapters: { added: 1, changed: 1, removed: 0 },
             verses: { added: 2, changed: 1, removed: 0 },
+            profiles: [],
             changedVerses: ['GEN 1:1'],
         });
         await publish(next);

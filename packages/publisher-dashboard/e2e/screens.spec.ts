@@ -1030,3 +1030,99 @@ test('the texts of an author are published, with their audio', async ({
         page.getByRole('button', { name: 'Listen to on-prayer, part 1' })
     ).toBeVisible();
 });
+
+test('a commentary is published, with its profiles', async ({
+    page,
+    local,
+    site,
+}) => {
+    const id = newId().replace('eng_', 'notes-');
+    await signIn(page, site);
+    await page.goto('/resources');
+    await page.getByRole('link', { name: 'New commentary' }).click();
+    await page.getByLabel('ID', { exact: true }).fill(id);
+    await page.getByLabel('Group').selectOption('Bethlehem Bibles');
+    await chooseApis(page);
+    await page.getByRole('button', { name: 'Create commentary' }).click();
+    await expect(
+        page.getByRole('heading', { name: `${id}, version 1` })
+    ).toBeVisible();
+
+    const notes = (verse: string) =>
+        file(
+            'notes.csv',
+            [
+                'book,chapter,verse,commentaries',
+                `Genesis,,,"About Genesis, ${id}"`,
+                ',1,,About the first chapter',
+                `,,Genesis 1:1,${verse}`,
+                ',2,,',
+                ',,Genesis 2:7,Made of dust',
+            ].join('\n')
+        );
+    const profile = file(
+        'profiles.xml',
+        `<items><item name="Adam" typename="Profile"><title>Adam</title><refs>Gen.1.26</refs><body><p>The first man of ${id}</p></body></item></items>`
+    );
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([notes('God made it'), profile]);
+    await expect(page.getByText('2 files were added')).toBeVisible();
+    const details = page.getByRole('form', { name: 'Details' });
+    await expect(details.getByLabel('Short name')).toHaveCount(0);
+    await details.getByLabel('Name', { exact: true }).fill('Notes');
+    await details.getByLabel('Name in English').fill('Notes');
+    await details.getByRole('combobox', { name: 'Language' }).fill('english');
+    await page
+        .getByRole('option', { name: 'English eng', exact: true })
+        .click();
+    await details.getByLabel('Website').fill('https://example.org');
+    await details
+        .getByLabel('Address of the license')
+        .fill('https://example.org/license');
+    await details.getByRole('button', { name: 'Save details' }).click();
+    await expect(details.getByText('Saved.')).toBeVisible();
+    await checkAccessibility(page);
+    await checkFiles(page);
+    await expect(
+        page.getByText(
+            '1 book, 2 chapters and 2 verses, and 1 profile, are ready.'
+        )
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Preview' }).click();
+    await expect(page.getByText('God made it')).toBeVisible();
+    await page.getByText('Introduction to the book').click();
+    await expect(page.getByText(`About Genesis, ${id}`)).toBeVisible();
+    await page.getByRole('button', { name: 'Next chapter' }).click();
+    await expect(page.getByText('Made of dust')).toBeVisible();
+    await expect(page.getByText(`The first man of ${id}`)).toBeVisible();
+    await expect(page.getByLabel('List of books')).toHaveValue(
+        new RegExp(`/api/c/${id}/books\\.json$`)
+    );
+    await checkAccessibility(page);
+    await page.getByRole('link', { name: 'Version 1' }).click();
+    await page.getByRole('link', { name: 'Publish…' }).click();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    expect(local.published.has(`/api/c/${id}/GEN/1.json`)).toBe(true);
+    expect(local.published.has(`/api/c/${id}/profiles/adam.json`)).toBe(true);
+
+    await page.goto(`/resources/commentary/${id}`);
+    await page.getByRole('button', { name: 'Start a new version' }).click();
+    await page.getByLabel('Add files').setInputFiles(notes('God created it'));
+    await expect(page.getByText('1 file was added')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(
+        page.getByText('1 book; 1 chapter changed; 1 verse changed.')
+    ).toBeVisible();
+    await expect(page.locator('ins')).toContainText('created');
+    await checkAccessibility(page);
+});

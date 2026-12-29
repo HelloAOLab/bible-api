@@ -37,7 +37,11 @@ import {
 } from './audio.js';
 import { isAudioPath, sizeLimitOf } from './audio-paths.js';
 import { hashContent } from './content-hash.js';
-import { parseMetadata, type TranslationMetadata } from './metadata.js';
+import {
+    parseMetadata,
+    TranslationMetadataSchema,
+    type TranslationMetadata,
+} from './metadata.js';
 import { parseSource, type SourceFileType } from './parse-source.js';
 import {
     loadBooks,
@@ -294,7 +298,42 @@ export type Manifest = {
     issues: IssueLists;
 };
 
-const METADATA_PATH = 'metadata.json';
+export const METADATA_PATH = 'metadata.json';
+
+/** Reads the metadata.json, and adds what is wrong with it. */
+export async function readMetadataFile<T>(
+    sources: SourceRepository,
+    files: readonly { path: string; sha256: Sha256 }[],
+    issues: Issues,
+    parse: (text: string) => { metadata: T | null; issues: Issues }
+): Promise<T | null> {
+    const path = METADATA_PATH;
+    const file = files.find((f) => f.path === path);
+    if (!file) {
+        issues.error({
+            code: 'metadata_missing',
+            message: 'There is no metadata.json',
+            path,
+        });
+        return null;
+    }
+    const text = await readText(sources, file.sha256);
+    if (text === null) {
+        issues.error({ ...NOT_UTF8, path });
+        return null;
+    }
+    const parsed = parse(text);
+    issues.add(parsed.issues, path);
+    return parsed.metadata;
+}
+
+export function ignoreFile(path: string, issues: Issues) {
+    issues.warn({
+        code: 'ignored_file',
+        message: 'The file is stored, but not used',
+        path,
+    });
+}
 
 /** The same extensions as the CLI. */
 const FILE_TYPES: Record<string, SourceFileType> = {
@@ -319,36 +358,21 @@ export async function validateManifest(
     const files = all.filter((f) => !isAudioPath(f.path));
 
     const issues = new Issues(MAX_ISSUES);
-    let metadata: TranslationMetadata | null = null;
+    const metadata = await readMetadataFile(sources, files, issues, (text) =>
+        parseMetadata(text, resource.id, TranslationMetadataSchema)
+    );
     const found: SourceFile[] = [];
     for (const { path, sha256 } of files) {
         const extension = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
         const fileType = FILE_TYPES[extension];
         if (path === METADATA_PATH) {
-            const text = await readText(sources, sha256);
-            if (text === null) {
-                issues.error({ ...NOT_UTF8, path });
-            } else {
-                const parsed = parseMetadata(text, resource.id);
-                metadata = parsed.metadata;
-                issues.add(parsed.issues, path);
-            }
-        } else if (fileType && !path.endsWith(`/${METADATA_PATH}`)) {
+            continue;
+        }
+        if (fileType && !path.endsWith(`/${METADATA_PATH}`)) {
             found.push({ path, sha256, fileType });
         } else {
-            issues.warn({
-                code: 'ignored_file',
-                message: 'The file is stored, but not used',
-                path,
-            });
+            ignoreFile(path, issues);
         }
-    }
-    if (!files.some((f) => f.path === METADATA_PATH)) {
-        issues.error({
-            code: 'metadata_missing',
-            message: 'There is no metadata.json',
-            path: METADATA_PATH,
-        });
     }
     if (found.length === 0) {
         issues.error({
@@ -417,7 +441,7 @@ export async function readText(
 }
 
 /** What books and their hashes depend on besides the file. Used when the metadata is broken, to still check the files. */
-const PLACEHOLDER = {
+export const PLACEHOLDER = {
     name: '-',
     englishName: '-',
     shortName: '-',
@@ -466,6 +490,36 @@ export interface FileOutcome extends SourceFile {
 const audioIndexKey = (revisionId: string) =>
     `${buildsPrefix(RevisionIdSchema.parse(revisionId))}audio.json`;
 
+/** Gets what `readAudio()` found. */
+export async function loadAudioIndex(
+    staging: R2Bucket,
+    revisionId: string
+): Promise<AudioIndex> {
+    const object = await staging.get(audioIndexKey(revisionId));
+    if (!object) {
+        throw new Error(`There is no list of the audio of ${revisionId}`);
+    }
+    return await object.json<AudioIndex>();
+}
+
+/** Says which audio is about books that aren't there. */
+export function warnAboutUnusedBooks(
+    { bookIds }: AudioBooks,
+    books: { has: (bookId: string) => boolean },
+    kind: 'translation' | 'commentary',
+    issues: Issues
+) {
+    for (const bookId of bookIds) {
+        if (!books.has(bookId)) {
+            issues.warn({
+                code: 'audio_unused',
+                message: `There is audio of the book, but the book isn’t in the ${kind}`,
+                book: bookId,
+            });
+        }
+    }
+}
+
 export type AudioBooks = { bookIds: string[]; issues: IssueLists };
 
 /** Finds out which books have audio, and checks the files of it. */
@@ -502,10 +556,7 @@ export async function addBookAudio(
     metadata: TranslationMetadata
 ): Promise<BookAudio> {
     const { revision } = await loadJob(db, jobId);
-    const index = await (
-        await staging.get(audioIndexKey(revision.id))
-    )?.json<AudioIndex>();
-    const entries = index?.[bookId];
+    const entries = (await loadAudioIndex(staging, revision.id))[bookId];
     const parsed = parsedKey(sha256, fileType, metadata, processorVersion);
     const book = (await loadBooks(staging, parsed)).find(
         (b) => b.id === bookId
@@ -592,16 +643,12 @@ export async function summarize(
     }
     if (audio) {
         issues.add(audio.issues);
-        for (const bookId of audio.bookIds) {
-            if (!books.some((b) => b.id === bookId)) {
-                issues.warn({
-                    code: 'audio_unused',
-                    message:
-                        'There is audio of the book, but the book isn’t in the translation',
-                    book: bookId,
-                });
-            }
-        }
+        warnAboutUnusedBooks(
+            audio,
+            new Set(books.map((b) => b.id)),
+            'translation',
+            issues
+        );
         for (const {
             bookId,
             sha256,
@@ -660,6 +707,8 @@ export async function finish(
               parsedBooks: ParsedBook[];
               /** Only for authors. */
               authorIndex?: AuthorIndex;
+              /** Only for commentaries. */
+              parsedProfiles?: string | null;
           }
         | {
               report: Report;
@@ -667,6 +716,7 @@ export async function finish(
               contentSha256?: undefined;
               parsedBooks?: undefined;
               authorIndex?: undefined;
+              parsedProfiles?: undefined;
           },
     version: Partial<
         Pick<
@@ -681,6 +731,7 @@ export async function finish(
         contentSha256 = null,
         parsedBooks = null,
         authorIndex = null,
+        parsedProfiles = null,
     } = outcome;
     const [live] = resource.liveRevisionId
         ? await db
@@ -729,6 +780,7 @@ export async function finish(
                 report,
                 parsedBooks,
                 authorIndex,
+                parsedProfiles,
                 finishedAt,
             })
             .where(eq(revisions.id, revision.id));

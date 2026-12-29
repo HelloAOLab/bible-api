@@ -190,7 +190,7 @@ export function ProposeAudio({ resource }: { resource: Schemas['Resource'] }) {
                 .catch(() => undefined);
         },
     });
-    if ((kind !== 'translation' && kind !== 'author') || origin === 'cli') {
+    if (kind === 'dataset' || origin === 'cli') {
         return null;
     }
     return (

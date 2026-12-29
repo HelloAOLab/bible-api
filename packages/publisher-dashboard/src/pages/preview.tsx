@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { api, useRevision, type Schemas } from '../api/client.js';
 import { CopyField } from '../components/action.js';
 import { AuthorPreview } from './author-preview.js';
+import { CommentaryPreview } from './commentary-preview.js';
 import { Loaded, Notice, PageHeading, Time } from '../components/page.js';
 
 /** Shows a revision with the files that would be published. Translations are shown in Seed Bible. */
@@ -50,6 +51,12 @@ function Preview({
                         id={id}
                         canShare={!isRestricted(resource)}
                     />
+                ) : kind === 'commentary' ? (
+                    <CommentaryPreview
+                        revisionId={revisionId}
+                        id={id}
+                        canShare={!isRestricted(resource)}
+                    />
                 ) : isRestricted(resource) ? (
                     <Notice>
                         <p>
@@ -84,7 +91,7 @@ function SeedBible({ revisionId }: { revisionId: string }) {
     return (
         <Loaded query={query}>
             {({ seedBibleUrl, expiresAt }) =>
-                // Only authors have none.
+                // Only translations have one.
                 seedBibleUrl && (
                     <>
                         <iframe

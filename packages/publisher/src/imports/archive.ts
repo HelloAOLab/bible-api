@@ -9,6 +9,7 @@ import {
 import { PublisherError } from '../errors.js';
 import { LIMITS, type LimitName } from '../limits.js';
 import { limitBytes, readAll } from '../storage/streams.js';
+import { textLimitOf } from './audio-paths.js';
 import { isClutter, parseFilePath, withoutCommonFolder } from './paths.js';
 
 configure({ useWebWorkers: false });
@@ -107,7 +108,7 @@ async function* extract(
             throw invalid('it is encrypted');
         }
         entries.forEach((e) => {
-            assertWithin('file_size', e.uncompressedSize);
+            assertWithin(textLimitOf(e.filename), e.uncompressedSize);
         });
         const paths = withoutCommonFolder(
             entries.map((e) => parseFilePath(e.filename))
@@ -118,7 +119,9 @@ async function* extract(
 
         let expanded = 0;
         for (const [i, entry] of entries.entries()) {
-            const { readable, writable } = limitBytes('file_size');
+            const { readable, writable } = limitBytes(
+                textLimitOf(entry.filename)
+            );
             const [bytes] = await Promise.all([
                 readAll(readable),
                 entry.getData(writable),

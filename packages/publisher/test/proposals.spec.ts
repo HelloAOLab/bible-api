@@ -285,7 +285,6 @@ describe('proposing audio', () => {
         expect(hidden.status).toBeGreaterThanOrEqual(403);
         const { groupId, editor } = await createTestGroup();
         const cases = [
-            [{ kind: 'commentary' }, 'unsupported_kind'],
             [{ kind: 'dataset' }, 'unsupported_kind'],
             [{ origin: 'cli' }, 'cli_managed'],
         ] as const;

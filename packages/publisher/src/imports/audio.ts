@@ -261,22 +261,23 @@ export function parseReference(
         : { sha256: Sha256Schema.parse(sha256), size: Number(size) };
 }
 
-/** Adds audio to a parsed book. The audio that it has already stays, unless the same reader has a new recording. */
-export function addAudio(
-    book: DatasetTranslationBook,
+/** The audio of a chapter, which both translations and commentaries can have. */
+interface ChapterWithAudio {
+    chapter: { number: number; content: readonly { type: string }[] };
+    thisChapterAudioLinks: Record<string, string>;
+    thisChapterAudioTimings: Record<string, number[]>;
+}
+
+/** Adds audio to the chapters of a book. What they have already stays, unless the same reader has a new recording. */
+export function mergeAudio<T extends ChapterWithAudio>(
+    existing: readonly T[],
     entries: readonly AudioEntry[],
-    metadata: TranslationMetadata
-): {
-    book: DatasetTranslationBook;
-    sha256: string;
-    recordings: number;
-    issues: IssueLists;
-    used: AudioEntry[];
-} {
-    const issues = new Issues(MAX_ISSUES_PER_FILE);
+    { bookId, kind }: { bookId: string; kind: 'translation' | 'commentary' },
+    issues: Issues
+): { chapters: T[]; used: AudioEntry[] } {
     const byChapter = Map.groupBy(entries, (e) => e.chapter);
     const used: AudioEntry[] = [];
-    const chapters = book.chapters.map((chapter) => {
+    const chapters = existing.map((chapter) => {
         const { number, content } = chapter.chapter;
         const added = byChapter.get(number);
         if (!added) {
@@ -288,7 +289,7 @@ export function addAudio(
         const allTimings = { ...chapter.thisChapterAudioTimings };
         const count = content.filter((c) => c.type === 'verse').length;
         for (const { reader, recording, timings } of added) {
-            const at = { book: book.id, chapter: number };
+            const at = { book: bookId, chapter: number };
             if (recording) {
                 links[reader] = toReference(recording);
             }
@@ -320,11 +321,33 @@ export function addAudio(
     for (const [chapter, added] of byChapter) {
         issues.warn({
             code: 'audio_unused',
-            message: `There is audio of ${added.map((a) => a.reader).join(', ')}, but the chapter isn’t in the translation`,
-            book: book.id,
+            message: `There is audio of ${added.map((a) => a.reader).join(', ')}, but the chapter isn’t in the ${kind}`,
+            book: bookId,
             chapter,
         });
     }
+    return { chapters, used };
+}
+
+/** Adds audio to a parsed book of a translation. */
+export function addAudio(
+    book: DatasetTranslationBook,
+    entries: readonly AudioEntry[],
+    metadata: TranslationMetadata
+): {
+    book: DatasetTranslationBook;
+    sha256: string;
+    recordings: number;
+    issues: IssueLists;
+    used: AudioEntry[];
+} {
+    const issues = new Issues(MAX_ISSUES_PER_FILE);
+    const { chapters, used } = mergeAudio(
+        book.chapters,
+        entries,
+        { bookId: book.id, kind: 'translation' },
+        issues
+    );
     const [prepared] = prepareDatasetForPublishing({
         translations: [
             {

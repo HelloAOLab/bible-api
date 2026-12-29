@@ -8,6 +8,14 @@ import { z } from 'zod';
 import { connect } from '../db/client.js';
 import { JobIdSchema } from '../ids.js';
 import {
+    findUnfinishedBooks,
+    finishBook,
+    parseCommentary,
+    summarizeCommentary,
+    validateCommentary,
+    type CommentaryOutcome,
+} from '../imports/commentaries.js';
+import {
     abandonImport,
     addBookAudio,
     commitSources,
@@ -70,6 +78,10 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                 await this.importAuthor(step, jobId);
                 return;
             }
+            if (kind === 'commentary') {
+                await this.importCommentary(step, jobId);
+                return;
+            }
             const manifest = await step.do('validate-manifest', RELIABLE, () =>
                 this.withContext((context) => validateManifest(context, jobId))
             );
@@ -112,6 +124,75 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                 this.withContext(({ db }) => abandonImport(db, jobId))
             );
         }
+    }
+
+    /** Checks a commentary. A book can be in several files, so they are put together before the audio is added. */
+    private async importCommentary(
+        step: WorkflowStep,
+        jobId: ImportParams['jobId']
+    ) {
+        const manifest = await step.do('validate-commentary', RELIABLE, () =>
+            this.withContext((context) => validateCommentary(context, jobId))
+        );
+        const { metadata, hasAudio } = manifest;
+        let done = 0;
+        const files = await mapConcurrently(
+            [...manifest.sources.entries()],
+            2,
+            async ([i, source]): Promise<CommentaryOutcome> => {
+                const result = await step
+                    .do(`parse-file:${i}`, PARSE, () =>
+                        this.withContext((context) =>
+                            parseCommentary(
+                                context,
+                                jobId,
+                                source,
+                                metadata,
+                                done + 1
+                            )
+                        )
+                    )
+                    .catch((error: unknown) => crashed(source, error));
+                done += 1;
+                return { ...source, result };
+            }
+        );
+        const audio = hasAudio
+            ? await step.do('read-audio', RELIABLE, () =>
+                  this.withContext((context) => readAudio(context, jobId))
+              )
+            : null;
+        const finished = metadata
+            ? await mapConcurrently(
+                  findUnfinishedBooks(files, audio),
+                  2,
+                  ({ bookId, files: own }) =>
+                      step.do(`finish-book:${bookId}`, RELIABLE, () =>
+                          this.withContext((context) =>
+                              finishBook(
+                                  context,
+                                  jobId,
+                                  bookId,
+                                  own,
+                                  metadata,
+                                  hasAudio
+                              )
+                          )
+                      )
+              )
+            : [];
+        await step.do('summarize', RELIABLE, () =>
+            this.withContext((context) =>
+                summarizeCommentary(
+                    context,
+                    jobId,
+                    manifest,
+                    files,
+                    finished,
+                    audio
+                )
+            )
+        );
     }
 
     /** Checks an author and their texts. */
@@ -210,7 +291,7 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
     }
 }
 
-function crashed(source: SourceFile, error: unknown) {
+function crashed(source: Pick<SourceFile, 'sha256'>, error: unknown) {
     console.error('Could not parse', source.sha256, error);
     const issues = new Issues(1);
     issues.error({

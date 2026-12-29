@@ -9,6 +9,7 @@ import { isEqual } from 'es-toolkit/compat';
 import { log } from '@helloao/tools';
 import { generateApiForDataset } from '@helloao/tools/generation/api.js';
 import {
+    InputCommentaryMetadata,
     InputFile,
     InputTranslationMetadata,
 } from '@helloao/tools/generation/common-types.js';
@@ -17,10 +18,10 @@ import { prepareDatasetForPublishing } from '@helloao/tools/publishing/dataset.j
 import { buildMergedFileContents } from '@helloao/tools/publishing/merge.js';
 import type { PublisherSchemas } from '@helloao/publisher-client';
 import { hashText } from './db.js';
-import { loadTranslationFiles, loadTranslationMetadata } from './files.js';
+import { loadCommentaryFiles, loadTranslationFiles } from './files.js';
 import {
     compareWithLive,
-    CompleteTranslation,
+    CompleteText,
     describeDifferences,
     LiveDifferences,
 } from './live-compare.js';
@@ -42,9 +43,10 @@ import {
     SyncItem,
     SyncItemKind,
 } from './sync.js';
+import { findSwordCommentaryModules, readSwordModuleFiles } from './sword.js';
 
 // Moves an API that the CLI has uploaded to the publisher: it tells the publisher what is there, and gives it the sources
-// of the translations. It never changes a file of the API. What it imports is only live if it's what the API has already.
+// of the translations and commentaries. It never changes a file of the API. What it imports is only live if it's what the API has already.
 
 /**
  * The API that is there now.
@@ -143,12 +145,14 @@ export interface ImportedSource {
 
 export interface ImportSourcesReport {
     translations: Record<string, ImportedSource>;
+    commentaries: Record<string, ImportedSource>;
     /**
-     * The translations of the APIs that none of the sources has. The publisher keeps them the way that they are.
+     * The translations and commentaries of the APIs that none of the sources has, such as "translation:BSB". The
+     * publisher keeps them the way that they are.
      */
     withoutSource: string[];
     /**
-     * The sources that are in none of the APIs. They are not imported.
+     * The sources that are in none of the APIs, such as "translation:BSB". They are not imported.
      */
     notInApi: string[];
     /**
@@ -183,6 +187,18 @@ export interface UpdatesReport {
      */
     error?: string;
 }
+
+/**
+ * The kinds of items whose sources are imported, with their lists in the report.
+ */
+const IMPORTED_KINDS = {
+    translation: 'translations',
+    commentary: 'commentaries',
+} as const;
+type ImportedKind = keyof typeof IMPORTED_KINDS;
+
+const isImported = (kind: string): kind is ImportedKind =>
+    kind in IMPORTED_KINDS;
 
 /**
  * The lists of the API, with the kinds of items that they have.
@@ -223,7 +239,9 @@ const UNKNOWN_VERSION = '0'.repeat(64);
 
 const CORE_GROUP = 'helloao-core';
 const MESSAGE = 'Imported from the sources of the API';
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_FILE_SIZE_MB = 10;
+/** The files of a SWORD module have whole testaments. */
+const MAX_MODULE_FILE_SIZE_MB = 30;
 
 /**
  * Creates a reader for the API in a bucket.
@@ -266,8 +284,8 @@ export function createWebApi(url: string): LiveApi {
 }
 
 /**
- * Imports the sources of the translations that are in the API into the publisher, and compares them with it.
- * @param paths Folders with translations, or sync configs.
+ * Imports the sources of the translations and commentaries that are in the API into the publisher, and compares them with it.
+ * @param paths Folders with translations, or sync configs. Commentaries are only found with a config.
  */
 export async function importSources(
     paths: string[],
@@ -283,23 +301,19 @@ export async function importSources(
     for (const item of apis.flatMap((api) => api.items)) {
         known.set(keyOf(item), [...(known.get(keyOf(item)) ?? []), item]);
     }
-    const wanted = [...sources.keys()].filter((id) =>
-        known.has(`translation:${id}`)
-    );
+    const wanted = [...sources.keys()].filter((key) => known.has(key));
     for (const { destination, items } of apis) {
         logger.log(`${destination} has ${items.length} items.`);
     }
-    logger.log(`There are sources for ${wanted.length} of the translations.`);
+    logger.log(`There are sources for ${wanted.length} of them.`);
 
     const report: ImportSourcesReport = {
-        translations: await loadResults(options.report),
+        ...(await loadResults(options.report)),
         withoutSource: [...known.values()]
             .map(([item]) => item)
-            .filter((i) => i.kind === 'translation' && !sources.has(i.id))
-            .map((i) => i.id),
-        notInApi: [...sources.keys()].filter(
-            (id) => !known.has(`translation:${id}`)
-        ),
+            .filter((i) => isImported(i.kind) && !sources.has(keyOf(i)))
+            .map(keyOf),
+        notInApi: [...sources.keys()].filter((key) => !known.has(key)),
         unknownFolders: (
             await Promise.all(apis.map(findUnknownFolders))
         ).flat(),
@@ -339,21 +353,24 @@ export async function importSources(
     }
 
     let done = 0;
-    await forEach(wanted, async (id) => {
-        const items = known.get(`translation:${id}`)!;
-        const candidates = sources.get(id)!;
+    await forEach(wanted, async (key) => {
+        const items = known.get(key)!;
+        const { kind, candidates } = sources.get(key)!;
+        const { id } = items[0];
+        const results = report[IMPORTED_KINDS[kind]];
         let result: ImportedSource;
         try {
             const compared = await compareSources(
+                kind,
                 candidates,
                 items,
-                report.translations[id]
+                results[id]
             );
             result = compared.result;
             if (target && result.status !== 'failed') {
-                result.revisionId = await importTranslation(
+                result.revisionId = await importVersion(
                     target,
-                    id,
+                    { kind, id },
                     compared,
                     result
                 );
@@ -365,7 +382,7 @@ export async function importSources(
                 error: (err as Error)?.message ?? String(err),
             };
         }
-        report.translations[id] = result;
+        results[id] = result;
         done += 1;
         logger.log(
             `[${done}/${wanted.length}] ${id}: ${result.status}${describe(result)}`
@@ -379,7 +396,10 @@ export async function importSources(
         if (options.updates) {
             report.updates = await connectUpdates(
                 target,
-                wanted,
+                wanted
+                    .map((key) => known.get(key)![0])
+                    .filter((i) => i.kind === 'translation')
+                    .map((i) => i.id),
                 options.updates,
                 options.listsTimeoutMs
             );
@@ -404,18 +424,28 @@ function describe({ error, apis = {} }: ImportedSource): string {
 }
 
 /**
- * Finds the translations, by their ID. The same one can be in more than one folder.
+ * The folders that have the same translation or commentary.
  */
-async function findSources(
-    paths: string[]
-): Promise<Map<string, DiscoveredSource[]>> {
-    const result = new Map<string, DiscoveredSource[]>();
+interface Candidates {
+    kind: ImportedKind;
+    candidates: DiscoveredSource[];
+}
+
+/**
+ * Finds the translations and commentaries, by their keys. The same one can be in more than one folder.
+ */
+async function findSources(paths: string[]): Promise<Map<string, Candidates>> {
+    const result = new Map<string, Candidates>();
     for (const p of paths) {
         const config = await getConfig(p);
         for (const source of await discoverSources(config)) {
-            if (source.type === 'translation' && source.item) {
-                const { id } = source.item;
-                result.set(id, [...(result.get(id) ?? []), source]);
+            if (isImported(source.type) && source.item) {
+                const key = keyOf(source.item);
+                const candidates = result.get(key)?.candidates ?? [];
+                result.set(key, {
+                    kind: source.type,
+                    candidates: [...candidates, source],
+                });
             }
         }
     }
@@ -544,10 +574,11 @@ async function findUnknownFolders({ live, items }: Api): Promise<string[]> {
  */
 async function loadResults(
     file: string
-): Promise<ImportSourcesReport['translations']> {
-    return existsSync(file)
-        ? (JSON.parse(await readFile(file, 'utf-8')).translations ?? {})
+): Promise<Pick<ImportSourcesReport, 'translations' | 'commentaries'>> {
+    const { translations = {}, commentaries = {} } = existsSync(file)
+        ? JSON.parse(await readFile(file, 'utf-8'))
         : {};
+    return { translations, commentaries };
 }
 
 /**
@@ -706,7 +737,7 @@ async function listResources({ client, check }: Target): Promise<Resource[]> {
 }
 
 /**
- * Puts everything into the group. The translations with sources are adopted, so the CLI doesn't change them any more.
+ * Puts everything into the group. What has sources is adopted, so the CLI doesn't change them any more.
  */
 async function moveToGroup(
     target: Target,
@@ -718,8 +749,7 @@ async function moveToGroup(
     const resources = (await listResources(target)).filter(
         (r) => known.has(keyOf(r)) && r.origin === 'cli'
     );
-    const isAdopted = (r: Resource) =>
-        r.kind === 'translation' && withSource.has(r.id);
+    const isAdopted = (r: Resource) => withSource.has(keyOf(r));
     const adopted = resources.filter(isAdopted);
     const moved = resources.filter(
         (r) => !isAdopted(r) && target.group && r.groupId !== groupId
@@ -764,9 +794,10 @@ interface VersionContent {
 }
 
 /**
- * Compares the sources of a translation with the APIs that have it, and chooses the one that they were made from.
+ * Compares the sources of a translation or commentary with the APIs that have it, and chooses the one that they were made from.
  */
 async function compareSources(
+    kind: ImportedKind,
     candidates: DiscoveredSource[],
     items: LiveItem[],
     previous: ImportedSource | undefined
@@ -777,9 +808,11 @@ async function compareSources(
         fingerprint: string;
     }[] = [];
     for (const source of candidates) {
-        const files = await loadTranslationFiles(source.fullPath);
+        const files = await (kind === 'translation'
+            ? loadTranslationFiles(source.fullPath)
+            : loadCommentaryFiles(source.fullPath));
         if (files && files.length > 0) {
-            const fingerprint = getFingerprint(source, files, items);
+            const fingerprint = getFingerprint(kind, source, files, items);
             if (
                 previous?.fingerprint === fingerprint &&
                 previous.source === source.path &&
@@ -798,7 +831,7 @@ async function compareSources(
     let best:
         | (VersionContent & { result: ImportedSource; same: number })
         | null = null;
-    const liveFiles = new Map<LiveItem, CompleteTranslation>();
+    const liveFiles = new Map<LiveItem, CompleteText>();
     const loadLive = async (item: LiveItem) => {
         const live = liveFiles.get(item) ?? (await readComplete(item));
         liveFiles.set(item, live);
@@ -808,13 +841,13 @@ async function compareSources(
         // Parsing takes seconds without a pause. This lets the others go on in between.
         await sleep(0);
         try {
-            let next = generate(files);
+            let next = generate(kind, files);
             let timings: ChapterTimings[] = [];
             // The hash covers the timings, so there are none if it's the same.
             if (items.some((i) => i.sha256 !== next.translation.sha256)) {
                 timings = findTimings(await Promise.all(items.map(loadLive)));
                 if (timings.length > 0) {
-                    next = generate(files, timings);
+                    next = generate(kind, files, timings);
                 }
             }
             const contentSha256 = next.translation.sha256 as string;
@@ -865,6 +898,7 @@ async function compareSources(
 }
 
 function getFingerprint(
+    kind: ImportedKind,
     { settings }: DiscoveredSource,
     files: InputFile[],
     items: LiveItem[]
@@ -872,7 +906,7 @@ function getFingerprint(
     return createHash('sha256')
         .update(
             JSON.stringify([
-                getProcessorVersion('translation', getCodeHashes()),
+                getProcessorVersion(kind, getCodeHashes()),
                 settings,
                 items.map((i) => [i.api.destination, i.sha256]),
                 files[0].metadata,
@@ -884,18 +918,29 @@ function getFingerprint(
         .digest('hex');
 }
 
-async function readComplete({ api, folder }: LiveItem) {
+async function readComplete({ api, folder }: LiveItem): Promise<CompleteText> {
     const text = await api.live.read(`${folder}complete.json`);
     if (text === null) {
         throw new Error(`${api.destination} has no ${folder}complete.json.`);
     }
-    return JSON.parse(text) as CompleteTranslation;
+    return toCompleteText(JSON.parse(text));
+}
+
+/**
+ * Commentaries have the same structure as translations, except for the name of the field.
+ */
+function toCompleteText(json: object): CompleteText {
+    if (!('commentary' in json)) {
+        return json as CompleteText;
+    }
+    const { commentary, ...rest } = json;
+    return { translation: commentary, ...rest } as CompleteText;
 }
 
 /**
  * Gets the audio timings of the first API that has some.
  */
-function findTimings(apis: CompleteTranslation[]): ChapterTimings[] {
+function findTimings(apis: CompleteText[]): ChapterTimings[] {
     for (const { books } of apis) {
         const timings = books.flatMap(({ id, chapters }) =>
             chapters.flatMap(({ chapter, thisChapterAudioTimings }) =>
@@ -917,12 +962,13 @@ function findTimings(apis: CompleteTranslation[]): ChapterTimings[] {
 }
 
 /**
- * Makes the complete.json of a translation the way that the publisher does.
+ * Makes the complete.json of a translation or commentary the way that the publisher does.
  */
 function generate(
+    kind: ImportedKind,
     files: InputFile[],
     timings: ChapterTimings[] = []
-): CompleteTranslation {
+): CompleteText {
     const logger = log.getLogger();
     log.setLogger({ log() {}, warn() {}, error() {} });
     try {
@@ -931,14 +977,13 @@ function generate(
             new DOMParser() as unknown as globalThis.DOMParser
         );
         const chapters = new Map(
-            output.translations.flatMap(({ books }) =>
-                books.flatMap((book) =>
-                    book.chapters.map((c) => [
-                        `${book.id} ${c.chapter.number}`,
-                        c,
-                    ])
+            [...output.translations, ...output.commentaries]
+                .flatMap(({ books }): CompleteText['books'] => books)
+                .flatMap((book) =>
+                    book.chapters.map(
+                        (c) => [`${book.id} ${c.chapter.number}`, c] as const
+                    )
                 )
-            )
         );
         for (const { bookId, chapterNumber, reader, verses } of timings) {
             const chapter = chapters.get(`${bookId} ${chapterNumber}`);
@@ -949,19 +994,23 @@ function generate(
                 };
             }
         }
-        const { translationComplete } = generateApiForDataset(
-            prepareDatasetForPublishing(output, hashText),
-            {
-                getEnglishName,
-                getNativeName,
-                generateCompleteTranslationFiles: true,
-                generateSimpleChapterFiles: true,
-            }
-        );
-        if (translationComplete.length !== 1) {
-            throw new Error('The source has no translation.');
+        const { translationComplete = [], commentaryComplete = [] } =
+            generateApiForDataset(
+                prepareDatasetForPublishing(output, hashText),
+                {
+                    getEnglishName,
+                    getNativeName,
+                    generateCompleteTranslationFiles: true,
+                    generateCompleteCommentaryFiles: true,
+                    generateSimpleChapterFiles: true,
+                }
+            );
+        const complete =
+            kind === 'translation' ? translationComplete : commentaryComplete;
+        if (complete.length !== 1) {
+            throw new Error(`The source has no ${kind}.`);
         }
-        return translationComplete[0] as unknown as CompleteTranslation;
+        return toCompleteText(complete[0]);
     } finally {
         log.setLogger(logger);
     }
@@ -970,14 +1019,14 @@ function generate(
 /**
  * Uploads a source as a new version, unless the publisher has it already. Returns the ID of the version.
  */
-async function importTranslation(
+async function importVersion(
     target: Target,
-    id: string,
+    path: { kind: ImportedKind; id: string },
     content: VersionContent,
     { status, contentSha256 }: ImportedSource
 ): Promise<string> {
     const { client, check } = target;
-    const params = { path: { kind: 'translation' as const, id } };
+    const params = { path };
     const { revisions } = check(
         await client.GET('/v1/resources/{kind}/{id}/revisions', { params })
     );
@@ -1000,12 +1049,16 @@ async function importTranslation(
                     body: { message: MESSAGE },
                 })
             );
-        const path = { revisionId: revision.id };
+        const revisionPath = { revisionId: revision.id };
         if (revision.state === 'open') {
-            await uploadFiles(target, revision.id, getUploads(content));
+            await uploadFiles(
+                target,
+                revision.id,
+                await getUploads(path.kind, content)
+            );
             check(
                 await client.POST('/v1/revisions/{revisionId}/submit', {
-                    params: { path },
+                    params: { path: revisionPath },
                 })
             );
         }
@@ -1066,11 +1119,18 @@ interface Upload {
 /**
  * Gets the files that the publisher needs. It only reads metadata.json, so the others are converted to that.
  */
-function getUploads({ files, timings }: VersionContent): Upload[] {
-    const metadata = files[0].metadata as InputTranslationMetadata;
-    const { id, name, englishName, shortName, website, language, direction } =
-        metadata;
+async function getUploads(
+    kind: ImportedKind,
+    { files, timings }: VersionContent
+): Promise<Upload[]> {
+    const metadata = files[0].metadata as
+        | InputTranslationMetadata
+        | InputCommentaryMetadata;
+    const { id, name, englishName, website, language, direction } = metadata;
     const { licenseUrl, licenseNotice, license } = metadata;
+    // They are in the metadata of some commentaries, although the type doesn't have them.
+    const { licenseNotes } = metadata as { licenseNotes?: string | null };
+    const shortName = 'shortName' in metadata ? metadata.shortName : undefined;
     const json = JSON.stringify(
         {
             id,
@@ -1079,6 +1139,8 @@ function getUploads({ files, timings }: VersionContent): Upload[] {
             shortName,
             website,
             licenseUrl,
+            // The publisher only knows them for commentaries.
+            ...(kind === 'commentary' && licenseNotes && { licenseNotes }),
             ...(licenseNotice && { licenseNotice }),
             ...(license && { license }),
             language,
@@ -1099,12 +1161,38 @@ function getUploads({ files, timings }: VersionContent): Upload[] {
                   },
               ]
             : []),
-        ...files.map((file) => ({
-            path: path.basename(file.name!),
-            // The bytes, because the text could have lost something.
-            content: async () => Uint8Array.from(await readFile(file.name!)),
-        })),
+        ...(await Promise.all(files.map(getSourceFiles))).flat(),
     ];
+}
+
+/**
+ * Gets the files that an input file was read from.
+ */
+async function getSourceFiles(file: InputFile): Promise<Upload[]> {
+    const name = file.name!;
+    if (file.fileType !== 'commentary/sword') {
+        return [
+            {
+                path: path.basename(name),
+                // The bytes, because the text could have lost something.
+                content: async () => Uint8Array.from(await readFile(name)),
+            },
+        ];
+    }
+    // Its name is the one of the ZIP file or of the config, which is in the folder "mods.d".
+    const folder = path.dirname(name);
+    const modules = await findSwordCommentaryModules(
+        path.basename(folder) === 'mods.d' ? path.dirname(folder) : folder
+    );
+    const contents = await Promise.all(
+        modules.filter((m) => m.path === name).map(readSwordModuleFiles)
+    );
+    return contents.flatMap((files) =>
+        [...files].map(([p, bytes]) => ({
+            path: p,
+            content: async () => Uint8Array.from(bytes),
+        }))
+    );
 }
 
 async function uploadFiles(
@@ -1115,8 +1203,11 @@ async function uploadFiles(
     const contents = new Map<string, Uint8Array<ArrayBuffer>>();
     for (const { path: p, content } of uploads) {
         const bytes = await content();
-        if (bytes.byteLength > MAX_FILE_SIZE) {
-            throw new Error(`${p} is larger than 10 MB.`);
+        const limit = p.startsWith('modules/')
+            ? MAX_MODULE_FILE_SIZE_MB
+            : MAX_FILE_SIZE_MB;
+        if (bytes.byteLength > limit * 1024 * 1024) {
+            throw new Error(`${p} is larger than ${limit} MB.`);
         }
         if (bytes.byteLength > 0) {
             contents.set(p, bytes);
@@ -1245,21 +1336,25 @@ async function loadUpstreamLists(
 
 function logSummary(
     report: ImportSourcesReport,
-    ids: string[],
+    keys: string[],
     known: Map<string, LiveItem[]>,
     dryRun: boolean
 ) {
     const logger = log.getLogger();
+    const results = keys.map((key) => {
+        const { kind, id } = known.get(key)![0];
+        return report[IMPORTED_KINDS[kind as ImportedKind]][id];
+    });
     const count = (status: ImportStatus) =>
-        ids.filter((id) => report.translations[id]?.status === status).length;
+        results.filter((r) => r?.status === status).length;
     const others = [...known.values()].filter(
-        ([item]) => item.kind !== 'translation'
+        ([item]) => !isImported(item.kind)
     ).length;
     const lines = [
-        `${count('same')} translations are the same as in the API${dryRun ? '' : ', and are now managed by the publisher'}.`,
+        `${count('same')} translations and commentaries are the same as in the API${dryRun ? '' : ', and are now managed by the publisher'}.`,
         `${count('different')} are different${dryRun ? '' : '. Their sources are imported, but not published'}.`,
         `${count('failed')} failed.`,
-        `${report.withoutSource.length} translations of the API have no source, and ${others} items are commentaries, datasets or authors. They stay the way that they are.`,
+        `${report.withoutSource.length} translations and commentaries of the API have no source, and ${others} items are datasets or authors. They stay the way that they are.`,
         `${report.notInApi.length} sources are not in the API, and were left out.`,
     ];
     if (report.unknownFolders.length > 0) {

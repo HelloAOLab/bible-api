@@ -1,5 +1,8 @@
 import {
     checkMetadata,
+    CommentaryMetadataSchema,
+    TranslationMetadataSchema,
+    type CommentaryMetadata,
     type TranslationMetadata,
 } from '@helloao/publisher/metadata-schema.js';
 import { useSelector } from '@tanstack/react-form';
@@ -18,7 +21,10 @@ const TEXTS = [
     'website',
     'licenseUrl',
     'licenseNotice',
+    'licenseNotes',
 ] as const;
+
+type Kind = 'translation' | 'commentary';
 type Values = Record<(typeof TEXTS)[number] | 'license', string>;
 
 function toValues(metadata: Fields): Values {
@@ -36,28 +42,50 @@ function toValues(metadata: Fields): Values {
 }
 
 /** Makes the fields of metadata.json. Anything that isn't one of its fields is left out, because the API refuses it. */
-function toFields(values: Values, original: Fields, id: string): Fields {
-    const { license, licenseNotice, ...rest } = values;
+function toFields(
+    kind: Kind,
+    values: Values,
+    original: Fields,
+    id: string
+): Fields {
+    const { license, licenseNotice, licenseNotes, shortName, ...rest } = values;
+    const isCommentary = kind === 'commentary';
     const terms = findLicense(original.license).choose(license);
     return {
         id,
         ...rest,
+        ...(!isCommentary && { shortName }),
+        ...(isCommentary && licenseNotes.trim() && { licenseNotes }),
         ...(licenseNotice.trim() && { licenseNotice }),
         ...(terms !== undefined && { license: terms }),
     };
 }
 
-/** Changes the metadata.json of a translation. It's checked by the same code as in the API. */
+/** Checks what is in the form. */
+const check = (kind: Kind, values: Values, original: Fields, id: string) =>
+    checkMetadata<TranslationMetadata | CommentaryMetadata>(
+        toFields(kind, values, original, id),
+        id,
+        kind === 'commentary'
+            ? CommentaryMetadataSchema
+            : TranslationMetadataSchema
+    );
+
+/** Changes the metadata.json of a translation or a commentary. It's checked by the same code as in the API. */
 export function MetadataForm({
+    kind,
     resourceId,
     metadata,
     onSave,
     onUnsaved,
 }: {
+    kind: Kind;
     resourceId: string;
     /** What the file has now, which can be wrong or nothing at all. */
     metadata: Fields;
-    onSave: (metadata: TranslationMetadata) => Promise<void>;
+    onSave: (
+        metadata: TranslationMetadata | CommentaryMetadata
+    ) => Promise<void>;
     /** Says whether there are changes that aren't saved. */
     onUnsaved?: (unsaved: boolean) => void;
 }) {
@@ -70,10 +98,7 @@ export function MetadataForm({
         validationLogic: checkOnSubmit,
         validators: {
             onDynamic: ({ value }) => {
-                const { issues } = checkMetadata(
-                    toFields(value, initial, resourceId),
-                    resourceId
-                );
+                const { issues } = check(kind, value, initial, resourceId);
                 return issues.length > 0
                     ? {
                           fields: Object.fromEntries(
@@ -88,10 +113,7 @@ export function MetadataForm({
         },
         onSubmit: async ({ value, formApi }) => {
             setResult(null);
-            const { metadata } = checkMetadata(
-                toFields(value, initial, resourceId),
-                resourceId
-            );
+            const { metadata } = check(kind, value, initial, resourceId);
             if (!metadata) {
                 return;
             }
@@ -118,7 +140,7 @@ export function MetadataForm({
                     {(field) => (
                         <field.TextField
                             label="Name"
-                            hint="In the language of the translation"
+                            hint={`In the language of the ${kind}`}
                             dir="auto"
                         />
                     )}
@@ -126,20 +148,26 @@ export function MetadataForm({
                 <form.AppField name="englishName">
                     {(field) => <field.TextField label="Name in English" />}
                 </form.AppField>
-                <form.AppField name="shortName">
-                    {(field) => (
-                        <field.TextField
-                            label="Short name"
-                            hint="Such as “BSB”"
-                            dir="auto"
-                        />
-                    )}
-                </form.AppField>
+                {kind === 'translation' && (
+                    <form.AppField name="shortName">
+                        {(field) => (
+                            <field.TextField
+                                label="Short name"
+                                hint="Such as “BSB”"
+                                dir="auto"
+                            />
+                        )}
+                    </form.AppField>
+                )}
                 <form.AppField name="language">
                     {(field) => (
                         <field.LanguageField
                             label="Language"
-                            suggested={resourceId.split('_')[0]}
+                            suggested={
+                                kind === 'translation'
+                                    ? resourceId.split('_')[0]
+                                    : undefined
+                            }
                         />
                     )}
                 </form.AppField>
@@ -159,7 +187,7 @@ export function MetadataForm({
                         <field.TextField
                             label="Website"
                             type="url"
-                            hint="Where people can learn more about the translation"
+                            hint={`Where people can learn more about the ${kind}`}
                         />
                     )}
                 </form.AppField>
@@ -176,7 +204,7 @@ export function MetadataForm({
                         <field.TextField
                             label="Address of the license"
                             type="url"
-                            hint="The page that says what people are allowed to do with the translation"
+                            hint={`The page that says what people are allowed to do with the ${kind}`}
                         />
                     )}
                 </form.AppField>
@@ -190,6 +218,18 @@ export function MetadataForm({
                         />
                     )}
                 </form.AppField>
+                {kind === 'commentary' && (
+                    <form.AppField name="licenseNotes">
+                        {(field) => (
+                            <field.TextField
+                                label="Notes about the license (optional)"
+                                hint="Such as where the text comes from, and why it can be used"
+                                multiline
+                                dir="auto"
+                            />
+                        )}
+                    </form.AppField>
+                )}
                 <ErrorNotice error={result?.error} />
                 {isSaved && <Notice tone="good">Saved.</Notice>}
                 <form.SubmitButton>Save details</form.SubmitButton>

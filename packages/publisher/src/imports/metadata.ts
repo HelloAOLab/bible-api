@@ -1,17 +1,27 @@
 import type { ResourceId } from '../ids.js';
 import { findLocation } from './locations.js';
-import { checkMetadata, type TranslationMetadata } from './metadata-schema.js';
+import type { ZodType } from 'zod';
+import {
+    checkMetadata,
+    type CommentaryMetadata,
+    type TranslationMetadata,
+} from './metadata-schema.js';
 import { Issues, MAX_ISSUES_PER_FILE } from './report.js';
 
 export {
+    CommentaryMetadataSchema,
     TranslationMetadataSchema,
+    type CommentaryMetadata,
     type TranslationMetadata,
 } from './metadata-schema.js';
 
-export function parseMetadata(
+export function parseMetadata<
+    T extends TranslationMetadata | CommentaryMetadata,
+>(
     json: string,
-    resourceId: ResourceId
-): { metadata: TranslationMetadata | null; issues: Issues } {
+    resourceId: ResourceId,
+    schema: ZodType<T>
+): { metadata: T | null; issues: Issues } {
     const issues = new Issues(MAX_ISSUES_PER_FILE);
     const invalid = (message: string, location = {}) => {
         issues.error({ code: 'metadata_invalid', message, ...location });
@@ -30,7 +40,7 @@ export function parseMetadata(
     }
     // Hashes are always computed from the content.
     const { sha256, ...fields } = data as Record<string, unknown>;
-    const result = checkMetadata(fields, resourceId);
+    const result = checkMetadata(fields, resourceId, schema);
     for (const { code, path, message } of result.issues) {
         issues.error({ code, message: path ? `${path}: ${message}` : message });
     }

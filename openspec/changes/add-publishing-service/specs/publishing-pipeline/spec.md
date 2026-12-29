@@ -133,7 +133,7 @@ Submitting a revision SHALL start an import job. The job SHALL validate the meta
 
 ### Requirement: Audio
 
-A revision of a translation SHALL be able to have a recording of any chapter for any number of readers, as MP3 files at `audio/{reader}/{book}/{chapter}.mp3`, and the timings of its verses in the format of the API. They SHALL be kept, compared, previewed, published and rolled back with the rest of the version. The links in the API SHALL be absolute, and lead to the API that they are in.
+A revision of a translation or a commentary SHALL be able to have a recording of any chapter for any number of readers, as MP3 files at `audio/{reader}/{book}/{chapter}.mp3`, and the timings of its verses in the format of the API. They SHALL be kept, compared, previewed, published and rolled back with the rest of the version. The links in the API SHALL be absolute, and lead to the API that they are in.
 
 #### Scenario: Add a reader
 
@@ -150,6 +150,25 @@ A revision of a translation SHALL be able to have a recording of any chapter for
 
 - **WHEN** an automatic update changes the text of a translation that has audio
 - **THEN** the audio stays, and doesn't count as a change that was made here
+
+### Requirement: Commentaries
+
+A member SHALL be able to publish a commentary from CSV files, the XML files of Tyndale's open resources, and SWORD modules. The published files SHALL be the same as the CLI's. Notes, introductions and profiles SHALL be part of the report, the preview and the comparison. Commentaries SHALL be able to have audio like translations, and one without audio SHALL have no fields for it.
+
+#### Scenario: Book in several files
+
+- **WHEN** the notes and the introduction of a book are in different files
+- **THEN** the published book has both
+
+#### Scenario: Part of a file can't be used
+
+- **WHEN** a file has a chapter that doesn't exist, or a second introduction to the same book
+- **THEN** the report says so with the name of the file
+
+#### Scenario: Changed introduction
+
+- **WHEN** only the introduction to a chapter is different from the version before
+- **THEN** the comparison shows this chapter with the words that were added and removed
 
 ### Requirement: Texts of authors
 
@@ -172,7 +191,7 @@ A member SHALL be able to publish an author with texts, from the files that the 
 
 ### Requirement: Proposals
 
-Anyone who is signed in SHALL be able to propose audio for a translation or an author that they can see, without getting access to its sources, revisions or group. Only members of its group and admins SHALL be able to accept or decline it. Accepting SHALL make a new revision that isn't published by itself. Until a proposal is accepted, its files SHALL NOT be in the source repository.
+Anyone who is signed in SHALL be able to propose audio for a translation, a commentary or an author that they can see, without getting access to its sources, revisions or group. Only members of its group and admins SHALL be able to accept or decline it. Accepting SHALL make a new revision that isn't published by itself. Until a proposal is accepted, its files SHALL NOT be in the source repository.
 
 #### Scenario: Accept a proposal
 

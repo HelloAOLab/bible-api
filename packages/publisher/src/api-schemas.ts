@@ -443,7 +443,7 @@ export const RevisionSchema = createSelectSchema(revisions, {
     submittedAt: timestamp.nullable(),
     finishedAt: timestamp.nullable(),
 })
-    .omit({ parsedBooks: true, authorIndex: true })
+    .omit({ parsedBooks: true, parsedProfiles: true, authorIndex: true })
     .openapi('Revision');
 
 /** Revisions in lists don't have their reports, which can be long. */
@@ -729,6 +729,12 @@ export const RevisionDiffSchema = z
                 })
             )
             .openapi({ description: 'Only the books that change' }),
+        profiles: z
+            .array(z.object({ id: z.string(), subject: z.string(), change }))
+            .openapi({
+                description:
+                    'Only the profiles of a commentary that change. They are articles about people and topics',
+            }),
         chapters: counts,
         verses: counts,
         changedVerses: z.array(z.string()).openapi({
@@ -759,6 +765,7 @@ export const BookDiffSchema = z
                             z.object({
                                 type: z
                                     .enum([
+                                        'introduction',
                                         'subtitle',
                                         'heading',
                                         'verse',

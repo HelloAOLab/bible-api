@@ -99,6 +99,7 @@ export function check(files: { path: string; content: { size: number } }[]) {
                 `There are ${files.length} files. The most is ${LIMITS[limit]}.`
             );
         case 'file_size':
+        case 'module_file_size':
         case 'audio_file_size': {
             const large = files.find(
                 (f) => f.content.size > LIMITS[sizeLimitOf(f.path)]

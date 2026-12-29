@@ -203,8 +203,8 @@ function Changes({
 }
 
 function summarize(
-    { comparedWith, verses, metadata }: Diff,
-    { verse }: Words
+    { comparedWith, books, verses, metadata, profiles }: Diff,
+    { book, verse }: Words
 ): string {
     switch (comparedWith) {
         case 'nothing':
@@ -213,7 +213,16 @@ function summarize(
             return 'AO Lab’s tools published what is in the API now, so it can’t be compared. All of it is replaced.';
         case 'previous_revision':
         case 'live_revision': {
-            const text = describe(verses, verse);
+            // Not all changes are in verses, such as the ones of audio, headings and introductions.
+            const text = [
+                describe(verses, verse) ||
+                    (books.length > 0 &&
+                        `${count(books.length, book)} changed`),
+                profiles.length > 0 &&
+                    `${count(profiles.length, 'profile')} changed`,
+            ]
+                .filter(Boolean)
+                .join(', ');
             return text
                 ? `Compared to what is in the API now: ${text}.`
                 : metadata.length > 0

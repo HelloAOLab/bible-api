@@ -2,6 +2,7 @@ import type { S3UploadFile } from '@helloao/tools/publishing/s3-fetch-uploader.j
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { folderOf } from '../api-paths.js';
+import type { ZodType } from 'zod';
 import type { Database, Transaction } from '../db/client.js';
 import {
     jobs,
@@ -12,7 +13,13 @@ import {
     sourceVersionFiles,
 } from '../db/schema.js';
 import type { GroupId, JobId, RevisionId, Sha256, UserId } from '../ids.js';
-import { parseMetadata } from '../imports/metadata.js';
+import {
+    CommentaryMetadataSchema,
+    parseMetadata,
+    TranslationMetadataSchema,
+    type CommentaryMetadata,
+    type TranslationMetadata,
+} from '../imports/metadata.js';
 import { AUTHOR_PATH } from '../imports/text-paths.js';
 import { parseAuthor } from '../imports/texts.js';
 import {
@@ -87,6 +94,7 @@ export function getBuildSource(
         number,
         contentSha256,
         parsedBooks,
+        parsedProfiles,
         authorIndex,
     } = revision;
     if (!contentSha256 || !parsedBooks) {
@@ -120,17 +128,28 @@ export function getBuildSource(
         parsedBooks,
         readBlob: (sha256: Sha256) => sources.readBlob(sha256),
     };
+    const readMetadata = async <
+        T extends TranslationMetadata | CommentaryMetadata,
+    >(
+        schema: ZodType<T>
+    ): Promise<T> => {
+        const text = await readText('metadata.json');
+        const { metadata, issues } = parseMetadata(text, resourceId, schema);
+        return assertValid(metadata, issues.errorCount);
+    };
     if (kind === 'translation') {
         return {
             ...base,
             kind,
-            readMetadata: async () => {
-                const { metadata, issues } = parseMetadata(
-                    await readText('metadata.json'),
-                    resourceId
-                );
-                return assertValid(metadata, issues.errorCount);
-            },
+            readMetadata: () => readMetadata(TranslationMetadataSchema),
+        };
+    }
+    if (kind === 'commentary') {
+        return {
+            ...base,
+            kind,
+            parsedProfiles,
+            readMetadata: () => readMetadata(CommentaryMetadataSchema),
         };
     }
     if (kind === 'author' && authorIndex) {

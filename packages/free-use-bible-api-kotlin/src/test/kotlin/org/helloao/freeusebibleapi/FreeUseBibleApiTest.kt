@@ -105,12 +105,14 @@ class FreeUseBibleApiTest {
 
         runCatching { client.getTranslationBookChapter("my translation/ü", "GEN", 1) }
         runCatching { client.getTranslationBookChapterAudioTimings("bsb", "1 SA", 3, "reader?x") }
+        runCatching { client.getCommentaryBookChapterAudioTimings("adam-clarke", "GEN", 1, "hays") }
         runCatching { client.getDatasetLexiconEntry("step bible", "H0430#a") }
 
         assertEquals(
             listOf(
                 "https://bible.helloao.org/api/my%20translation%2F%C3%BC/GEN/1.json",
                 "https://bible.helloao.org/api/bsb/1%20SA/3.reader%3Fx.audioTimings.json",
+                "https://bible.helloao.org/api/c/adam-clarke/GEN/1.hays.audioTimings.json",
                 "https://bible.helloao.org/api/d/step%20bible/lexicon/H0430%23a.json",
             ),
             recorder.requests,

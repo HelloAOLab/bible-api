@@ -1694,6 +1694,16 @@ public data class ApiCommentaryBookChapter(
     public val chapter: CommentaryChapterData,
 
     /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+     */
+    public val thisChapterAudioTimings: Map<String, String>? = null,
+
+    /**
      * The commentary information for the book chapter.
      */
     public val commentary: ApiCommentary,
@@ -1742,6 +1752,26 @@ public data class ApiCommentaryBookChapter(
      * The API link to the simplified version of this chapter. Relative to the API origin. Omitted if simplified chapters are not available.
      */
     public val simpleChapterApiLink: String? = null,
+
+    /**
+     * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+     */
+    public val nextChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+     */
+    public val nextChapterAudioTimings: Map<String, String>? = null,
+
+    /**
+     * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+     */
+    public val previousChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+     */
+    public val previousChapterAudioTimings: Map<String, String>? = null,
 )
 
 /**
@@ -1749,6 +1779,16 @@ public data class ApiCommentaryBookChapter(
  */
 @Serializable
 public data class ApiSimpleCommentaryBookChapter(
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+     */
+    public val thisChapterAudioTimings: Map<String, String>? = null,
+
     /**
      * The commentary information for the book chapter.
      */
@@ -1795,6 +1835,26 @@ public data class ApiSimpleCommentaryBookChapter(
     public val numberOfVerses: Int,
 
     /**
+     * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+     */
+    public val nextChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+     */
+    public val nextChapterAudioTimings: Map<String, String>? = null,
+
+    /**
+     * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+     */
+    public val previousChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+     */
+    public val previousChapterAudioTimings: Map<String, String>? = null,
+
+    /**
      * The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
      */
     public val chapter: SimpleCommentaryChapterData,
@@ -1824,6 +1884,72 @@ public data class SimpleCommentaryChapterData(
      * The content of the chapter.
      */
     public val content: List<SimpleChapterVerse>,
+)
+
+/**
+ * Defines a schema that contains the audio timings for a chapter of a commentary, for a specific reader.
+ */
+@Serializable
+public data class ApiCommentaryBookChapterAudioTimings(
+    /**
+     * The ID of the commentary.
+     */
+    public val commentaryId: String,
+
+    /**
+     * The ID of the book.
+     */
+    public val bookId: String,
+
+    /**
+     * The number of the chapter.
+     */
+    public val chapterNumber: Int,
+
+    /**
+     * The reader for the chapter.
+     */
+    public val reader: String,
+
+    /**
+     * The link to the audio for these timings.
+     */
+    public val audioLink: String,
+
+    /**
+     * The link to the information for this chapter.
+     */
+    public val thisChapterLink: String,
+
+    /**
+     * The link to the information for the next chapter. Null if this is the last chapter in the commentary.
+     */
+    public val nextChapterLink: String? = null,
+
+    /**
+     * The link to the information for the previous chapter. Null if this is the first chapter in the commentary.
+     */
+    public val previousChapterLink: String? = null,
+
+    /**
+     * The link to this audio timings file.
+     */
+    public val thisChapterAudioTimingsLink: String,
+
+    /**
+     * The link to the timings for the next chapter. Null if it has none by this reader.
+     */
+    public val nextChapterAudioTimingsLink: String? = null,
+
+    /**
+     * The link to the timings for the previous chapter. Null if it has none by this reader.
+     */
+    public val previousChapterAudioTimingsLink: String? = null,
+
+    /**
+     * The times in seconds at which the comments on each verse start, in the order of the verses in the chapter.
+     */
+    public val verses: List<Double>,
 )
 
 /**
@@ -1912,6 +2038,16 @@ public data class CommentaryCompleteChapter(
      * The information for the chapter.
      */
     public val chapter: CommentaryChapterData,
+
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+     */
+    public val thisChapterAudioTimings: TranslationBookChapterAudioTimings? = null,
 
     /**
      * The number of verses that the chapter contains.
@@ -2067,6 +2203,16 @@ public data class SimpleCommentaryCompleteChapter(
      * The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
      */
     public val chapter: SimpleCommentaryChapterData,
+
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+     */
+    public val thisChapterAudioTimings: TranslationBookChapterAudioTimings? = null,
 
     /**
      * The number of verses that the chapter contains.

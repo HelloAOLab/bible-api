@@ -603,12 +603,12 @@ describe('who can upload', () => {
         });
     });
 
-    it('only covers translations for now', async () => {
+    it('does not cover datasets', async () => {
         const { groupId, editor } = await createTranslation();
         const id = crypto.randomUUID();
         await expectOk(
             api(editor, 'POST', '/v1/resources', {
-                kind: 'commentary',
+                kind: 'dataset',
                 id,
                 groupId,
                 targets: ['free', 'private'],
@@ -618,7 +618,7 @@ describe('who can upload', () => {
             await api(
                 editor,
                 'POST',
-                `/v1/resources/commentary/${id}/revisions`,
+                `/v1/resources/dataset/${id}/revisions`,
                 {}
             )
         ).toMatchObject({ code: 'unsupported_kind' });

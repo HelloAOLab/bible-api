@@ -3,7 +3,7 @@
 The self-service publishing service for the Free Use Bible API. It runs on Cloudflare Workers, with Supabase for sign-in and the database.
 The design is in [`openspec/changes/add-publishing-service`](../../openspec/changes/add-publishing-service/design.md).
 
-It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Translations and the texts of authors can be uploaded. Commentaries and datasets can't yet.
+It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Translations, commentaries and the texts of authors can be uploaded. Datasets can't yet.
 
 ## Layout
 
@@ -72,6 +72,12 @@ Everything else works as it does for a translation. In the API of the publisher,
 
 The files of an author also have what others say about them: the names of credited authors, the translations of a text, and the texts that credit the author. So when an author is published or taken out, a job of the type `refresh` publishes the others that this changes again, without making a new version. It can't be published before the authors that it credits and the originals of its translations are in the same API (`author_links`), and only an admin can take out an author who is credited by others (`author_credited`).
 
+### Commentaries
+
+The files of a commentary (`/api/c/{id}/`) are the ones that the CLI imports: `.csv`, the `.xml` of Tyndale's open resources, and SWORD modules as their unpacked files (`mods.d/{name}.conf` and `modules/…`, up to 30 MB each). `metadata.json` is like the one of a translation, without `shortName`. Audio works in the same way too.
+
+A book can be in several files, so files are parsed on their own first, and then put together. A module is parsed one book at a time, because a whole one needs too much memory. Profiles are kept apart from the books.
+
 ## Publishing a translation
 
 1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one. `GET /v1/revisions/{revision}/diff?against=previous` shows what is different from the version before it, and `…/diff/{book}` every difference in one book.
@@ -133,9 +139,9 @@ Every operation of the REST API needs a tool, or a reason in `REST_ONLY` (`src/m
 
 ## Moving an existing API to the publisher
 
-This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells the publisher what is there, puts all of it into one group, and gives the publisher the sources of the translations. No file of the API is changed.
+This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells the publisher what is there, puts all of it into one group, and gives the publisher the sources of the translations and commentaries. No file of the API is changed.
 
-1. Compare the sources with the API first. This changes nothing, and needs neither the publisher nor AWS credentials. Each path is a folder with translations, or a sync config.
+1. Compare the sources with the API first. This changes nothing, and needs neither the publisher nor AWS credentials. Each path is a folder with translations, or a sync config. Commentaries are only found with a sync config, because a folder on its own doesn't say what is in it.
 
     ```bash
     npm run cli -- publisher import-sources ./sources/ebible ./sources/fetch-bible --dry-run --api https://bible.helloao.org
@@ -152,11 +158,11 @@ The command:
 
 - stops before it changes anything if the publisher would not make the same `available_*.json` files as the ones that are there,
 - registers every translation, commentary, dataset and author with its files, and checks that the lists are still the same,
-- moves them to the group. The translations that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
+- moves them to the group. The translations and commentaries that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
 - uploads each source as a version, and compares the result with the API,
 - connects the translations with the websites that they come from, so that they are [kept up to date](#keeping-translations-up-to-date). `--updates publish` publishes small updates automatically, the default `review` has someone look at each, and `none` connects nothing. The lists of the websites are loaded first if the publisher doesn't have them yet, which can take some minutes. `updates.notConnected` in the report has the translations that have to be connected or updated by hand. Translations that are connected already keep their mode.
 
-`import-sources.json` has the result of each translation:
+`import-sources.json` has the result of each translation and commentary:
 
 - `same`: every API that lists the translation has exactly this content, so the version counts as published. The publisher checks that itself, with the hash of the content.
 - `different`: at least one of them doesn't have it. The version is imported, but doesn't count as published there. For each API, the report says which books, chapters and fields are different. Usually the source has changed since it was uploaded. Publish it to update the API.
@@ -199,7 +205,7 @@ A few more things to know:
 - If a list suddenly has less than half of its translations, it's not used.
 - For ibtrussia.org and wordproject.org, the lists only have the translations that the CLI downloads by default, because their licenses are known. They are in `sourcing/ibt.ts` and `sourcing/wordproject.ts` of `@helloao/tools`, so new ones have to be added there.
 - Two translations of wordproject.org have no zip (`ibo_wp` and `yor_wp`). Nothing says when their pages have changed, so all of them are downloaded and compared once a month.
-- Translations from other places still have to be updated by hand. Commentaries, datasets and author texts are still updated with the CLI.
+- Translations from other places still have to be updated by hand. Commentaries, datasets and author texts are not looked for at other websites at all: upload a new version, or keep managing them with the CLI.
 
 ## Development
 

@@ -92,13 +92,21 @@ export const audioPathsOf = (kind: ResourceKind) =>
         ? '"{text}/{part}.{audio}.mp3" and "{text}/{part}.{audio}.timings.json"'
         : '"audio/{reader}/{book}/{chapter}.mp3" and "audio/{reader}/{book}/{chapter}.audioTimings.json"';
 
+/** The limit on the size of a file, except for recordings. The files of SWORD modules have whole testaments. */
+export const textLimitOf = (path: string) =>
+    /(^|\/)modules\//i.test(path) ? 'module_file_size' : 'file_size';
+
 /** The limit on the size of the file. */
 export const sizeLimitOf = (path: string) =>
-    isRecording(path) ? 'audio_file_size' : 'file_size';
+    isRecording(path) ? 'audio_file_size' : textLimitOf(path);
 
 type RevisionLimit = Extract<
     keyof typeof LIMITS,
-    'file_count' | 'file_size' | 'revision_size' | `audio_${string}`
+    | 'file_count'
+    | 'file_size'
+    | 'module_file_size'
+    | 'revision_size'
+    | `audio_${string}`
 >;
 
 /** Finds the limit that the files of a revision exceed together. */

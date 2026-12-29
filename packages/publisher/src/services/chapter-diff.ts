@@ -2,7 +2,7 @@ import type {
     ChapterData,
     ChapterFootnote,
 } from '@helloao/tools/generation/common-types.js';
-import type { DatasetTranslationBook } from '@helloao/tools/generation/dataset.js';
+import type { DatasetCommentaryBook } from '@helloao/tools/generation/dataset.js';
 import { simplifyVerseContent } from '@helloao/tools/generation/simple.js';
 import type { z } from 'zod';
 import type { BookDiffSchema } from '../api-schemas.js';
@@ -19,14 +19,24 @@ interface Item {
     /** What isn't in the text, such as which words are poetry. */
     format: string;
 }
+/** Both translations and commentaries can be compared like this. */
+export interface ComparableBook {
+    id: string;
+    chapters: {
+        chapter: ChapterData & { introduction?: string | undefined };
+        thisChapterAudioLinks: Record<string, string>;
+        thisChapterAudioTimings: Record<string, number[]>;
+    }[];
+}
+
 /** The details are only for texts of authors (see text-diff.ts). */
 type TextType = Exclude<DifferenceType, 'audio' | 'details'>;
 type Items = Record<TextType, Item[]>;
 
 /** Finds what is different in each chapter of a book. */
 export function diffChapters(
-    before: DatasetTranslationBook,
-    after: DatasetTranslationBook
+    before: ComparableBook,
+    after: ComparableBook
 ): ChapterDiff[] {
     const old = chaptersOf(before);
     const current = chaptersOf(after);
@@ -53,10 +63,10 @@ export function diffChapters(
     });
 }
 
-type Chapter = DatasetTranslationBook['chapters'][number];
+type Chapter = ComparableBook['chapters'][number];
 type Readers = Map<string, { text: string; content: string }>;
 
-const chaptersOf = (book: DatasetTranslationBook) =>
+const chaptersOf = (book: ComparableBook) =>
     new Map(
         book.chapters.map((c) => [
             c.chapter.number,
@@ -117,7 +127,10 @@ function diffAudio(
 const isReformattedText = ({ type, after }: Difference) =>
     type === 'formatting' && after !== null;
 
-function diffChapter(before: ChapterData, after: ChapterData): Difference[] {
+function diffChapter(
+    before: Chapter['chapter'],
+    after: Chapter['chapter']
+): Difference[] {
     const old = itemsOf(before);
     const current = itemsOf(after);
     const all = (Object.keys(current) as TextType[]).flatMap((type) =>
@@ -136,7 +149,7 @@ function diffChapter(before: ChapterData, after: ChapterData): Difference[] {
                 isReformattedText(d) ||
                 !shown.has(d.verse)
         )
-        .sort((a, b) => (a.verse ?? Infinity) - (b.verse ?? Infinity) || 0);
+        .sort((a, b) => placeOf(a) - placeOf(b) || 0);
     return differences.length > 0
         ? differences
         : // Such as a footnote that is at another word of the same verse.
@@ -163,8 +176,19 @@ export function describeVerse(
     return { text, format: JSON.stringify([wordsOfJesus, poem, paragraphs]) };
 }
 
-function itemsOf({ content, footnotes }: ChapterData): Items {
+/** Introductions come first, and what isn't in front of a verse comes last. */
+const placeOf = ({ type, verse }: Difference) =>
+    type === 'introduction' ? 0 : (verse ?? Infinity);
+
+function itemsOf({
+    content,
+    footnotes,
+    introduction,
+}: Chapter['chapter']): Items {
     const items: Items = {
+        introduction: introduction
+            ? [{ verse: null, text: introduction, format: '' }]
+            : [],
         subtitle: [],
         heading: [],
         verse: [],
@@ -291,3 +315,74 @@ function withoutCommon(before: Item[], after: Item[]): [Item[], Item[]] {
     };
     return [remove(before, after), remove(after, before)];
 }
+
+const MAX_LENGTH = 2000;
+/** How much of what is the same is left around a change. */
+const CONTEXT = 200;
+
+/**
+ * Leaves only what is around a change. The notes on one verse can be longer than a whole book of the Bible, so nobody
+ * would find a changed word in them.
+ */
+export function shorten(before: string, after: string): [string, string] {
+    if (Math.max(before.length, after.length) <= MAX_LENGTH) {
+        return [before, after];
+    }
+    const length = Math.min(before.length, after.length);
+    let start = 0;
+    while (start < length && before[start] === after[start]) {
+        start++;
+    }
+    let end = 0;
+    while (end < length - start && before.at(-1 - end) === after.at(-1 - end)) {
+        end++;
+    }
+    const from = Math.max(0, start - CONTEXT);
+    const cut = (text: string) => {
+        const to = Math.min(
+            text.length - Math.max(0, end - CONTEXT),
+            from + MAX_LENGTH
+        );
+        return `${from > 0 ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}`;
+    };
+    return [cut(before), cut(after)];
+}
+
+/** Makes a book of a commentary comparable. */
+export const toComparable = ({
+    id,
+    chapters,
+}: DatasetCommentaryBook): ComparableBook => ({
+    id,
+    chapters: chapters.map(
+        ({
+            chapter,
+            thisChapterAudioLinks = {},
+            thisChapterAudioTimings = {},
+        }) => ({
+            chapter: { ...chapter, footnotes: [] },
+            thisChapterAudioLinks,
+            thisChapterAudioTimings,
+        })
+    ),
+});
+
+/** Compares two versions of a book of a commentary. */
+export const diffCommentaryChapters = (
+    before: DatasetCommentaryBook,
+    after: DatasetCommentaryBook
+): ChapterDiff[] =>
+    diffChapters(toComparable(before), toComparable(after)).map((chapter) => ({
+        ...chapter,
+        differences: chapter.differences.map((difference) => {
+            const [a, b] = shorten(
+                difference.before ?? '',
+                difference.after ?? ''
+            );
+            return {
+                ...difference,
+                before: difference.before === null ? null : a,
+                after: difference.after === null ? null : b,
+            };
+        }),
+    }));

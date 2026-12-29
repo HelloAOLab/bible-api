@@ -108,15 +108,34 @@ const FILE_CHANGES = [
     ['delete', '/v1/revisions/{revisionId}/files/{path}'],
     ['post', '/v1/revisions/{revisionId}/import-url'],
 ];
-const isSource = (path: string) =>
-    path !== METADATA.translation &&
-    !isAudioPath(path) &&
-    /\.(usfm|usx|codex|json)$/i.test(path);
+const SOURCES = {
+    translation: /\.(usfm|usx|codex|json)$/i,
+    commentary: /\.(csv|xml)$|^mods\.d\/[^/]+\.conf$/i,
+} as const;
+const isSource = (kind: keyof typeof SOURCES, path: string) =>
+    path !== METADATA[kind] && !isAudioPath(path) && SOURCES[kind].test(path);
+
+/** What people can add, and what to say about it. */
+const UPLOADS = {
+    translation: {
+        accept: '.usfm,.sfm,.usx,.codex,.json,.zip',
+        hint: 'USFM, USX or Codex files, or a zip of them. Files with the same name are replaced.',
+    },
+    commentary: {
+        accept: '.csv,.xml,.json,.zip',
+        hint: 'CSV files, XML files of Tyndale’s open resources, or the zip of a SWORD module, such as from CrossWire. Files with the same name are replaced.',
+    },
+    author: {
+        accept: '.zip',
+        hint: 'If you have many texts, you can add them all at once: an author.json, and a folder for each text with a text.json, “1.txt”, “2.txt” and so on. Otherwise, go on below. Files with the same name are replaced.',
+    },
+} as const;
 
 /** Changes a revision that wasn't submitted yet. */
 function Editor({ details: { revision, files } }: { details: Details }) {
     const { id: revisionId, resourceId, kind } = revision;
     const isAuthor = kind === 'author';
+    const bible = kind === 'commentary' ? kind : 'translation';
     const metadataPath = METADATA[kind];
     /** The files whose forms have changes that weren't saved. */
     const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
@@ -180,8 +199,10 @@ function Editor({ details: { revision, files } }: { details: Details }) {
             ? 'Fill in and save the details first.'
             : isAuthor
               ? findMissingText(texts)
-              : !files.some((f) => isSource(f.path))
-                ? 'Add the files of the books first.'
+              : !files.some((f) => isSource(bible, f.path))
+                ? bible === 'commentary'
+                    ? 'Add the files with the notes first.'
+                    : 'Add the files of the books first.'
                 : null;
 
     const check = () => {
@@ -207,7 +228,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
             <Section title={isAuthor ? '1. Files (optional)' : '1. Files'}>
                 <Files
                     revisionId={revisionId}
-                    isAuthor={isAuthor}
+                    kind={isAuthor ? 'author' : bible}
                     files={files.filter((f) => !isAudioPath(f.path))}
                     onAdded={(paths) => {
                         setUploads(
@@ -232,6 +253,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                     revisionId={revisionId}
                     resourceId={resourceId}
                     path={metadataPath}
+                    kind={bible}
                     exists={hasMetadata}
                     onUnsaved={onUnsavedMetadata}
                 />
@@ -359,12 +381,14 @@ function Metadata({
     revisionId,
     resourceId,
     path,
+    kind,
     exists,
     onUnsaved,
 }: {
     revisionId: string;
     resourceId: string;
     path: string;
+    kind: keyof typeof SOURCES;
     exists: boolean;
     onUnsaved: (unsaved: boolean) => void;
 }) {
@@ -392,6 +416,7 @@ function Metadata({
                         />
                     ) : (
                         <MetadataForm
+                            kind={kind}
                             resourceId={resourceId}
                             metadata={metadata ?? {}}
                             onUnsaved={onUnsaved}
@@ -408,15 +433,16 @@ const fileColumns = columnsFor<Schemas['RevisionFile']>();
 
 function Files({
     revisionId,
-    isAuthor,
+    kind,
     files,
     onAdded,
 }: {
     revisionId: string;
-    isAuthor: boolean;
+    kind: keyof typeof UPLOADS;
     files: Schemas['RevisionFile'][];
     onAdded: (paths: string[]) => void;
 }) {
+    const isAuthor = kind === 'author';
     const id = useId();
     const [progress, setProgress] = useState<{
         sent: number;
@@ -498,9 +524,7 @@ function Files({
                     className="bg-background"
                     type="file"
                     multiple
-                    accept={
-                        isAuthor ? '.zip' : '.usfm,.sfm,.usx,.codex,.json,.zip'
-                    }
+                    accept={UPLOADS[kind].accept}
                     aria-describedby={`${id}-hint`}
                     onChange={(e) => {
                         add(e.target.files);
@@ -509,9 +533,7 @@ function Files({
                     }}
                 />
                 <FieldDescription id={`${id}-hint`}>
-                    {isAuthor
-                        ? 'If you have many texts, you can add them all at once: an author.json, and a folder for each text with a text.json, “1.txt”, “2.txt” and so on. Otherwise, go on below. Files with the same name are replaced.'
-                        : 'USFM, USX or Codex files, or a zip of them. Files with the same name are replaced.'}
+                    {UPLOADS[kind].hint}
                 </FieldDescription>
                 {isAuthor && (
                     <>

@@ -149,6 +149,14 @@ export interface ApiOutput {
     commentaryBookChapters: ApiCommentaryBookChapter[];
 
     /**
+     * The list of audio timings for commentary chapters.
+     * Omitted if none of the commentaries have any.
+     * This maps to the following endpoint:
+     * - /api/c/:commentaryId/:bookId/:chapterNumber.:reader.audioTimings.json
+     */
+    commentaryBookChapterAudioTimings?: ApiCommentaryBookChapterAudioTimings[];
+
+    /**
      * The complete commentary data for each commentary.
      * Omitted unless complete commentary generation is enabled.
      * This maps to the /api/c/:commentaryId/complete.json endpoint.
@@ -3224,6 +3232,61 @@ export const ApiCommentaryBookChapterSchema =
             description:
                 'The API link to the simplified version of this chapter. Relative to the API origin. Omitted if simplified chapters are not available.',
         }),
+
+        /**
+         * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+         */
+        thisChapterAudioTimings: z
+            .record(z.string(), z.string())
+            .optional()
+            .meta({
+                description:
+                    "The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.",
+            }),
+
+        /**
+         * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+         */
+        nextChapterAudioLinks: z
+            .record(z.string(), z.string())
+            .optional()
+            .meta({
+                description:
+                    "The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.",
+            }),
+
+        /**
+         * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+         */
+        nextChapterAudioTimings: z
+            .record(z.string(), z.string())
+            .optional()
+            .meta({
+                description:
+                    "The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.",
+            }),
+
+        /**
+         * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+         */
+        previousChapterAudioLinks: z
+            .record(z.string(), z.string())
+            .optional()
+            .meta({
+                description:
+                    "The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.",
+            }),
+
+        /**
+         * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+         */
+        previousChapterAudioTimings: z
+            .record(z.string(), z.string())
+            .optional()
+            .meta({
+                description:
+                    "The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.",
+            }),
     }).meta({
         id: 'ApiCommentaryBookChapter',
         description:
@@ -3232,6 +3295,110 @@ export const ApiCommentaryBookChapterSchema =
 
 export type ApiCommentaryBookChapter = z.infer<
     typeof ApiCommentaryBookChapterSchema
+>;
+
+/**
+ * Defines a schema that contains the audio timings for a chapter of a commentary, for a specific reader.
+ */
+export const ApiCommentaryBookChapterAudioTimingsSchema = z
+    .object({
+        /**
+         * The ID of the commentary.
+         */
+        commentaryId: z.string().meta({
+            description: 'The ID of the commentary.',
+        }),
+
+        /**
+         * The ID of the book.
+         */
+        bookId: z.string().meta({
+            description: 'The ID of the book.',
+        }),
+
+        /**
+         * The number of the chapter.
+         */
+        chapterNumber: z.number().meta({
+            description: 'The number of the chapter.',
+        }),
+
+        /**
+         * The reader for the chapter.
+         */
+        reader: z.string().meta({
+            description: 'The reader for the chapter.',
+        }),
+
+        /**
+         * The link to the audio for these timings.
+         */
+        audioLink: z.string().meta({
+            description: 'The link to the audio for these timings.',
+        }),
+
+        /**
+         * The link to the information for this chapter.
+         */
+        thisChapterLink: z.string().meta({
+            description: 'The link to the information for this chapter.',
+        }),
+
+        /**
+         * The link to the information for the next chapter. Null if this is the last chapter in the commentary.
+         */
+        nextChapterLink: z.string().nullable().meta({
+            description:
+                'The link to the information for the next chapter. Null if this is the last chapter in the commentary.',
+        }),
+
+        /**
+         * The link to the information for the previous chapter. Null if this is the first chapter in the commentary.
+         */
+        previousChapterLink: z.string().nullable().meta({
+            description:
+                'The link to the information for the previous chapter. Null if this is the first chapter in the commentary.',
+        }),
+
+        /**
+         * The link to this audio timings file.
+         */
+        thisChapterAudioTimingsLink: z.string().meta({
+            description: 'The link to this audio timings file.',
+        }),
+
+        /**
+         * The link to the timings for the next chapter. Null if it has none by this reader.
+         */
+        nextChapterAudioTimingsLink: z.string().nullable().meta({
+            description:
+                'The link to the timings for the next chapter. Null if it has none by this reader.',
+        }),
+
+        /**
+         * The link to the timings for the previous chapter. Null if it has none by this reader.
+         */
+        previousChapterAudioTimingsLink: z.string().nullable().meta({
+            description:
+                'The link to the timings for the previous chapter. Null if it has none by this reader.',
+        }),
+
+        /**
+         * The times in seconds at which the comments on each verse start, in the order of the verses in the chapter.
+         */
+        verses: z.array(z.number()).meta({
+            description:
+                'The times in seconds at which the comments on each verse start, in the order of the verses in the chapter.',
+        }),
+    })
+    .meta({
+        id: 'ApiCommentaryBookChapterAudioTimings',
+        description:
+            'Defines a schema that contains the audio timings for a chapter of a commentary, for a specific reader.',
+    });
+
+export type ApiCommentaryBookChapterAudioTimings = z.infer<
+    typeof ApiCommentaryBookChapterAudioTimingsSchema
 >;
 
 /**
@@ -4375,6 +4542,10 @@ export function generateApiForDataset(
         };
 
         let commentaryChapters: ApiCommentaryBookChapter[] = [];
+        const rawCommentaryAudioTimings = new Map<
+            ApiCommentaryBookChapter,
+            TranslationBookChapterAudioTimings
+        >();
 
         for (let { chapters, sha256: bookHash, ...book } of books) {
             const firstChapterNumber = chapters[0]?.chapter.number ?? null;
@@ -4420,7 +4591,11 @@ export function generateApiForDataset(
                 totalNumberOfVerses: 0,
             };
 
-            for (let { chapter } of chapters) {
+            for (let {
+                chapter,
+                thisChapterAudioLinks,
+                thisChapterAudioTimings,
+            } of chapters) {
                 const apiBookChapter: ApiCommentaryBookChapter = {
                     commentary: apiCommentary,
                     book: apiBook,
@@ -4452,6 +4627,30 @@ export function generateApiForDataset(
                           )
                         : undefined,
                 };
+
+                if (thisChapterAudioLinks) {
+                    apiBookChapter.thisChapterAudioLinks =
+                        thisChapterAudioLinks;
+                }
+
+                if (thisChapterAudioTimings) {
+                    rawCommentaryAudioTimings.set(
+                        apiBookChapter,
+                        thisChapterAudioTimings
+                    );
+                    apiBookChapter.thisChapterAudioTimings = Object.fromEntries(
+                        Object.keys(thisChapterAudioTimings).map((reader) => [
+                            reader,
+                            commentaryChapterAudioTimingsApiLink(
+                                commentary.id,
+                                getBookLink(book),
+                                chapter.number,
+                                reader,
+                                apiPathPrefix
+                            ),
+                        ])
+                    );
+                }
 
                 for (let c of chapter.content) {
                     if (c.type === 'verse') {
@@ -4521,8 +4720,16 @@ export function generateApiForDataset(
                     book: commentaryChapters[i - 1].book.id,
                     chapter: commentaryChapters[i - 1].chapter.number,
                 };
-                // commentaryChapters[i].previousChapterAudioLinks =
-                //     commentaryChapters[i - 1].thisChapterAudioLinks;
+                const { thisChapterAudioLinks, thisChapterAudioTimings } =
+                    commentaryChapters[i - 1];
+                if (thisChapterAudioLinks) {
+                    commentaryChapters[i].previousChapterAudioLinks =
+                        thisChapterAudioLinks;
+                }
+                if (thisChapterAudioTimings) {
+                    commentaryChapters[i].previousChapterAudioTimings =
+                        thisChapterAudioTimings;
+                }
             }
 
             if (i < commentaryChapters.length - 1) {
@@ -4539,8 +4746,39 @@ export function generateApiForDataset(
                     book: commentaryChapters[i + 1].book.id,
                     chapter: commentaryChapters[i + 1].chapter.number,
                 };
-                // commentaryChapters[i].nextChapterAudioLinks =
-                //     commentaryChapters[i + 1].thisChapterAudioLinks;
+                const { thisChapterAudioLinks, thisChapterAudioTimings } =
+                    commentaryChapters[i + 1];
+                if (thisChapterAudioLinks) {
+                    commentaryChapters[i].nextChapterAudioLinks =
+                        thisChapterAudioLinks;
+                }
+                if (thisChapterAudioTimings) {
+                    commentaryChapters[i].nextChapterAudioTimings =
+                        thisChapterAudioTimings;
+                }
+            }
+        }
+
+        for (let [chapter, timings] of rawCommentaryAudioTimings) {
+            api.commentaryBookChapterAudioTimings ??= [];
+            for (let reader in timings) {
+                api.commentaryBookChapterAudioTimings.push({
+                    commentaryId: commentary.id,
+                    bookId: chapter.book.id,
+                    chapterNumber: chapter.chapter.number,
+                    reader,
+                    audioLink: chapter.thisChapterAudioLinks?.[reader] ?? '',
+                    thisChapterLink: chapter.thisChapterLink,
+                    nextChapterLink: chapter.nextChapterApiLink,
+                    previousChapterLink: chapter.previousChapterApiLink,
+                    thisChapterAudioTimingsLink:
+                        chapter.thisChapterAudioTimings?.[reader] ?? '',
+                    nextChapterAudioTimingsLink:
+                        chapter.nextChapterAudioTimings?.[reader] ?? null,
+                    previousChapterAudioTimingsLink:
+                        chapter.previousChapterAudioTimings?.[reader] ?? null,
+                    verses: timings[reader],
+                });
             }
         }
 
@@ -4603,6 +4841,17 @@ export function generateApiForDataset(
                 chapters,
             });
 
+            const completeAudio = (chapter: ApiCommentaryBookChapter) => {
+                // Like the complete files of translations, they have the raw audio timings rather than links to them.
+                const timings = rawCommentaryAudioTimings.get(chapter);
+                return {
+                    ...(chapter.thisChapterAudioLinks && {
+                        thisChapterAudioLinks: chapter.thisChapterAudioLinks,
+                    }),
+                    ...(timings && { thisChapterAudioTimings: timings }),
+                };
+            };
+
             const completeProfiles: ApiCommentaryCompleteProfile[] = (
                 profiles ?? []
             ).map((profile) => ({
@@ -4619,6 +4868,7 @@ export function generateApiForDataset(
                         book,
                         chapters.map((ch) => ({
                             numberOfVerses: ch.numberOfVerses,
+                            ...completeAudio(ch),
                             chapter: ch.chapter,
                         }))
                     )
@@ -4633,6 +4883,7 @@ export function generateApiForDataset(
                         book,
                         chapters.map((ch) => ({
                             numberOfVerses: ch.numberOfVerses,
+                            ...completeAudio(ch),
                             chapter: simplifyCommentaryChapter(ch.chapter),
                         }))
                     )
@@ -5623,6 +5874,10 @@ export function generateFilesForApi(api: ApiOutput): OutputFile[] {
         files.push(jsonFile(bookChapter.thisChapterLink, bookChapter));
     }
 
+    for (let timings of api.commentaryBookChapterAudioTimings ?? []) {
+        files.push(jsonFile(timings.thisChapterAudioTimingsLink, timings));
+    }
+
     if (api.availableDatasets) {
         files.push(
             jsonFile(
@@ -5936,6 +6191,38 @@ export function bookCommentaryChapterApiLink(
     return `${prefix}/api/c/${translationId}/${replaceSpacesWithUnderscores(
         commonName
     )}/${chapterNumber}.${extension}`;
+}
+
+export function commentaryChapterAudioApiLink(
+    commentaryId: string,
+    bookId: string,
+    chapterNumber: number,
+    reader: string,
+    prefix: string = ''
+) {
+    return bookCommentaryChapterApiLink(
+        commentaryId,
+        bookId,
+        chapterNumber,
+        `${reader}.mp3`,
+        prefix
+    );
+}
+
+export function commentaryChapterAudioTimingsApiLink(
+    commentaryId: string,
+    bookId: string,
+    chapterNumber: number,
+    reader: string,
+    prefix: string = ''
+) {
+    return bookCommentaryChapterApiLink(
+        commentaryId,
+        bookId,
+        chapterNumber,
+        `${reader}.audioTimings.json`,
+        prefix
+    );
 }
 
 export function bookChapterAudioApiLink(

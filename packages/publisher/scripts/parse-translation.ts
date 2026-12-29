@@ -8,7 +8,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { bookOrderMap } from '@helloao/tools/generation/book-order.js';
 import { hashContent } from '../src/imports/content-hash.js';
-import { checkMetadata } from '../src/imports/metadata-schema.js';
+import {
+    checkMetadata,
+    TranslationMetadataSchema,
+} from '../src/imports/metadata-schema.js';
 import { parseSource } from '../src/imports/parse-source.js';
 
 const order = (id: string) => bookOrderMap.get(id) ?? 0;
@@ -17,7 +20,11 @@ function readMetadata(folder: string) {
     const fields = JSON.parse(
         readFileSync(join(folder, 'metadata.json'), 'utf-8')
     ) as Record<string, unknown>;
-    const { metadata } = checkMetadata(fields, String(fields.id));
+    const { metadata } = checkMetadata(
+        fields,
+        String(fields.id),
+        TranslationMetadataSchema
+    );
     if (!metadata) {
         throw new Error(`The metadata of ${folder} is not valid`);
     }

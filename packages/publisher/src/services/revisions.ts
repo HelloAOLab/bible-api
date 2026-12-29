@@ -155,9 +155,8 @@ export async function createRevision(
     });
 }
 
-/** The other kinds are only published by the CLI. */
-export const canUpload = (kind: ResourceKey['kind']) =>
-    kind === 'translation' || kind === 'author';
+/** Datasets are only published by the CLI. */
+export const canUpload = (kind: ResourceKey['kind']) => kind !== 'dataset';
 
 /** Creates a revision as a part of a larger change, and locks its resource. */
 export async function insertRevision(
@@ -682,6 +681,11 @@ export async function submitRevision(
 export async function supersedeRevisions(tx: Transaction, key: ResourceKey) {
     await tx
         .update(revisions)
-        .set({ state: 'superseded', contentSha256: null, parsedBooks: null })
+        .set({
+            state: 'superseded',
+            contentSha256: null,
+            parsedBooks: null,
+            parsedProfiles: null,
+        })
         .where(and(ofResource(key), isNotNull(revisions.parsedBooks)));
 }

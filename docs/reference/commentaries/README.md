@@ -190,7 +190,7 @@ export interface Commentary {
 
 Gets the list of books that are available for the given commentary.
 
--   `commentary` the ID of the commentary (e.g. `adam-clarke`).
+- `commentary` the ID of the commentary (e.g. `adam-clarke`).
 
 ### Code Example
 
@@ -353,9 +353,9 @@ interface CommentaryBook {
 
 Gets the content of a single chapter for a given book and commentary.
 
--   `commentary` the ID of the commentary (e.g. `adam-clarke`).
--   `book` is the ID of the book (e.g. `GEN` for Genesis).
--   `chapter` is the numerical chapter number (e.g. `1` for the first chapter).
+- `commentary` the ID of the commentary (e.g. `adam-clarke`).
+- `book` is the ID of the book (e.g. `GEN` for Genesis).
+- `chapter` is the numerical chapter number (e.g. `1` for the first chapter).
 
 A simplified version of this endpoint is available at `https://bible.helloao.org/api/c/{commentary}/{book}/{chapter}.simple.json`. It works the same way as [the simplified chapter endpoint for translations](../translations/simplified.md#get-a-simplified-chapter-from-a-translation): the content of each verse is a single string, and the chapter keeps its optional `introduction`. Every regular commentary chapter includes a `simpleChapterApiLink` that points at it.
 
@@ -416,6 +416,30 @@ export interface CommentaryBookChapter {
      * Null if this is the first chapter in the commentary.
      */
     previousChapterApiLink: string | null;
+
+    /**
+     * The links to recordings of the chapter, by the ID of the reader.
+     * Omitted if the chapter has no audio, like the other fields for audio.
+     */
+    thisChapterAudioLinks?: { [reader: string]: string };
+
+    /**
+     * The API links to the audio timings of the chapter, by the ID of the reader.
+     * See "Get the Audio Timings for a Chapter" below.
+     */
+    thisChapterAudioTimings?: { [reader: string]: string };
+
+    /**
+     * The same for the next chapter.
+     */
+    nextChapterAudioLinks?: { [reader: string]: string };
+    nextChapterAudioTimings?: { [reader: string]: string };
+
+    /**
+     * The same for the previous chapter.
+     */
+    previousChapterAudioLinks?: { [reader: string]: string };
+    previousChapterAudioTimings?: { [reader: string]: string };
 
     /**
      * The number of verses that the chapter contains.
@@ -498,6 +522,19 @@ interface CommentaryChapterData {
 }
 ```
 
+## Get the Audio Timings for a Chapter
+
+`GET https://bible.helloao.org/api/c/{commentary}/{book}/{chapter}.{reader}.audioTimings.json`
+
+Gets when the comments on each verse start in one reader's recording of a chapter. It works the same way as [the audio timings of translations](../translations/standard.md#get-the-audio-timings-for-a-chapter), with a `commentary` in place of the `translation`.
+
+Most commentaries have no audio. A chapter that has timings links to them in its `thisChapterAudioTimings`.
+
+- `commentary` the ID of the commentary.
+- `book` is the ID of the book (e.g. `GEN` for Genesis).
+- `chapter` is the numerical chapter number (e.g. `1` for the first chapter).
+- `reader` is the ID of the reader.
+
 ## List Profiles in a Commentary
 
 `GET https://bible.helloao.org/api/c/{commentary}/profiles.json`
@@ -508,7 +545,7 @@ Profiles are overviews of people or people groups.
 
 Currently, only `tyndale` has any profiles.
 
--   `commentary` the ID of the commentary (e.g. `tyndale`).
+- `commentary` the ID of the commentary (e.g. `tyndale`).
 
 ### Code Example
 
@@ -667,8 +704,8 @@ interface CommentaryProfile {
 
 Gets a profile from a commentary.
 
--   `commentary` the ID of the commentary (e.g. `tyndale`).
--   `profile` the ID of the profile (e.g. `aaron`).
+- `commentary` the ID of the commentary (e.g. `tyndale`).
+- `profile` the ID of the profile (e.g. `aaron`).
 
 ### Code Example
 
@@ -766,7 +803,7 @@ export interface CommentaryProfileContent {
 
 Gets the content of an entire commentary in one file: every book, every chapter, and every profile.
 
--   `commentary` is the ID of the commentary (e.g. `tyndale`).
+- `commentary` is the ID of the commentary (e.g. `tyndale`).
 
 A version that uses the simplified chapter format is available at `https://bible.helloao.org/api/c/{commentary}/complete.simple.json`. Its chapters are the same as the ones from [the simplified chapter endpoint](#get-a-chapter-from-a-commentary).
 
@@ -894,6 +931,18 @@ export interface CommentaryCompleteChapter {
      * In complete.simple.json, this uses the simplified chapter format.
      */
     chapter: CommentaryChapterData;
+
+    /**
+     * The links to recordings of the chapter, by the ID of the reader.
+     * Omitted if the chapter has no audio.
+     */
+    thisChapterAudioLinks?: { [reader: string]: string };
+
+    /**
+     * When the comments on each verse start (in seconds), by the ID of the reader.
+     * These are the timings themselves instead of links. Omitted if the chapter has none.
+     */
+    thisChapterAudioTimings?: { [reader: string]: number[] };
 }
 
 /**

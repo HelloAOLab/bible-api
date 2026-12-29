@@ -177,6 +177,7 @@ export function hashTranslation(
 
 /**
  * Hashes a commentary's chapter.
+ * The audio lists contain [reader, value] pairs that are sorted by reader.
  */
 export function hashCommentaryChapter(
     commentaryId: string,
@@ -185,15 +186,22 @@ export function hashCommentaryChapter(
         readonly number: number;
         readonly introduction?: string | null | undefined;
         readonly json: string;
+        readonly audioUrls?: readonly (readonly [string, string])[];
+        readonly audioTimings?: readonly (readonly [string, string])[];
     },
     hashText: HashText = sha256Hex
 ): string {
+    const { audioUrls = [], audioTimings = [] } = chapter;
     return hashValues(hashText, [
         commentaryId,
         bookId,
         chapter.number,
         chapter.introduction,
         chapter.json,
+        // Most commentaries have no audio, and their hashes were made before there could be any.
+        ...(audioUrls.length + audioTimings.length > 0
+            ? [audioUrls, audioTimings]
+            : []),
     ]);
 }
 
@@ -516,7 +524,22 @@ function prepareCommentaryBook(
     book: PublishableCommentaryBook,
     hashText: HashText
 ): PublishableCommentaryBook & { sha256: string } {
-    const chapters = sortChapters(book.chapters);
+    const chapters = sortChapters(book.chapters).map(
+        (chapter): CommentaryBookChapter => {
+            const links = sortReaders(chapter.thisChapterAudioLinks);
+            const timings = sortReaders(chapter.thisChapterAudioTimings);
+            return {
+                chapter: chapter.chapter,
+                // Left out if there are none, because most commentaries have no audio.
+                ...(Object.keys(links).length > 0 && {
+                    thisChapterAudioLinks: links,
+                }),
+                ...(Object.keys(timings).length > 0 && {
+                    thisChapterAudioTimings: timings,
+                }),
+            };
+        }
+    );
     const info: CommentaryBook = {
         id: book.id,
         name: book.name,
@@ -533,6 +556,10 @@ function prepareCommentaryBook(
                 number: c.chapter.number,
                 introduction: c.chapter.introduction,
                 json: JSON.stringify(c.chapter),
+                audioUrls: Object.entries(c.thisChapterAudioLinks ?? {}),
+                audioTimings: Object.entries(
+                    c.thisChapterAudioTimings ?? {}
+                ).map(([reader, verses]) => [reader, JSON.stringify(verses)]),
             },
             hashText
         )

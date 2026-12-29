@@ -16,10 +16,10 @@ import {
 import { splitMergableFiles } from '@helloao/tools/publishing/merge.js';
 import type { CodeHashes } from '@helloao/tools/publishing/versions.js';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
-import { parseReference } from '../imports/audio.js';
 import { hashBooks, toTranslation } from '../imports/content-hash.js';
 import { loadBooks } from '../imports/parsed-files.js';
 import type { ParsedBook } from '../imports/report.js';
+import { findRecordings, withAudioLinks } from './audio-links.js';
 import {
     Build,
     buildsPrefix,
@@ -30,7 +30,6 @@ import {
     type BuildOptions,
     type BuiltBook,
     type BuiltIndex,
-    type Recording,
     type TranslationSource,
 } from './build.js';
 import { PUBLISH_OPTIONS } from './destination.js';
@@ -136,7 +135,10 @@ export class TranslationBuild extends Build {
                 id: bookId,
                 chapters,
             });
-            const recordings = this.findRecordings(outline, bookId, chapters);
+            const recordings = findRecordings(
+                chapters,
+                this.recordingPaths(outline, bookId)
+            );
             const index = outline.books.findIndex((b) => b.info.id === bookId);
             return {
                 files: files
@@ -150,65 +152,15 @@ export class TranslationBuild extends Build {
         });
     }
 
-    private recordingPath(
-        { translation }: Outline,
-        bookId: string,
-        chapter: number,
-        reader: string
-    ) {
-        return bookChapterAudioApiLink(
-            translation.id,
-            bookId,
-            chapter,
-            reader,
-            this.pathPrefix
-        );
-    }
-
-    private findRecordings(
-        outline: Outline,
-        bookId: string,
-        chapters: readonly TranslationBookChapter[]
-    ): Recording[] {
-        return chapters.flatMap(({ chapter, thisChapterAudioLinks }) =>
-            Object.entries(thisChapterAudioLinks).flatMap(([reader, link]) => {
-                const recording = parseReference(link);
-                const path = this.recordingPath(
-                    outline,
-                    bookId,
-                    chapter.number,
-                    reader
-                );
-                return recording ? [{ path, ...recording }] : [];
-            })
-        );
-    }
-
-    /** Replaces the references to recordings with where they will be. */
-    private withAudioLinks(
-        outline: Outline,
-        bookId: string,
-        chapters: TranslationBookChapter[]
-    ): TranslationBookChapter[] {
-        return chapters.map((chapter) => ({
-            ...chapter,
-            thisChapterAudioLinks: Object.fromEntries(
-                Object.entries(chapter.thisChapterAudioLinks).map(
-                    ([reader, link]) => [
-                        reader,
-                        parseReference(link)
-                            ? this.origin +
-                              this.recordingPath(
-                                  outline,
-                                  bookId,
-                                  chapter.chapter.number,
-                                  reader
-                              )
-                            : link,
-                    ]
-                )
-            ),
-        }));
+    private recordingPaths({ translation }: Outline, bookId: string) {
+        return (chapter: number, reader: string) =>
+            bookChapterAudioApiLink(
+                translation.id,
+                bookId,
+                chapter,
+                reader,
+                this.pathPrefix
+            );
     }
 
     /** Generates the files, with only the outline of all books except for one. */
@@ -224,12 +176,12 @@ export class TranslationBuild extends Build {
                         ...translation,
                         books: books.map(({ info, chapters }) => ({
                             ...info,
-                            chapters: this.withAudioLinks(
-                                outline,
-                                info.id,
+                            chapters: withAudioLinks(
                                 info.id === full?.id
                                     ? full.chapters
-                                    : toOutlineChapters(chapters)
+                                    : toOutlineChapters(chapters),
+                                this.origin,
+                                this.recordingPaths(outline, info.id)
                             ),
                         })),
                     },

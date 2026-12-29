@@ -1,5 +1,6 @@
 import type {
     DatasetAuthorText,
+    DatasetCommentaryBook,
     DatasetTranslationBook,
 } from '@helloao/tools/generation/dataset.js';
 import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
@@ -12,13 +13,25 @@ import type {
 import { revisions } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import type { RevisionId } from '../ids.js';
-import { loadBooks, loadParsedText } from '../imports/parsed-files.js';
+import {
+    loadBook as loadParsedBook,
+    loadParsedText,
+    loadProfiles,
+} from '../imports/parsed-files.js';
 import type { ReportBook } from '../imports/report.js';
 import { authorizeFor } from '../policy.js';
 import type { BuildSource } from '../publishing/build.js';
 import { getBuildSource } from '../publishing/publish.js';
 import { mapConcurrently } from '../storage/streams.js';
-import { describeVerse, diffChapters, readersOf } from './chapter-diff.js';
+import {
+    describeVerse,
+    diffChapters,
+    diffCommentaryChapters,
+    readersOf,
+    shorten,
+    toComparable,
+    type ComparableBook,
+} from './chapter-diff.js';
 import type { ServiceContext } from './context.js';
 import { findRevision, type Revision } from './revisions.js';
 import { countDifferences, diffParts } from './text-diff.js';
@@ -50,9 +63,10 @@ export async function diffRevision(
         revisionId,
         against
     );
-    const [metadata, books] = await Promise.all([
+    const [metadata, books, profiles] = await Promise.all([
         diffMetadata(before, after),
         diffBooks(ctx.staging, before, after),
+        diffProfiles(ctx.staging, before, after),
     ]);
     return {
         revisionId,
@@ -61,6 +75,7 @@ export async function diffRevision(
         liveRevisionId: resource.liveRevisionId,
         metadata,
         books: books.map(({ changedVerses, ...book }) => book),
+        profiles,
         chapters: sum(books.map((b) => b.chapters)),
         verses: sum(books.map((b) => b.verses)),
         changedVerses: books
@@ -112,9 +127,23 @@ export async function diffRevisionBook(
             chapters: diffParts(old, current),
         };
     }
+    if (after.source.kind === 'commentary') {
+        const [old, current] = await Promise.all([
+            loadBook<DatasetCommentaryBook>(ctx.staging, before, bookId),
+            loadBook<DatasetCommentaryBook>(ctx.staging, after, bookId),
+        ]);
+        return {
+            ...result,
+            change: 'changed',
+            fields: diffFields(fieldsOf(old), fieldsOf(current)).map(
+                shortenField
+            ),
+            chapters: diffCommentaryChapters(old, current),
+        };
+    }
     const [old, current] = await Promise.all([
-        loadBook(ctx.staging, before, bookId),
-        loadBook(ctx.staging, after, bookId),
+        loadBook<DatasetTranslationBook>(ctx.staging, before, bookId),
+        loadBook<DatasetTranslationBook>(ctx.staging, after, bookId),
     ]);
     return {
         ...result,
@@ -132,11 +161,24 @@ const fieldsOfText = (text: DatasetAuthorText) => ({
 });
 
 /** What people can change about a book. The hash says no more than that something is different. */
-const fieldsOf = (book: DatasetTranslationBook) => ({
+const fieldsOf = (book: DatasetTranslationBook | DatasetCommentaryBook) => ({
     ...book,
     chapters: undefined,
     sha256: undefined,
 });
+
+type FieldChange = RevisionDiff['metadata'][number];
+
+/** Introductions can be very long. */
+function shortenField({ field, before, after }: FieldChange): FieldChange {
+    if (typeof before !== 'string' || typeof after !== 'string') {
+        const cut = (value: unknown) =>
+            typeof value === 'string' ? shorten('', value)[1] : value;
+        return { field, before: cut(before), after: cut(after) };
+    }
+    const [a, b] = shorten(before, after);
+    return { field, before: a, after: b };
+}
 
 const describeBase = (side: Side | null): RevisionDiff['base'] =>
     side && { revisionId: side.revision.id, number: side.revision.number };
@@ -256,8 +298,8 @@ async function diffBooks(
                                 await loadText(staging, after, id)
                             )
                           : diffContents(
-                                await loadBook(staging, before, id),
-                                await loadBook(staging, after, id)
+                                await loadComparable(staging, before, id),
+                                await loadComparable(staging, after, id)
                             )),
                   }
                 : {
@@ -291,18 +333,61 @@ const sum = (all: Counts[]): Counts =>
         count()
     );
 
-async function loadBook(
-    staging: R2Bucket,
-    { source }: Side,
-    id: string
-): Promise<DatasetTranslationBook> {
+async function loadBook<
+    T extends DatasetTranslationBook | DatasetCommentaryBook,
+>(staging: R2Bucket, { source }: Side, id: string): Promise<T> {
     const key = source.parsedBooks.find((b) => b.bookId === id)?.key;
-    const book =
-        key && (await loadBooks(staging, key)).find((b) => b.id === id);
-    if (!book) {
+    if (!key) {
         throw new Error(`There is no parsed ${id} of ${source.revisionId}`);
     }
-    return book;
+    return await loadParsedBook<T>(staging, key, id);
+}
+
+const loadComparable = async (
+    staging: R2Bucket,
+    side: Side,
+    id: string
+): Promise<ComparableBook> =>
+    side.source.kind === 'commentary'
+        ? toComparable(await loadBook<DatasetCommentaryBook>(staging, side, id))
+        : await loadBook<DatasetTranslationBook>(staging, side, id);
+
+/** Finds the profiles of a commentary that are different. */
+async function diffProfiles(
+    staging: R2Bucket,
+    before: Side | null,
+    after: Side
+): Promise<RevisionDiff['profiles']> {
+    const [old, current] = await Promise.all(
+        [before, after].map(async (side) => {
+            const key =
+                side?.source.kind === 'commentary'
+                    ? side.source.parsedProfiles
+                    : null;
+            const profiles = key ? await loadProfiles(staging, key) : [];
+            return new Map(profiles.map((p) => [p.id, p]));
+        })
+    );
+    return [...new Set([...(current?.keys() ?? []), ...(old?.keys() ?? [])])]
+        .sort()
+        .flatMap((id) => {
+            const a = old?.get(id);
+            const b = current?.get(id);
+            const { subject = id } = b ?? a ?? {};
+            return JSON.stringify(a) === JSON.stringify(b)
+                ? []
+                : [
+                      {
+                          id,
+                          subject,
+                          change: (a && b
+                              ? 'changed'
+                              : b
+                                ? 'added'
+                                : 'removed'),
+                      },
+                  ];
+        });
 }
 
 async function loadText(
@@ -319,8 +404,8 @@ async function loadText(
 
 /** Compares two versions of a book. Headings, footnotes and audio only count as a change of their chapter. */
 export function diffContents(
-    before: DatasetTranslationBook,
-    after: DatasetTranslationBook
+    before: ComparableBook,
+    after: ComparableBook
 ): Pick<BookDiff, 'chapters' | 'verses' | 'changedVerses'> {
     const chapters = compare(chaptersOf(before), chaptersOf(after));
     const changed = new Set(chapters.changes);
@@ -332,7 +417,7 @@ export function diffContents(
     };
 }
 
-const chaptersOf = (book: DatasetTranslationBook) =>
+const chaptersOf = (book: ComparableBook) =>
     new Map(
         book.chapters.map((c) => [
             String(c.chapter.number),
@@ -340,10 +425,7 @@ const chaptersOf = (book: DatasetTranslationBook) =>
         ])
     );
 
-const versesOf = (
-    book: DatasetTranslationBook,
-    chapters: ReadonlySet<string>
-) =>
+const versesOf = (book: ComparableBook, chapters: ReadonlySet<string>) =>
     new Map(
         book.chapters
             .filter(({ chapter }) => chapters.has(String(chapter.number)))

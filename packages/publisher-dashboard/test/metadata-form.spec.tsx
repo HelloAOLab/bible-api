@@ -33,7 +33,12 @@ afterEach(cleanup);
 function renderForm(metadata: Record<string, unknown>) {
     const onSave = vi.fn(() => Promise.resolve());
     render(
-        <MetadataForm resourceId={ID} metadata={metadata} onSave={onSave} />
+        <MetadataForm
+            kind="translation"
+            resourceId={ID}
+            metadata={metadata}
+            onSave={onSave}
+        />
     );
     const save = () =>
         userEvent.click(screen.getByRole('button', { name: 'Save details' }));
@@ -141,5 +146,24 @@ it('keeps a license that is none of the common ones', async () => {
     await save();
     await waitFor(() => {
         expect(onSave).toHaveBeenCalledWith({ ...VALID, license });
+    });
+});
+
+it('has the fields of a commentary', async () => {
+    const { shortName, ...rest } = { ...VALID, id: 'test-notes' };
+    const metadata = { ...rest, licenseNotes: 'From a library' };
+    const onSave = vi.fn(() => Promise.resolve());
+    render(
+        <MetadataForm
+            kind="commentary"
+            resourceId="test-notes"
+            metadata={{ ...metadata, shortName }}
+            onSave={onSave}
+        />
+    );
+    expect(screen.queryByLabelText('Short name')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith(metadata);
     });
 });

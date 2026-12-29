@@ -1,8 +1,11 @@
 import type {
     DatasetAuthorText,
+    DatasetCommentaryBook,
+    DatasetCommentaryProfile,
     DatasetTranslationBook,
 } from '@helloao/tools/generation/dataset.js';
 import type { ResourceId, Sha256 } from '../ids.js';
+import { mapConcurrently } from '../storage/streams.js';
 import { deleteObjects } from '../storage/uploads.js';
 import type { TranslationMetadata } from './metadata.js';
 import type { FileResult } from './report.js';
@@ -77,12 +80,71 @@ async function saveCompressed(bucket: R2Bucket, key: string, value: unknown) {
 export const withAudioKey = (key: string, bookId: string, audioHash: string) =>
     `${key}.audio/${bookId}/${audioHash}`;
 
-/** The key of the parsed file that audio was added to, or the same one if it has none. */
-export const withoutAudio = (key: string) => key.replace(/\.audio\/.*$/, '');
+/** The key of the parsed file that a book was made from, or the same one if it's in that file. */
+export const parsedFileOf = (key: string) =>
+    key.replace(/\.(audio|books|profiles)(\/.*)?$/, '');
+
+// The books of a file of a commentary are kept one by one, because a file can have all of them. What is made from
+// several files is next to the first one.
+
+export const bookKey = (key: string, bookId: string) =>
+    `${key}.books/${bookId}`;
+export const profilesKey = (key: string) => `${key}.profiles`;
+
+/** Keeps everything that a file of a commentary has. */
+export async function saveCommentary(
+    bucket: R2Bucket,
+    key: string,
+    {
+        books,
+        profiles,
+    }: {
+        books: readonly DatasetCommentaryBook[];
+        profiles: readonly DatasetCommentaryProfile[];
+    },
+    result: FileResult
+) {
+    await mapConcurrently(books, 4, async (book) => {
+        await saveBook(bucket, bookKey(key, book.id), book);
+    });
+    if (profiles.length > 0) {
+        await saveProfiles(bucket, profilesKey(key), profiles);
+    }
+    // Last, because its existence means that the others are there.
+    await bucket.put(resultKey(key), JSON.stringify(result));
+}
+
+/** Books are in lists, like the ones of the files of translations. */
+export const saveBook = (
+    bucket: R2Bucket,
+    key: string,
+    book: DatasetCommentaryBook
+) => saveCompressed(bucket, key, [book]);
+
+export const saveProfiles = (
+    bucket: R2Bucket,
+    key: string,
+    profiles: readonly DatasetCommentaryProfile[]
+) => saveCompressed(bucket, key, profiles);
+
+export const loadProfiles = (bucket: R2Bucket, key: string) =>
+    loadCompressed<DatasetCommentaryProfile[]>(bucket, key);
 
 /** Reads the books of a parsed file. */
 export const loadBooks = (bucket: R2Bucket, key: string) =>
     loadCompressed<DatasetTranslationBook[]>(bucket, key);
+
+/** Reads one book of a parsed file. */
+export async function loadBook<
+    T extends DatasetTranslationBook | DatasetCommentaryBook,
+>(bucket: R2Bucket, key: string, bookId: string): Promise<T> {
+    const books = await loadCompressed<T[]>(bucket, key);
+    const book = books.find((b) => b.id === bookId);
+    if (!book) {
+        throw new Error(`There is no ${bookId} in ${key}`);
+    }
+    return book;
+}
 
 /** Reads a parsed text of an author. */
 export const loadParsedText = (bucket: R2Bucket, key: string) =>
@@ -107,11 +169,11 @@ export const parsedTextKey = (
     processorVersion: string
 ) => `${parsedPrefix(sha256)}${processorVersion}/${authorId}/${filesHash}/text`;
 
-/** Deletes the texts of an author that were parsed from a file, except for the ones that are used. */
-export async function deleteParsedTextsOf(
+/** Deletes what was made from a file for an author or a commentary, except for what is used. */
+export async function deleteParsedOf(
     bucket: R2Bucket,
     sha256: Sha256,
-    authorId: ResourceId,
+    resourceId: ResourceId,
     used: ReadonlySet<string>
 ) {
     let cursor: string | undefined;
@@ -126,7 +188,7 @@ export async function deleteParsedTextsOf(
                 .map((o) => o.key)
                 .filter(
                     (key) =>
-                        key.split('/')[3] === authorId &&
+                        key.split('/')[3] === resourceId &&
                         !used.has(key.replace(/\.result\.json$/, ''))
                 )
         );

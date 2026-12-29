@@ -18,6 +18,7 @@ import {
     type Tone,
 } from '../components/page.js';
 import { useMe } from '../components/shell.js';
+import { WORDS } from '../lib/words.js';
 import { columnsFor, DataTable } from '../components/table.js';
 import {
     adjustTargets,
@@ -198,7 +199,14 @@ export function withoutUndefined<T extends object>(
 }
 
 /** What people can make here. */
-export type NewKind = 'translation' | 'author';
+export type NewKind = 'translation' | 'commentary' | 'author';
+
+const ID_HINTS = {
+    translation:
+        'the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”',
+    commentary: 'small letters, digits and dashes, such as “matthew-henry”',
+    author: 'the name of the author, such as “charles-spurgeon”',
+} as const satisfies Record<NewKind, string>;
 
 export function NewResourceLinks({ group }: { group?: string }) {
     const search = group === undefined ? {} : { group };
@@ -206,6 +214,12 @@ export function NewResourceLinks({ group }: { group?: string }) {
         <Buttons>
             <ButtonLink look="main" to="/resources/new" search={search}>
                 New translation
+            </ButtonLink>
+            <ButtonLink
+                to="/resources/new"
+                search={{ ...search, kind: 'commentary' }}
+            >
+                New commentary
             </ButtonLink>
             <ButtonLink
                 to="/resources/new"
@@ -305,8 +319,8 @@ export function NewResourcePage({
             <Notice>
                 <p>
                     Everything in the Free Use Bible API can be used by anyone.
-                    Only add {kind === 'author' ? 'texts' : 'translations'} that
-                    you are allowed to publish.
+                    Only add {kind === 'author' ? 'texts' : WORDS[kind].plural}{' '}
+                    that you are allowed to publish.
                 </p>
                 {kind === 'author' && (
                     <p>
@@ -332,7 +346,7 @@ export function NewResourcePage({
                                     {(field) => (
                                         <field.TextField
                                             label="ID"
-                                            hint={`It becomes part of the address in the API, and can’t be changed after publishing. Use ${kind === 'author' ? 'the name of the author, such as “charles-spurgeon”' : 'the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”'}.`}
+                                            hint={`It becomes part of the address in the API, and can’t be changed after publishing. Use ${ID_HINTS[kind]}.`}
                                         />
                                     )}
                                 </form.AppField>

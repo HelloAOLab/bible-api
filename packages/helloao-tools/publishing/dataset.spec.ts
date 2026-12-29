@@ -4,7 +4,10 @@ import type {
     DatasetOutput,
     DatasetTranslation,
 } from '../generation/dataset.js';
-import { prepareDatasetForPublishing } from './dataset.js';
+import {
+    hashCommentaryChapter,
+    prepareDatasetForPublishing,
+} from './dataset.js';
 
 function chapter(number: number, text: string) {
     return {
@@ -233,5 +236,97 @@ describe('authors', () => {
                 authors,
             })
         ).toEqual({ translations: [], commentaries: [], authors });
+    });
+});
+
+describe('hashCommentaryChapter()', () => {
+    const chapter = { number: 1, introduction: 'Intro', json: '{}' };
+
+    it('should not depend on audio unless there is some', () => {
+        // The hash that chapters had before they could have audio.
+        const before = createHash('sha256')
+            .update('"test"\n"GEN"\n1\n"Intro"\n"{}"\n')
+            .digest('hex');
+        expect(hashCommentaryChapter('test', 'GEN', chapter)).toBe(before);
+        expect(
+            hashCommentaryChapter('test', 'GEN', {
+                ...chapter,
+                audioUrls: [],
+                audioTimings: [],
+            })
+        ).toBe(before);
+        expect(
+            new Set([
+                before,
+                hashCommentaryChapter('test', 'GEN', {
+                    ...chapter,
+                    audioUrls: [['hays', 'https://a']],
+                }),
+                hashCommentaryChapter('test', 'GEN', {
+                    ...chapter,
+                    audioTimings: [['hays', '[1]']],
+                }),
+            ]).size
+        ).toBe(3);
+    });
+});
+
+describe('the audio of commentaries', () => {
+    const prepareChapter = (audio: object) =>
+        prepareDatasetForPublishing({
+            translations: [],
+            commentaries: [
+                {
+                    id: 'test',
+                    name: 'Test',
+                    website: 'https://example.com',
+                    licenseUrl: 'https://example.com/license',
+                    englishName: 'Test',
+                    language: 'eng',
+                    textDirection: 'ltr',
+                    profiles: [],
+                    books: [
+                        {
+                            id: 'GEN',
+                            name: 'Genesis',
+                            commonName: 'Genesis',
+                            order: 1,
+                            chapters: [
+                                {
+                                    chapter: { number: 1, content: [] },
+                                    ...audio,
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        }).commentaries[0]!;
+
+    it('should be left out if there is none', () => {
+        const none = prepareChapter({});
+        expect(none.books[0]!.chapters[0]).toEqual({
+            chapter: { number: 1, content: [] },
+        });
+        expect(
+            prepareChapter({
+                thisChapterAudioLinks: {},
+                thisChapterAudioTimings: {},
+            })
+        ).toEqual(none);
+    });
+
+    it('should be sorted by reader', () => {
+        const sorted = prepareChapter({
+            thisChapterAudioLinks: { a: 'https://a', b: 'https://b' },
+        });
+        expect(
+            JSON.stringify(
+                prepareChapter({
+                    thisChapterAudioLinks: { b: 'https://b', a: 'https://a' },
+                })
+            )
+        ).toBe(JSON.stringify(sorted));
+        expect(sorted.sha256).not.toBe(prepareChapter({}).sha256);
     });
 });

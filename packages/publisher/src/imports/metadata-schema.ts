@@ -16,12 +16,7 @@ const url = z.url({
             : 'Use a full web address, such as "https://example.org"',
 });
 
-/** The metadata.json of a translation. The same as the CLI's `InputTranslationMetadata`. */
-export const TranslationMetadataSchema = z.strictObject({
-    id: z.string(),
-    name: text,
-    englishName: text,
-    shortName: text,
+const common = {
     website: url,
     licenseUrl: url,
     licenseNotice: z.string().nullish(),
@@ -33,8 +28,31 @@ export const TranslationMetadataSchema = z.strictObject({
             'Use a language code, such as "eng"'
         ),
     direction: z.enum(['ltr', 'rtl']),
+};
+
+/** The metadata.json of a translation. The same as the CLI's `InputTranslationMetadata`. */
+export const TranslationMetadataSchema = z.strictObject({
+    id: z.string(),
+    name: text,
+    englishName: text,
+    shortName: text,
+    ...common,
 });
 export type TranslationMetadata = z.infer<typeof TranslationMetadataSchema>;
+
+/** The metadata.json of a commentary. The same as the CLI's `InputCommentaryMetadata`. */
+export const CommentaryMetadataSchema = z.strictObject({
+    id: z.string(),
+    name: text,
+    englishName: text,
+    ...common,
+    /** The API has no field for it. It's allowed because the CLI writes it for the commentaries of CrossWire. */
+    license: LicenseSchema.nullish(),
+    licenseNotes: z.string().nullish(),
+});
+export type CommentaryMetadata = z.infer<typeof CommentaryMetadataSchema>;
+
+type Metadata = TranslationMetadata | CommentaryMetadata;
 
 export interface MetadataIssue {
     code: 'metadata_invalid' | 'license_required' | 'id_mismatch';
@@ -44,11 +62,12 @@ export interface MetadataIssue {
 }
 
 /** Checks the fields of a metadata.json. */
-export function checkMetadata(
+export function checkMetadata<T extends Metadata>(
     fields: Readonly<Record<string, unknown>>,
-    resourceId: string
-): { metadata: TranslationMetadata | null; issues: MetadataIssue[] } {
-    const result = TranslationMetadataSchema.safeParse(fields);
+    resourceId: string,
+    schema: z.ZodType<T>
+): { metadata: T | null; issues: MetadataIssue[] } {
+    const result = schema.safeParse(fields);
     if (!result.success) {
         return {
             metadata: null,

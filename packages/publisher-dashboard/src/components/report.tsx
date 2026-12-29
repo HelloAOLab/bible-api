@@ -56,7 +56,7 @@ export function ReportView({
             <Notice tone={report.errorCount > 0 ? 'bad' : 'good'}>
                 {report.errorCount > 0
                     ? `${count(report.errorCount, 'error')} to fix before it can be published.`
-                    : `${count(report.books.length, words.book)}, ${count(report.chapterCount, words.chapter)} and ${count(report.verseCount, words.verse)} are ready.`}
+                    : `${count(report.books.length, words.book)}, ${count(report.chapterCount, words.chapter)} and ${count(report.verseCount, words.verse)}${report.profileCount ? `, and ${count(report.profileCount, 'profile')},` : ''} are ready.`}
             </Notice>
             <Problems
                 title="Errors"

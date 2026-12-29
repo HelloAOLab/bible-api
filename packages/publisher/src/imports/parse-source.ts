@@ -70,7 +70,7 @@ const MISSING_BOOK_ID = {
 } as const;
 
 /** Hashing millions of chapters takes longer than parsing them. The longest real book has 151. */
-const MAX_CHAPTERS = 1000;
+export const MAX_CHAPTERS = 1000;
 
 /** Runs the parser, and turns what it logs into issues. It has no other way of saying what went wrong. */
 function parse(
@@ -224,7 +224,7 @@ function checkBook(
             const repeated = numbers.filter((n) => seen.has(n) || !seen.add(n));
             issues.warn({
                 code: 'duplicate_verse',
-                message: `These verses are there more than once: ${summarize(repeated)}`,
+                message: `These verses are there more than once: ${summarizeNumbers(repeated)}`,
                 ...at,
             });
         }
@@ -237,7 +237,7 @@ function checkBook(
             if (missing.length > 0) {
                 issues.warn({
                     code: 'missing_verses',
-                    message: `These verses are missing: ${summarize(missing)}`,
+                    message: `These verses are missing: ${summarizeNumbers(missing)}`,
                     ...at,
                 });
             }
@@ -256,14 +256,14 @@ function checkBook(
     } else if (missing.length > 0) {
         issues.warn({
             code: 'missing_chapters',
-            message: `These chapters are missing: ${summarize(missing)}`,
+            message: `These chapters are missing: ${summarizeNumbers(missing)}`,
             book: id,
         });
     }
     if (expected > 0 && extra.length > 0) {
         issues.warn({
             code: 'extra_chapters',
-            message: `The book usually has ${expected} chapters, but this one also has: ${summarize(extra)}`,
+            message: `The book usually has ${expected} chapters, but this one also has: ${summarizeNumbers(extra)}`,
             book: id,
         });
     }
@@ -288,7 +288,7 @@ function missingNumbers(last: number, present: ReadonlySet<number>): number[] {
     return missing;
 }
 
-function summarize(numbers: readonly number[]): string {
+export function summarizeNumbers(numbers: readonly number[]): string {
     const shown = numbers.slice(0, 20).join(', ');
     return numbers.length > 20 ? `${shown} and more` : shown;
 }

@@ -90,6 +90,9 @@ export const sourceFormat = pgEnum('source_format', [
     'usx',
     'codex',
     'mixed',
+    'csv',
+    'tyndale',
+    'sword',
 ]);
 export const revisionState = pgEnum('revision_state', [
     'open',
@@ -343,6 +346,8 @@ export const revisions = pgTable(
         report: jsonb('report').$type<Report>(),
         /** Where the parsed books are in the staging bucket. */
         parsedBooks: jsonb('parsed_books').$type<ParsedBook[]>(),
+        /** Where the parsed profiles are. Only for commentaries that have some. */
+        parsedProfiles: text('parsed_profiles'),
         /** What the files of other authors need to know. Only for authors. */
         authorIndex: jsonb('author_index').$type<AuthorIndex>(),
         createdBy: uuid('created_by')

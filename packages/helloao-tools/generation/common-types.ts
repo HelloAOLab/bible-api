@@ -97,50 +97,53 @@ export interface MetadataBase {
 /**
  * Defines a Zod schema for the structured license terms of a translation.
  */
-export const LicenseSchema = z.object({
-    /**
-     * Whether attribution to the original source is required when using the translation.
-     */
-    attribution: z.enum(['required', 'not-required']).meta({
-        description:
-            'Whether attribution to the original source is required when using the translation.',
-    }),
+export const LicenseSchema = z
+    .object({
+        /**
+         * Whether attribution to the original source is required when using the translation.
+         */
+        attribution: z.enum(['required', 'not-required']).meta({
+            description:
+                'Whether attribution to the original source is required when using the translation.',
+        }),
 
-    /**
-     * Whether commercial use of the translation is allowed.
-     */
-    commercialUse: z.enum(['allowed', 'not-allowed']).meta({
-        description: 'Whether commercial use of the translation is allowed.',
-    }),
+        /**
+         * Whether commercial use of the translation is allowed.
+         */
+        commercialUse: z.enum(['allowed', 'not-allowed']).meta({
+            description:
+                'Whether commercial use of the translation is allowed.',
+        }),
 
-    /**
-     * Whether creating and distributing derivative works of the translation is allowed.
-     */
-    derivatives: z.enum(['allowed', 'not-allowed']).meta({
-        description:
-            'Whether creating and distributing derivative works of the translation is allowed.',
-    }),
+        /**
+         * Whether creating and distributing derivative works of the translation is allowed.
+         */
+        derivatives: z.enum(['allowed', 'not-allowed']).meta({
+            description:
+                'Whether creating and distributing derivative works of the translation is allowed.',
+        }),
 
-    /**
-     * Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).
-     */
-    copyleft: z.boolean().meta({
-        description:
-            'Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).',
-    }),
+        /**
+         * Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).
+         */
+        copyleft: z.boolean().meta({
+            description:
+                'Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).',
+        }),
 
-    /**
-     * Whether the translation has been dedicated to the public domain.
-     */
-    publicDomain: z.boolean().meta({
+        /**
+         * Whether the translation has been dedicated to the public domain.
+         */
+        publicDomain: z.boolean().meta({
+            description:
+                'Whether the translation has been dedicated to the public domain.',
+        }),
+    })
+    .meta({
+        id: 'License',
         description:
-            'Whether the translation has been dedicated to the public domain.',
-    }),
-}).meta({
-    id: 'License',
-    description:
-        'Defines the structured license terms that were detected for a translation.',
-});
+            'Defines the structured license terms that were detected for a translation.',
+    });
 
 export type License = z.infer<typeof LicenseSchema>;
 
@@ -1760,6 +1763,30 @@ export const CommentaryBookChapterSchema = z
             .lazy(() => CommentaryChapterDataSchema)
             .meta({
                 description: 'The information for the chapter.',
+            }),
+
+        /**
+         * The links to different audio versions for the chapter.
+         * Omitted if the chapter doesn't have any audio.
+         */
+        thisChapterAudioLinks: z
+            .lazy(() => TranslationBookChapterAudioLinksSchema)
+            .optional()
+            .meta({
+                description:
+                    "The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.",
+            }),
+
+        /**
+         * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter.
+         * Omitted if the chapter doesn't have any audio timings.
+         */
+        thisChapterAudioTimings: z
+            .lazy(() => TranslationBookChapterAudioTimingsSchema)
+            .optional()
+            .meta({
+                description:
+                    "The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.",
             }),
     })
     .meta({

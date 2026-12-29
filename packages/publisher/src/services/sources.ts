@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, ne, notLike } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import {
     publications,
@@ -12,8 +12,8 @@ import { PublisherError } from '../errors.js';
 import { createZip } from '../imports/archive.js';
 import { authorizeFor } from '../policy.js';
 import { deleteBuilds } from '../publishing/build.js';
-import { isRecording } from '../imports/audio-paths.js';
-import { deleteParsedTextsOf } from '../imports/parsed-files.js';
+import { AUDIO_FOLDER, isRecording } from '../imports/audio-paths.js';
+import { deleteParsedOf } from '../imports/parsed-files.js';
 import { TEXT_METADATA } from '../imports/text-paths.js';
 import { mapConcurrently } from '../storage/streams.js';
 import type { StoredFile } from '../storage/source-repository.js';
@@ -175,16 +175,16 @@ export async function getSourceZip(
 }
 
 /**
- * A parsed text has the contents of several files, so the garbage collector doesn't always find it. This deletes the ones
- * that no other version has.
+ * A parsed text, or a book of a commentary, can have the contents of several files, so the garbage collector doesn't
+ * always find it. This deletes the ones that no other version has.
  */
-async function deleteParsedTexts(
+async function deleteParsedFiles(
     ctx: ServiceContext,
     tx: Transaction,
     key: ResourceKey,
     number: number
 ) {
-    if (key.kind !== 'author') {
+    if (key.kind !== 'author' && key.kind !== 'commentary') {
         return;
     }
     const files = await tx
@@ -193,11 +193,16 @@ async function deleteParsedTexts(
         .where(
             and(
                 filesOf(key, number),
-                like(sourceVersionFiles.path, `%/${TEXT_METADATA}`)
+                key.kind === 'author'
+                    ? like(sourceVersionFiles.path, `%/${TEXT_METADATA}`)
+                    : notLike(sourceVersionFiles.path, `${AUDIO_FOLDER}%`)
             )
         );
     const others = await tx
-        .select({ parsedBooks: revisions.parsedBooks })
+        .select({
+            parsedBooks: revisions.parsedBooks,
+            parsedProfiles: revisions.parsedProfiles,
+        })
         .from(revisions)
         .where(
             and(
@@ -207,10 +212,13 @@ async function deleteParsedTexts(
             )
         );
     const used = new Set(
-        others.flatMap((r) => r.parsedBooks?.map((b) => b.key) ?? [])
+        others.flatMap(({ parsedBooks, parsedProfiles }) => [
+            ...(parsedBooks ?? []).map((b) => b.key),
+            ...(parsedProfiles ? [parsedProfiles] : []),
+        ])
     );
     await mapConcurrently(files, 5, async ({ sha256 }) => {
-        await deleteParsedTextsOf(ctx.staging, sha256, key.id, used);
+        await deleteParsedOf(ctx.staging, sha256, key.id, used);
     });
 }
 
@@ -241,12 +249,17 @@ export async function purgeSource(
         }
         // The preview and the published files have the text too. If this fails, nothing is purged.
         await deleteBuilds(ctx.staging, version.revisionId);
-        await deleteParsedTexts(ctx, tx, key, number);
+        await deleteParsedFiles(ctx, tx, key, number);
 
         // Revisions that started from it have the same files, until they are submitted.
         const affected = await tx
             .update(revisions)
-            .set({ state: 'purged', report: null, parsedBooks: null })
+            .set({
+                state: 'purged',
+                report: null,
+                parsedBooks: null,
+                parsedProfiles: null,
+            })
             .where(
                 and(
                     eq(revisions.kind, key.kind),

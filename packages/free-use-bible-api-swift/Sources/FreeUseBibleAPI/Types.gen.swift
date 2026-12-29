@@ -2235,6 +2235,12 @@ public struct ApiCommentaryBookChapter: Codable, Hashable, Sendable {
     /// The information for the chapter.
     public var chapter: Chapter
 
+    /// The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+    public var thisChapterAudioLinks: TranslationBookChapterAudioLinks?
+
+    /// The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+    public var thisChapterAudioTimings: [String: String]?
+
     /// The commentary information for the book chapter.
     public var commentary: ApiCommentary
 
@@ -2264,8 +2270,22 @@ public struct ApiCommentaryBookChapter: Codable, Hashable, Sendable {
     /// The API link to the simplified version of this chapter. Relative to the API origin. Omitted if simplified chapters are not available.
     public var simpleChapterApiLink: String?
 
+    /// The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+    public var nextChapterAudioLinks: [String: String]?
+
+    /// The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+    public var nextChapterAudioTimings: [String: String]?
+
+    /// The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+    public var previousChapterAudioLinks: [String: String]?
+
+    /// The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+    public var previousChapterAudioTimings: [String: String]?
+
     public init(
         chapter: Chapter,
+        thisChapterAudioLinks: TranslationBookChapterAudioLinks? = nil,
+        thisChapterAudioTimings: [String: String]? = nil,
         commentary: ApiCommentary,
         book: ApiCommentaryBook,
         thisChapterLink: String,
@@ -2275,9 +2295,15 @@ public struct ApiCommentaryBookChapter: Codable, Hashable, Sendable {
         previousChapterApiLink: String? = nil,
         previousChapterReference: CommentaryChapterReference? = nil,
         numberOfVerses: Int,
-        simpleChapterApiLink: String? = nil
+        simpleChapterApiLink: String? = nil,
+        nextChapterAudioLinks: [String: String]? = nil,
+        nextChapterAudioTimings: [String: String]? = nil,
+        previousChapterAudioLinks: [String: String]? = nil,
+        previousChapterAudioTimings: [String: String]? = nil
     ) {
         self.chapter = chapter
+        self.thisChapterAudioLinks = thisChapterAudioLinks
+        self.thisChapterAudioTimings = thisChapterAudioTimings
         self.commentary = commentary
         self.book = book
         self.thisChapterLink = thisChapterLink
@@ -2288,6 +2314,10 @@ public struct ApiCommentaryBookChapter: Codable, Hashable, Sendable {
         self.previousChapterReference = previousChapterReference
         self.numberOfVerses = numberOfVerses
         self.simpleChapterApiLink = simpleChapterApiLink
+        self.nextChapterAudioLinks = nextChapterAudioLinks
+        self.nextChapterAudioTimings = nextChapterAudioTimings
+        self.previousChapterAudioLinks = previousChapterAudioLinks
+        self.previousChapterAudioTimings = previousChapterAudioTimings
     }
 
     /// The information for the chapter.
@@ -2315,6 +2345,12 @@ public struct ApiCommentaryBookChapter: Codable, Hashable, Sendable {
 
 /// Defines a schema that contains information about a book chapter in a commentary, using the simplified chapter format.
 public struct ApiSimpleCommentaryBookChapter: Codable, Hashable, Sendable {
+    /// The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+    public var thisChapterAudioLinks: TranslationBookChapterAudioLinks?
+
+    /// The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+    public var thisChapterAudioTimings: [String: String]?
+
     /// The commentary information for the book chapter.
     public var commentary: ApiCommentary
 
@@ -2341,6 +2377,18 @@ public struct ApiSimpleCommentaryBookChapter: Codable, Hashable, Sendable {
     /// The number of verses that the chapter contains.
     public var numberOfVerses: Int
 
+    /// The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+    public var nextChapterAudioLinks: [String: String]?
+
+    /// The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+    public var nextChapterAudioTimings: [String: String]?
+
+    /// The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+    public var previousChapterAudioLinks: [String: String]?
+
+    /// The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+    public var previousChapterAudioTimings: [String: String]?
+
     /// The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
     public var chapter: SimpleCommentaryChapterData
 
@@ -2348,6 +2396,8 @@ public struct ApiSimpleCommentaryBookChapter: Codable, Hashable, Sendable {
     public var fullChapterApiLink: String
 
     public init(
+        thisChapterAudioLinks: TranslationBookChapterAudioLinks? = nil,
+        thisChapterAudioTimings: [String: String]? = nil,
         commentary: ApiCommentary,
         book: ApiCommentaryBook,
         thisChapterLink: String,
@@ -2357,9 +2407,15 @@ public struct ApiSimpleCommentaryBookChapter: Codable, Hashable, Sendable {
         previousChapterApiLink: String? = nil,
         previousChapterReference: CommentaryChapterReference? = nil,
         numberOfVerses: Int,
+        nextChapterAudioLinks: [String: String]? = nil,
+        nextChapterAudioTimings: [String: String]? = nil,
+        previousChapterAudioLinks: [String: String]? = nil,
+        previousChapterAudioTimings: [String: String]? = nil,
         chapter: SimpleCommentaryChapterData,
         fullChapterApiLink: String
     ) {
+        self.thisChapterAudioLinks = thisChapterAudioLinks
+        self.thisChapterAudioTimings = thisChapterAudioTimings
         self.commentary = commentary
         self.book = book
         self.thisChapterLink = thisChapterLink
@@ -2369,6 +2425,10 @@ public struct ApiSimpleCommentaryBookChapter: Codable, Hashable, Sendable {
         self.previousChapterApiLink = previousChapterApiLink
         self.previousChapterReference = previousChapterReference
         self.numberOfVerses = numberOfVerses
+        self.nextChapterAudioLinks = nextChapterAudioLinks
+        self.nextChapterAudioTimings = nextChapterAudioTimings
+        self.previousChapterAudioLinks = previousChapterAudioLinks
+        self.previousChapterAudioTimings = previousChapterAudioTimings
         self.chapter = chapter
         self.fullChapterApiLink = fullChapterApiLink
     }
@@ -2393,6 +2453,73 @@ public struct SimpleCommentaryChapterData: Codable, Hashable, Sendable {
         self.number = number
         self.introduction = introduction
         self.content = content
+    }
+}
+
+/// Defines a schema that contains the audio timings for a chapter of a commentary, for a specific reader.
+public struct ApiCommentaryBookChapterAudioTimings: Codable, Hashable, Sendable {
+    /// The ID of the commentary.
+    public var commentaryId: String
+
+    /// The ID of the book.
+    public var bookId: String
+
+    /// The number of the chapter.
+    public var chapterNumber: Int
+
+    /// The reader for the chapter.
+    public var reader: String
+
+    /// The link to the audio for these timings.
+    public var audioLink: String
+
+    /// The link to the information for this chapter.
+    public var thisChapterLink: String
+
+    /// The link to the information for the next chapter. Null if this is the last chapter in the commentary.
+    public var nextChapterLink: String?
+
+    /// The link to the information for the previous chapter. Null if this is the first chapter in the commentary.
+    public var previousChapterLink: String?
+
+    /// The link to this audio timings file.
+    public var thisChapterAudioTimingsLink: String
+
+    /// The link to the timings for the next chapter. Null if it has none by this reader.
+    public var nextChapterAudioTimingsLink: String?
+
+    /// The link to the timings for the previous chapter. Null if it has none by this reader.
+    public var previousChapterAudioTimingsLink: String?
+
+    /// The times in seconds at which the comments on each verse start, in the order of the verses in the chapter.
+    public var verses: [Double]
+
+    public init(
+        commentaryId: String,
+        bookId: String,
+        chapterNumber: Int,
+        reader: String,
+        audioLink: String,
+        thisChapterLink: String,
+        nextChapterLink: String? = nil,
+        previousChapterLink: String? = nil,
+        thisChapterAudioTimingsLink: String,
+        nextChapterAudioTimingsLink: String? = nil,
+        previousChapterAudioTimingsLink: String? = nil,
+        verses: [Double]
+    ) {
+        self.commentaryId = commentaryId
+        self.bookId = bookId
+        self.chapterNumber = chapterNumber
+        self.reader = reader
+        self.audioLink = audioLink
+        self.thisChapterLink = thisChapterLink
+        self.nextChapterLink = nextChapterLink
+        self.previousChapterLink = previousChapterLink
+        self.thisChapterAudioTimingsLink = thisChapterAudioTimingsLink
+        self.nextChapterAudioTimingsLink = nextChapterAudioTimingsLink
+        self.previousChapterAudioTimingsLink = previousChapterAudioTimingsLink
+        self.verses = verses
     }
 }
 
@@ -2479,14 +2606,24 @@ public struct CommentaryCompleteChapter: Codable, Hashable, Sendable {
     /// The information for the chapter.
     public var chapter: Chapter
 
+    /// The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+    public var thisChapterAudioLinks: TranslationBookChapterAudioLinks?
+
+    /// The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+    public var thisChapterAudioTimings: TranslationBookChapterAudioTimings?
+
     /// The number of verses that the chapter contains.
     public var numberOfVerses: Int
 
     public init(
         chapter: Chapter,
+        thisChapterAudioLinks: TranslationBookChapterAudioLinks? = nil,
+        thisChapterAudioTimings: TranslationBookChapterAudioTimings? = nil,
         numberOfVerses: Int
     ) {
         self.chapter = chapter
+        self.thisChapterAudioLinks = thisChapterAudioLinks
+        self.thisChapterAudioTimings = thisChapterAudioTimings
         self.numberOfVerses = numberOfVerses
     }
 
@@ -2639,14 +2776,24 @@ public struct SimpleCommentaryCompleteChapter: Codable, Hashable, Sendable {
     /// The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
     public var chapter: SimpleCommentaryChapterData
 
+    /// The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+    public var thisChapterAudioLinks: TranslationBookChapterAudioLinks?
+
+    /// The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+    public var thisChapterAudioTimings: TranslationBookChapterAudioTimings?
+
     /// The number of verses that the chapter contains.
     public var numberOfVerses: Int
 
     public init(
         chapter: SimpleCommentaryChapterData,
+        thisChapterAudioLinks: TranslationBookChapterAudioLinks? = nil,
+        thisChapterAudioTimings: TranslationBookChapterAudioTimings? = nil,
         numberOfVerses: Int
     ) {
         self.chapter = chapter
+        self.thisChapterAudioLinks = thisChapterAudioLinks
+        self.thisChapterAudioTimings = thisChapterAudioTimings
         self.numberOfVerses = numberOfVerses
     }
 }

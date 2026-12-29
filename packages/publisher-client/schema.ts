@@ -1322,6 +1322,7 @@ export interface components {
                      * @enum {string}
                      */
                     type:
+                        | 'introduction'
                         | 'subtitle'
                         | 'heading'
                         | 'verse'
@@ -1592,6 +1593,7 @@ export interface components {
                  */
                 limit?:
                     | 'file_size'
+                    | 'module_file_size'
                     | 'inline_file_size'
                     | 'revision_size'
                     | 'file_count'
@@ -1839,6 +1841,8 @@ export interface components {
             errorCount: number;
             /** @description The first errors. `errorCount` has the total */
             errors: components['schemas']['ReportError'][];
+            /** @description How many profiles a commentary has, if there are any. They are articles about people and topics */
+            profileCount?: number;
             verseCount: number;
             warningCount: number;
             /** @description The first warnings. `warningCount` has the total */
@@ -1861,6 +1865,8 @@ export interface components {
                 | 'audio_path'
                 | 'duplicate_book'
                 | 'duplicate_chapter'
+                | 'duplicate_introduction'
+                | 'duplicate_profile'
                 | 'empty_book'
                 | 'id_mismatch'
                 | 'internal'
@@ -1872,6 +1878,7 @@ export interface components {
                 | 'no_source_files'
                 | 'not_utf8'
                 | 'parse_error'
+                | 'profile_invalid'
                 | 'text_invalid'
                 | 'timings_invalid'
                 | 'too_many_files'
@@ -2055,6 +2062,13 @@ export interface components {
                 before?: unknown;
                 field: string;
             }[];
+            /** @description Only the profiles of a commentary that change. They are articles about people and topics */
+            profiles: {
+                /** @enum {string} */
+                change: 'added' | 'changed' | 'removed';
+                id: string;
+                subject: string;
+            }[];
             /** Format: uuid */
             revisionId: string;
             verses: {
@@ -2150,7 +2164,15 @@ export interface components {
             /** Format: uuid */
             revisionId: string;
             /** @enum {string|null} */
-            sourceFormat: 'usfm' | 'usx' | 'codex' | 'mixed' | null;
+            sourceFormat:
+                | 'usfm'
+                | 'usx'
+                | 'codex'
+                | 'mixed'
+                | 'csv'
+                | 'tyndale'
+                | 'sword'
+                | null;
             totalBytes: number;
         };
         TargetsResult: components['schemas']['PublishResult'] & {

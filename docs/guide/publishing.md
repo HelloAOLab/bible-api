@@ -105,7 +105,7 @@ Each chapter can have recordings by any number of readers, and timings that say 
 
 ## Propose audio for another translation
 
-You don't have to be in the group of a translation or an author to record it. Open its page, say who reads and that everybody may use and share the recording, and upload the files. Then choose **Send to the group**. The group can see your name and email address.
+You don't have to be in the group of a translation, a commentary or an author to record it. Open its page, say who reads and that everybody may use and share the recording, and upload the files. Then choose **Send to the group**. The group can see your name and email address.
 
 The group listens to it and decides, and you get an email. If they accept it, it becomes a new version that they can publish. You can follow it at **Proposals**. If nobody decides within 60 days, the files are deleted, and you would have to propose it again.
 
@@ -127,6 +127,27 @@ Checking, previewing, comparing, publishing and going back work as they do for a
 
 If a text credits another author, or is a translation of a text of another author, that author has to be in the API first. If they have no texts of their own, their name is enough. As long as other texts credit an author, only an admin can take that author out of the API.
 
+## Publish a commentary
+
+Choose **New commentary** in your group, and an ID with lowercase letters, digits and dashes, such as `matthew-henry`. It becomes part of the address: `/api/c/matthew-henry/books.json`. See [Commentaries](../reference/commentaries/README.md) for what apps get.
+
+You can upload:
+
+- **A table** (`.csv`, saved as UTF-8), which you can make with a spreadsheet. The first line is skipped. Each other line has a book, a chapter or a verse in its own column, and the text in the last one:
+
+    ```csv
+    book,chapter,verse,commentaries
+    Genesis,,,The introduction to the book.
+    ,1,,The introduction to the chapter.
+    ,,Genesis 1:1,"The notes on the verse, in quotes if they contain a comma."
+    ,,Genesis 1:3,You can leave out verses.
+    ```
+
+- **A SWORD module**, as the zip that [CrossWire](https://www.crosswire.org/sword/modules/ModDisp.jsp?modType=Commentaries) offers for download. Read what it says about its license first.
+- **The XML files of Tyndale's open resources**, with study notes, introductions and profiles.
+
+Everything else works as it does for a translation, including audio. There is no short name, and the preview is a simple reader, because Seed Bible only shows translations.
+
 ## Go back to an earlier version
 
 Every version is kept. If something is wrong with the one that you published, open the translation and choose **Go back to version …** next to an earlier one.
@@ -144,4 +165,4 @@ Apps that use the translation stop working with it, and copies that people have 
 
 ## What is not possible yet
 
-Commentaries and datasets can't be uploaded with the publisher yet, and neither can audio for them.
+Datasets can't be uploaded with the publisher yet.

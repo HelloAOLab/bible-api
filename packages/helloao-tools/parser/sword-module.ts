@@ -204,12 +204,62 @@ export type InflateFunction = (data: Uint8Array) => Uint8Array;
  * @param config The config of the module.
  * @param files The contents of the files for each testament. Testaments that the module doesn't have can be omitted.
  * @param inflate The function that should be used to decompress zlib compressed blocks.
+ * @param books The books that should be read. All of them if omitted. The text of the others is never decompressed.
  */
 export function readSwordCommentaryEntries(
     config: SwordModuleConfig,
     files: { ot?: SwordTestamentFiles | null; nt?: SwordTestamentFiles | null },
-    inflate: InflateFunction
+    inflate: InflateFunction,
+    books?: ReadonlySet<BookId>
 ): SwordCommentaryEntry[] {
+    const encoding = (
+        getSwordConfigValue(config, 'Encoding') ?? 'Latin-1'
+    ).toUpperCase();
+    const decoder = new TextDecoder(
+        encoding === 'UTF-8' ? 'utf-8' : 'windows-1252'
+    );
+    const entries: SwordCommentaryEntry[] = [];
+    for (let { book, chapter, verse, read } of iterateEntries(
+        config,
+        files,
+        inflate
+    )) {
+        if (!books || books.has(book)) {
+            entries.push({
+                book,
+                chapter,
+                verse,
+                text: decoder.decode(read()),
+            });
+        }
+    }
+    return entries;
+}
+
+/**
+ * Gets the books that the given SWORD commentary module has entries for, without reading their text.
+ * @param config The config of the module.
+ * @param files The contents of the files for each testament.
+ */
+export function listSwordCommentaryBooks(
+    config: SwordModuleConfig,
+    files: { ot?: SwordTestamentFiles | null; nt?: SwordTestamentFiles | null }
+): BookId[] {
+    const books = new Set<BookId>();
+    for (let { book } of iterateEntries(config, files, (data) => data)) {
+        books.add(book);
+    }
+    return [...books];
+}
+
+/**
+ * Iterates the entries of the given SWORD commentary module. Their text is only read when it is asked for.
+ */
+function* iterateEntries(
+    config: SwordModuleConfig,
+    files: { ot?: SwordTestamentFiles | null; nt?: SwordTestamentFiles | null },
+    inflate: InflateFunction
+): Generator<Omit<SwordCommentaryEntry, 'text'> & { read: () => Uint8Array }> {
     const driver = getCommentaryDriver(config);
     const versification = getVersification(config);
 
@@ -232,17 +282,9 @@ export function readSwordCommentaryEntries(
         }
     }
 
-    const encoding = (
-        getSwordConfigValue(config, 'Encoding') ?? 'Latin-1'
-    ).toUpperCase();
-    const decoder = new TextDecoder(
-        encoding === 'UTF-8' ? 'utf-8' : 'windows-1252'
-    );
-
     // zCom and RawCom store the entry sizes as 2 byte integers, while zCom4 and RawCom4 use 4 bytes.
     const sizeBytes = driver.endsWith('4') ? 4 : 2;
 
-    const entries: SwordCommentaryEntry[] = [];
     for (let testament of ['ot', 'nt'] as const) {
         const testamentFiles = files[testament];
         if (!testamentFiles) {
@@ -275,16 +317,14 @@ export function readSwordCommentaryEntries(
                 continue;
             }
 
-            entries.push({
+            yield {
                 book: ref.book,
                 chapter: ref.chapter,
                 verse: ref.verse,
-                text: decoder.decode(entry.bytes),
-            });
+                read: entry.read,
+            };
         }
     }
-
-    return entries;
 }
 
 function getCommentaryDriver(config: SwordModuleConfig): CommentaryDriver {
@@ -340,7 +380,11 @@ interface RawEntry {
      * The key that identifies where the entry is stored. Entries that are linked together have the same key.
      */
     key: string;
-    bytes: Uint8Array;
+
+    /**
+     * Reads the text of the entry.
+     */
+    read: () => Uint8Array;
 }
 
 function readUint(data: DataView, offset: number, bytes: number): number {
@@ -367,7 +411,7 @@ function createRawReader(
         }
         return {
             key: `${start}:${size}`,
-            bytes: files.data.subarray(start, start + size),
+            read: () => files.data.subarray(start, start + size),
         };
     };
 }
@@ -407,10 +451,9 @@ function createCompressedReader(
         if (size <= 0 || block >= blockCount) {
             return null;
         }
-        const data = getBlock(block);
         return {
             key: `${block}:${start}:${size}`,
-            bytes: data.subarray(start, start + size),
+            read: () => getBlock(block).subarray(start, start + size),
         };
     };
 }

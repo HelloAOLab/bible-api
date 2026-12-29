@@ -88,7 +88,7 @@ function Changes({
     against: Against;
     words: Words;
 }) {
-    const { base, books, metadata } = diff;
+    const { base, books, metadata, profiles } = diff;
     if (!base) {
         return (
             <Notice>
@@ -100,6 +100,8 @@ function Changes({
     }
     const chapters = describe(diff.chapters, words.chapter);
     const verses = describe(diff.verses, words.verse);
+    const changedProfiles =
+        profiles.length > 0 && count(profiles.length, 'profile');
     return (
         <>
             <p>
@@ -112,10 +114,12 @@ function Changes({
                 </Link>
                 {against === 'live' && ', which is in the API now'}
                 {books.length > 0
-                    ? `: ${[count(books.length, words.book), chapters, verses].filter(Boolean).join('; ')}.`
-                    : metadata.length > 0
-                      ? ': only the details are different.'
-                      : ': nothing is different.'}
+                    ? `: ${[count(books.length, words.book), chapters, verses, changedProfiles].filter(Boolean).join('; ')}.`
+                    : changedProfiles
+                      ? `: ${changedProfiles}.`
+                      : metadata.length > 0
+                        ? ': only the details are different.'
+                        : ': nothing is different.'}
             </p>
             {metadata.length > 0 && (
                 <Section title="Details">
@@ -134,6 +138,20 @@ function Changes({
                             isOpen={books.length === 1}
                         />
                     ))}
+                </Section>
+            )}
+            {profiles.length > 0 && (
+                <Section title="Profiles">
+                    <ul className="flex flex-col gap-1">
+                        {profiles.map(({ id, subject, change }) => (
+                            <li key={id}>
+                                <Badge tone={TONES[change]}>
+                                    {CHANGES[change]}
+                                </Badge>{' '}
+                                {subject}
+                            </li>
+                        ))}
+                    </ul>
                 </Section>
             )}
         </>
@@ -284,6 +302,7 @@ function Chapters({
 }
 
 const TYPES = {
+    introduction: ['Introduction', 'introduction'],
     subtitle: ['Subtitle', 'subtitle'],
     heading: ['Heading', 'heading'],
     verse: ['Verse', 'verse'],

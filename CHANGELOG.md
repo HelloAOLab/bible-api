@@ -16,11 +16,14 @@ This is the log of changes for the Free Use Bible API.
     -   The first verse of a chapter is no longer listed twice when there is other text before it, and no longer lost if the file only lacks its `\v 1` marker.
     -   Words of Jesus and other formatting are kept around a nested marker without `+` (`\wj … \add His\add* …\wj*`), and across verses.
 
+-   Commentaries can now have audio, with the same fields as translations: `thisChapterAudioLinks`, `thisChapterAudioTimings`, and the ones for the next and previous chapters. They are left out if a chapter has no audio, which none has yet.
+    -   `GET /api/c/{commentary}/{book}/{chapter}.{reader}.audioTimings.json` has the timings of a chapter.
+
 ### :package: SDK Changes
 
 -   Added `usfmToUsx()` to `@helloao/tools`, which converts USFM to USX that `USXParser` can parse.
 -   `generateDataset()` now needs `Element` and `Node` as globals for USFM files, like it already did for USX files.
--   Added the `publisher import-sources` command to the CLI, which moves one or more APIs that the CLI has uploaded to the publisher, with the sources of their translations. It also connects them with the websites that they come from (`--updates`), so that the publisher keeps them up to date. The audio timings that the API has are kept.
+-   Added the `publisher import-sources` command to the CLI, which moves one or more APIs that the CLI has uploaded to the publisher, with the sources of their translations and commentaries. It also connects them with the websites that they come from (`--updates`), so that the publisher keeps them up to date. The audio timings that the API has are kept.
 -   Added `@helloao/tools/sourcing/*.js`, with the lists, the metadata and the licenses of eBible, fetch.bible, the BSB, IBT and Wordproject that the CLI and the publisher use, and the converters for the EPUBs of IBT and the pages of Wordproject. Converting an EPUB needs much less memory now.
 -   Deprecated `UsfmParser` in `@helloao/tools`. Use `usfmToUsx()` with `USXParser` instead. It will be removed in the next major version.
 

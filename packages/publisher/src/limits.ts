@@ -6,6 +6,8 @@ const GB = 1024 * MB;
 export const LIMITS = {
     /** One file. They are parsed in memory, and a Worker has 128 MB. Real books are at most about 2 MB. */
     file_size: 10 * MB,
+    /** One file of a SWORD module, which has the commentary on a testament. The largest at CrossWire have about 12 MB. */
+    module_file_size: 30 * MB,
     /** One file that is sent through the API instead of to a presigned URL. */
     inline_file_size: 5 * MB,
     /** All files of a revision, except for audio. */

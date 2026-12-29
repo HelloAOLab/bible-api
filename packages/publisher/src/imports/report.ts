@@ -6,6 +6,8 @@ export const ERROR_CODES = [
     'audio_path',
     'duplicate_book',
     'duplicate_chapter',
+    'duplicate_introduction',
+    'duplicate_profile',
     'empty_book',
     'id_mismatch',
     'internal',
@@ -17,6 +19,7 @@ export const ERROR_CODES = [
     'no_source_files',
     'not_utf8',
     'parse_error',
+    'profile_invalid',
     'text_invalid',
     'timings_invalid',
     'too_many_files',
@@ -88,6 +91,10 @@ export const ReportSchema = z
             description: 'The audio that was uploaded, if there is any',
         }),
         books: z.array(ReportBookSchema),
+        profileCount: z.number().int().optional().openapi({
+            description:
+                'How many profiles a commentary has, if there are any. They are articles about people and topics',
+        }),
         chapterCount: z.number().int(),
         verseCount: z.number().int(),
         errors: z.array(ReportErrorSchema).openapi({
@@ -105,6 +112,8 @@ export type Report = z.infer<typeof ReportSchema>;
 /** What parsing one file gave. The path isn't in it, because the same file can be in several places. */
 export type FileResult = {
     books: Omit<ReportBook, 'path'>[];
+    /** How many profiles a file of a commentary has, if there are any. */
+    profiles?: number;
     issues: IssueLists;
 };
 

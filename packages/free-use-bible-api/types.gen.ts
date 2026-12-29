@@ -1515,6 +1515,16 @@ export type ApiCommentaryBookChapter = {
         content: Array<ChapterVerse>;
     };
     /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    thisChapterAudioLinks?: TranslationBookChapterAudioLinks;
+    /**
+     * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+     */
+    thisChapterAudioTimings?: {
+        [key: string]: string;
+    };
+    /**
      * The commentary information for the book chapter.
      */
     commentary: ApiCommentary;
@@ -1551,12 +1561,46 @@ export type ApiCommentaryBookChapter = {
      * The API link to the simplified version of this chapter. Relative to the API origin. Omitted if simplified chapters are not available.
      */
     simpleChapterApiLink?: string;
+    /**
+     * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+     */
+    nextChapterAudioLinks?: {
+        [key: string]: string;
+    };
+    /**
+     * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+     */
+    nextChapterAudioTimings?: {
+        [key: string]: string;
+    };
+    /**
+     * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+     */
+    previousChapterAudioLinks?: {
+        [key: string]: string;
+    };
+    /**
+     * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+     */
+    previousChapterAudioTimings?: {
+        [key: string]: string;
+    };
 };
 
 /**
  * Defines a schema that contains information about a book chapter in a commentary, using the simplified chapter format.
  */
 export type ApiSimpleCommentaryBookChapter = {
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    thisChapterAudioLinks?: TranslationBookChapterAudioLinks;
+    /**
+     * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+     */
+    thisChapterAudioTimings?: {
+        [key: string]: string;
+    };
     /**
      * The commentary information for the book chapter.
      */
@@ -1591,6 +1635,30 @@ export type ApiSimpleCommentaryBookChapter = {
      */
     numberOfVerses: number;
     /**
+     * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+     */
+    nextChapterAudioLinks?: {
+        [key: string]: string;
+    };
+    /**
+     * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+     */
+    nextChapterAudioTimings?: {
+        [key: string]: string;
+    };
+    /**
+     * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+     */
+    previousChapterAudioLinks?: {
+        [key: string]: string;
+    };
+    /**
+     * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+     */
+    previousChapterAudioTimings?: {
+        [key: string]: string;
+    };
+    /**
      * The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
      */
     chapter: SimpleCommentaryChapterData;
@@ -1616,6 +1684,60 @@ export type SimpleCommentaryChapterData = {
      * The content of the chapter.
      */
     content: Array<SimpleChapterVerse>;
+};
+
+/**
+ * Defines a schema that contains the audio timings for a chapter of a commentary, for a specific reader.
+ */
+export type ApiCommentaryBookChapterAudioTimings = {
+    /**
+     * The ID of the commentary.
+     */
+    commentaryId: string;
+    /**
+     * The ID of the book.
+     */
+    bookId: string;
+    /**
+     * The number of the chapter.
+     */
+    chapterNumber: number;
+    /**
+     * The reader for the chapter.
+     */
+    reader: string;
+    /**
+     * The link to the audio for these timings.
+     */
+    audioLink: string;
+    /**
+     * The link to the information for this chapter.
+     */
+    thisChapterLink: string;
+    /**
+     * The link to the information for the next chapter. Null if this is the last chapter in the commentary.
+     */
+    nextChapterLink: string | null;
+    /**
+     * The link to the information for the previous chapter. Null if this is the first chapter in the commentary.
+     */
+    previousChapterLink: string | null;
+    /**
+     * The link to this audio timings file.
+     */
+    thisChapterAudioTimingsLink: string;
+    /**
+     * The link to the timings for the next chapter. Null if it has none by this reader.
+     */
+    nextChapterAudioTimingsLink: string | null;
+    /**
+     * The link to the timings for the previous chapter. Null if it has none by this reader.
+     */
+    previousChapterAudioTimingsLink: string | null;
+    /**
+     * The times in seconds at which the comments on each verse start, in the order of the verses in the chapter.
+     */
+    verses: Array<number>;
 };
 
 /**
@@ -1700,6 +1822,14 @@ export type CommentaryCompleteChapter = {
          */
         content: Array<ChapterVerse>;
     };
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    thisChapterAudioLinks?: TranslationBookChapterAudioLinks;
+    /**
+     * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+     */
+    thisChapterAudioTimings?: TranslationBookChapterAudioTimings;
     /**
      * The number of verses that the chapter contains.
      */
@@ -1824,6 +1954,14 @@ export type SimpleCommentaryCompleteChapter = {
      * The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
      */
     chapter: SimpleCommentaryChapterData;
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    thisChapterAudioLinks?: TranslationBookChapterAudioLinks;
+    /**
+     * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+     */
+    thisChapterAudioTimings?: TranslationBookChapterAudioTimings;
     /**
      * The number of verses that the chapter contains.
      */
@@ -4264,6 +4402,47 @@ export type GetSimpleCommentaryBookChapterResponses = {
 
 export type GetSimpleCommentaryBookChapterResponse =
     GetSimpleCommentaryBookChapterResponses[keyof GetSimpleCommentaryBookChapterResponses];
+
+export type GetCommentaryBookChapterAudioTimingsData = {
+    body?: never;
+    path: {
+        /**
+         * The commentary ID of the commentary to get the books or chapter content for.
+         */
+        commentary: string;
+        /**
+         * IDs for books. Follows the USFM standard (https://ubsicap.github.io/usfm/identification/books.html)
+         */
+        book: BookId;
+        /**
+         * The chapter number to get the content for. This should be a positive integer.
+         */
+        chapter: number;
+        /**
+         * The ID of the reader to get the audio timings for. For example, "hays" for the Hays reading of the Berean Standard Bible.
+         */
+        reader: string;
+    };
+    query?: never;
+    url: '/api/c/{commentary}/{book}/{chapter}.{reader}.audioTimings.json';
+};
+
+export type GetCommentaryBookChapterAudioTimingsErrors = {
+    /**
+     * 404 Not Found - The specified commentary, book, chapter, or reader was not found.
+     */
+    404: unknown;
+};
+
+export type GetCommentaryBookChapterAudioTimingsResponses = {
+    /**
+     * 200 OK
+     */
+    200: ApiCommentaryBookChapterAudioTimings;
+};
+
+export type GetCommentaryBookChapterAudioTimingsResponse =
+    GetCommentaryBookChapterAudioTimingsResponses[keyof GetCommentaryBookChapterAudioTimingsResponses];
 
 export type GetCommentaryCompleteData = {
     body?: never;

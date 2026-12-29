@@ -6,6 +6,7 @@ import type {
     ApiAvailableTranslations,
     ApiCommentaryBook,
     ApiCommentaryBookChapter,
+    ApiCommentaryBookChapterAudioTimings,
     ApiCommentaryBooks,
     ApiDatasetBook,
     ApiDatasetBookChapter,
@@ -982,6 +983,35 @@ export class FreeUseBibleApi {
         const encodedChapter = encodeURIComponent(String(chapter));
         return this._getJson<ApiSimpleCommentaryBookChapter>(
             `api/c/${encodedCommentary}/${encodedBook}/${encodedChapter}.simple.json`,
+            endpoint,
+            options
+        );
+    }
+    /**
+     * Gets the audio timings for a specific chapter of a commentary, read by a specific reader.
+     *
+     * Only some chapters have audio timings. Available readers are the keys of the chapter's `thisChapterAudioTimings` property.
+     * @param commentary The ID of the commentary to get the audio timings for.
+     * @param book The ID of the book to get the audio timings for.
+     * @param chapter The chapter number to get the audio timings for.
+     * @param reader The ID of the reader to get the audio timings for.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     * @param options Options for the request, such as an `AbortSignal` that cancels it.
+     */
+    async getCommentaryBookChapterAudioTimings(
+        commentary: string,
+        book: string,
+        chapter: number | string,
+        reader: string,
+        endpoint?: string,
+        options?: RequestOptions
+    ): Promise<ApiCommentaryBookChapterAudioTimings> {
+        const encodedCommentary = encodeURIComponent(commentary);
+        const encodedBook = encodeURIComponent(book);
+        const encodedChapter = encodeURIComponent(String(chapter));
+        const encodedReader = encodeURIComponent(reader);
+        return this._getJson<ApiCommentaryBookChapterAudioTimings>(
+            `api/c/${encodedCommentary}/${encodedBook}/${encodedChapter}.${encodedReader}.audioTimings.json`,
             endpoint,
             options
         );

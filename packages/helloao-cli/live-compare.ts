@@ -1,12 +1,16 @@
 import { isEqual } from 'es-toolkit/compat';
 
 /**
- * A translation as a complete.json file has it. The live file may have been made by another version of the generator,
+ * A translation or a commentary as a complete.json file has it. The live file may have been made by another version of the generator,
  * so nothing about it is certain.
  */
-export interface CompleteTranslation {
+export interface CompleteText {
     translation: Record<string, unknown>;
     books: CompleteBook[];
+    /**
+     * Only commentaries have them.
+     */
+    profiles?: unknown[];
 }
 
 interface CompleteBook {
@@ -22,7 +26,7 @@ interface CompleteBook {
  */
 export interface LiveDifferences {
     /**
-     * The fields of the translation, such as its license.
+     * The fields of the translation or commentary, such as its license. Also "profiles", if those are different.
      */
     fields: string[];
 
@@ -52,20 +56,20 @@ export interface LiveDifferences {
     extraChapters: string[];
 
     /**
-     * The chapters whose text, footnotes, formatting or audio is different.
+     * The chapters whose text, introduction, footnotes, formatting or audio is different.
      */
     changedChapters: string[];
 }
 
 /**
- * Compares a translation with the one that is in the API. Returns null if they have the same content.
+ * Compares a translation or commentary with the one that is in the API. Returns null if they have the same content.
  * Hashes are left out, because they also change with the code that makes them.
  * @param live The complete.json that the API has.
  * @param next The complete.json that would replace it.
  */
 export function compareWithLive(
-    live: CompleteTranslation,
-    next: CompleteTranslation
+    live: CompleteText,
+    next: CompleteText
 ): LiveDifferences | null {
     const result: LiveDifferences = {
         fields: changedFields(live.translation, next.translation),
@@ -118,6 +122,14 @@ export function compareWithLive(
         result.missingBooks.length + result.extraBooks.length === 0
     ) {
         result.fields.push('order of the books');
+    }
+    if (
+        !isEqual(
+            withoutHashes(live.profiles ?? []),
+            withoutHashes(next.profiles ?? [])
+        )
+    ) {
+        result.fields.push('profiles');
     }
     return Object.values(result).some((list) => list.length > 0)
         ? result

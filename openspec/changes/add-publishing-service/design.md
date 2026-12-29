@@ -510,7 +510,7 @@ People who record a Bible are often not the ones who manage it. So anyone who is
 - **Files stay in staging** until the group accepts, so what strangers upload never gets into the source repository by itself, and garbage collection doesn't have to know about it. The price is that a proposal can only wait for 60 days.
 - **Who sees it.** Only its maker until it's sent. Then the group and admins too, with the name and the email address of the maker, who is told so. For everybody else it doesn't exist. The maker never sees the revision that it became.
 - **Abuse** is limited by 3 undecided proposals and 10 new ones a day for each person, 5 GB and 3,000 files each. Emails to the group don't contain anything that the maker wrote.
-- **Translations and texts of authors.** Commentaries have no audio in the format of the API. What the CLI still publishes, such as translations that the CLI still publishes have to be adopted first.
+- **What it's for.** Translations, commentaries and texts of authors. What the CLI still publishes has to be adopted first.
 
 ### 19. Texts of authors
 
@@ -523,6 +523,19 @@ A resource of the kind `author` is one author with all of their texts, because t
 - **Previews** show the links to authors in the target API, without the ones in the private API that belong to other groups. Seed Bible can't show texts, so the dashboard has a small reader.
 
 _Considered:_ one resource for each text. Then two groups could write the same `texts.json`, and the author's own details wouldn't belong to anyone.
+
+### 20. Commentaries
+
+A resource of the kind `commentary` goes through the same steps as a translation. The differences are in what its files look like.
+
+- **One book in several files.** Tyndale has the notes, the introductions and the profiles in separate files. So each file is parsed on its own, and the parts of a book are put together in a second step. The result is what the CLI makes from all of them at once. If two files have different introductions, the first one is used, and the report has a warning.
+- **SWORD modules** are uploaded as the files that are in them, so the source repository can deduplicate them, and the comparison can name them. A step reads one book, because the text of a whole module is too large for a Worker. The files have whole testaments, so their limit is 30 MB instead of 10 MB.
+- **Profiles** aren't part of a book. They have their own parsed file, their own number in the report, and their own list in the comparison.
+- **Audio** needed new fields in the public format. They are optional and left out without audio, so every file that exists stays the same byte for byte.
+- **Previews** are a small reader in the dashboard, as for authors.
+- **No automatic updates.** CrossWire has a list with versions, so this could be added later.
+
+_Considered:_ uploading the zip of a module as it is. Then nobody could see which of its files changed, and each step would have to unpack all of it.
 
 ## Risks / Trade-offs
 

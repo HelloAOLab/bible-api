@@ -10,7 +10,10 @@ import { dirname, extname, join } from 'node:path';
 import { bookOrderMap } from '@helloao/tools/generation/book-order.js';
 import { RevisionIdSchema } from '../src/ids.js';
 import { hashContent } from '../src/imports/content-hash.js';
-import { checkMetadata } from '../src/imports/metadata-schema.js';
+import {
+    checkMetadata,
+    TranslationMetadataSchema,
+} from '../src/imports/metadata-schema.js';
 import { parseSource } from '../src/imports/parse-source.js';
 import { saveParsed } from '../src/imports/parsed-files.js';
 import { TranslationBuild } from '../src/publishing/translation-build.js';
@@ -64,7 +67,11 @@ function readMetadata(folder: string) {
     const fields = JSON.parse(
         readFileSync(join(folder, 'metadata.json'), 'utf-8')
     ) as Record<string, unknown>;
-    const { metadata } = checkMetadata(fields, String(fields.id));
+    const { metadata } = checkMetadata(
+        fields,
+        String(fields.id),
+        TranslationMetadataSchema
+    );
     if (!metadata) {
         throw new Error(`The metadata of ${folder} is not valid`);
     }

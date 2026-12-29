@@ -10,6 +10,7 @@ import {
 import { AuthorTextSourceSchema } from '@helloao/tools/generation/texts.js';
 import {
     COMMON_LICENSES,
+    CommentaryMetadataSchema,
     TranslationMetadataSchema,
 } from '../imports/metadata-schema.js';
 import { AUTHOR_PATH, TEXT_METADATA } from '../imports/text-paths.js';
@@ -80,7 +81,7 @@ Warnings don't stop it. They say what may be wrong, such as missing chapters or 
 
 const AUDIO = `# Audio
 
-This is about translations. For authors, see the guide "texts".
+This is about translations, and it's the same for commentaries. For authors, see the guide "texts".
 
 A translation can have recordings of its chapters by any number of readers, and timings that say when each verse starts. They are files of a revision, like the text:
 
@@ -131,6 +132,53 @@ And this for many of them:
 Never make up timings. The report has a warning if a chapter has another number of verses, which often means that the timings belong to another translation. After the text changes, timings and recordings may no longer fit, so tell the user.
 
 Timings also work for a reader that the translation has already in the API, without uploading the recordings.
+`;
+
+const COMMENTARIES = `# Commentaries
+
+A commentary (kind "commentary") has notes on verses, and introductions to books and chapters. Its ID has 2 to 64 lowercase letters, digits and dashes, such as "matthew-henry". A revision has \`metadata.json\`, at the top level, and any of these files:
+
+| Files | Format |
+| --- | --- |
+| \`.csv\` | A table. The easiest to write by hand |
+| \`.xml\` | The study notes, book introductions and profiles of Tyndale's open resources |
+| \`mods.d/{name}.conf\` and \`modules/…\` | A SWORD module, such as from CrossWire |
+
+A book can be in several files, which are put together. It can't have two introductions, or two different ones for a chapter. Not every book, chapter or verse needs notes. Files have to be UTF-8, except for the ones of modules.
+
+## A CSV file
+
+The first line is skipped. Each other line has a book, a chapter or a verse, and its text in the last column. The text of a book or a chapter is its introduction, which can be empty. Quotes in a text are doubled.
+
+\`\`\`
+book,chapter,verse,commentaries
+Genesis,,,"The introduction to the book."
+,1,,"The introduction to the chapter."
+,,Genesis 1:1,"The notes on the verse. He says ""good""."
+,,Genesis 1:3,"Verses without notes are left out."
+,2,,
+,,Genesis 2:4,"The next chapter."
+\`\`\`
+
+## A SWORD module
+
+Use import_revision_from_url with the address of its zip, without a \`path\`. For CrossWire's modules, that is \`https://www.crosswire.org/ftpmirror/pub/sword/packages/rawzip/{Name}.zip\`. Its .conf file says what the license is, so read it with the user before you write metadata.json. Don't convert modules yourself.
+
+## Profiles
+
+Tyndale's files can have profiles, which are articles about people and topics. They are at \`profiles.json\`, and each one at \`profiles/{id}.json\`.
+
+## Audio
+
+It works as for translations (see the guide "audio").
+
+## The schema of metadata.json
+
+Unlike a translation, a commentary has no \`shortName\`. The same rules about licenses apply (see the guide "licenses").
+
+\`\`\`json
+${JSON.stringify(toCompactJson(CommentaryMetadataSchema, 'input'), null, 2)}
+\`\`\`
 `;
 
 const TEXTS = `# Authors and their texts
@@ -211,7 +259,7 @@ Front matter and other files that aren't scripture (such as FRT, INT, BAK, GLO) 
 export const GUIDES = {
     'metadata-schema': {
         title: 'The schema of metadata.json',
-        description: 'The JSON Schema that metadata.json is checked against',
+        description: 'The JSON Schema for the metadata.json of a translation',
         mimeType: 'application/json',
         text: () =>
             JSON.stringify(
@@ -222,19 +270,25 @@ export const GUIDES = {
     },
     'source-formats': {
         title: 'Source formats',
-        description: 'Which files a translation can have, with an example',
+        description: 'The files of a translation, with an example',
         mimeType: 'text/markdown',
         text: () => SOURCE_FORMATS,
     },
     audio: {
         title: 'Audio',
-        description: 'How to add recordings and timings of the verses',
+        description: 'How to add recordings and timings',
         mimeType: 'text/markdown',
         text: () => AUDIO,
     },
+    commentaries: {
+        title: 'Commentaries',
+        description: 'The files of a commentary',
+        mimeType: 'text/markdown',
+        text: () => COMMENTARIES,
+    },
     texts: {
         title: 'Authors and their texts',
-        description: 'Which files an author has, for sermons, books and so on',
+        description: 'The files of an author, for sermons, books and so on',
         mimeType: 'text/markdown',
         text: () => TEXTS,
     },

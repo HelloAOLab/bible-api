@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { resources, revisions } from '../db/schema.js';
-import { deleteParsed, withoutAudio } from '../imports/parsed-files.js';
+import { deleteParsed, parsedFileOf } from '../imports/parsed-files.js';
 import { deleteBuilds } from '../publishing/build.js';
 
 /**
@@ -13,7 +13,11 @@ export async function cleanUpDeleted(
     staging: R2Bucket
 ): Promise<number> {
     const old = await db
-        .select({ id: revisions.id, parsedBooks: revisions.parsedBooks })
+        .select({
+            id: revisions.id,
+            parsedBooks: revisions.parsedBooks,
+            parsedProfiles: revisions.parsedProfiles,
+        })
         .from(revisions)
         .innerJoin(
             resources,
@@ -30,16 +34,19 @@ export async function cleanUpDeleted(
             )
         )
         .limit(500);
-    for (const { id, parsedBooks } of old) {
+    for (const { id, parsedBooks, parsedProfiles } of old) {
         // First, so that it can't be published any more if it's restored right now.
         await db
             .update(revisions)
-            .set({ parsedBooks: null })
+            .set({ parsedBooks: null, parsedProfiles: null })
             .where(eq(revisions.id, id));
         await deleteBuilds(staging, id);
         await deleteParsed(staging, [
             ...new Set(
-                parsedBooks?.flatMap((b) => [b.key, withoutAudio(b.key)])
+                [
+                    ...(parsedBooks ?? []).map((b) => b.key),
+                    ...(parsedProfiles ? [parsedProfiles] : []),
+                ].flatMap((key) => [key, parsedFileOf(key)])
             ),
         ]);
     }

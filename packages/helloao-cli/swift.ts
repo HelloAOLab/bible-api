@@ -23,6 +23,7 @@
 const DOUBLE_PROPERTIES = new Set([
     'ScoredVerseRef.score',
     'ApiTranslationBookChapterAudioTimings.verses',
+    'ApiCommentaryBookChapterAudioTimings.verses',
     'TranslationBookChapterAudioTimings',
     'ApiDatasetChapterPlace.latitude',
     'ApiDatasetChapterPlace.longitude',
