@@ -1,5 +1,10 @@
 import type { ZodType } from 'zod';
 import {
+    COLLECTION_NAMES,
+    COLLECTIONS,
+    type Schema,
+} from '../imports/parse-dataset.js';
+import {
     apocryphaBooks,
     bookChapterCountMap,
 } from '@helloao/tools/generation/book-order.js';
@@ -11,6 +16,7 @@ import { AuthorTextSourceSchema } from '@helloao/tools/generation/texts.js';
 import {
     COMMON_LICENSES,
     CommentaryMetadataSchema,
+    DatasetMetadataSchema,
     TranslationMetadataSchema,
 } from '../imports/metadata-schema.js';
 import { AUTHOR_PATH, TEXT_METADATA } from '../imports/text-paths.js';
@@ -181,6 +187,65 @@ ${JSON.stringify(toCompactJson(CommentaryMetadataSchema, 'input'), null, 2)}
 \`\`\`
 `;
 
+const DATASETS = `# Datasets
+
+A dataset (kind "dataset") has data about the Bible, such as cross references, the words of the original languages, or people and places. Its ID has 2 to 64 lowercase letters, digits and dashes, such as "open-cross-ref". A revision has \`metadata.json\`, at the top level, and any of these JSON files, in UTF-8:
+
+| Files | What they have |
+| --- | --- |
+| \`{book}.json\`, such as \`GEN.json\` | \`{ "chapters": [{ "number": 1, "content": […] }] }\` |
+| \`{book}/{any name}.json\` | One chapter, or a part of them, in the same form |
+| \`{collection}.json\`, or \`{collection}/{any name}.json\` | A list of entities, or a single one |
+
+The collections are ${COLLECTION_NAMES.map((c) => `\`${c}\``).join(', ')}. A file can have at most ${LIMITS.file_size / MB} MB, so split long lists, such as \`lexicon/1.json\` and \`lexicon/2.json\`. Files of 4 MB are safe. The API's own files for chapters and entities can be used as they are. Lists that the API makes, such as \`books.json\`, are left out.
+
+## Chapters
+
+Each item of \`content\` is about a verse, and has one of these:
+
+\`\`\`json
+{ "verse": 1, "references": [{ "book": "JHN", "chapter": 1, "verse": 1, "endVerse": 3, "score": 368 }] }
+{ "verse": 1, "words": [{ "pos": 1, "bsbPos": 1, "language": "hebrew", "text": "בְּרֵאשִׁ֖ית", "transliteration": "bə·rê·šîṯ", "parsing": "Prep-b | N-fs", "parsingFull": null, "strongs": "H7225", "gloss": "In the beginning" }] }
+{ "verse": 1, "endVerse": 3, "categories": ["creation"] }
+\`\`\`
+
+References are sorted by their score, highest first. Categories are IDs of the collection \`categories\`.
+
+## Entities
+
+\`\`\`json
+[{ "id": "aaron_1", "name": "Aaron", "father": [{ "id": "amram_1", "type": "people", "name": "Amram" }], "references": [{ "book": "EXO", "chapter": 4, "verse": 14 }] }]
+\`\`\`
+
+- An ID is part of an address: letters, digits, spaces, \`.\`, \`-\` and \`_\`. It can't be there twice in a collection.
+- Links to other entities have their \`id\` and \`type\`, which is the collection. The API adds the address.
+- If there are people, places or events, but no books, the API makes chapters that list who and what is in them.
+- Fields that the API doesn't have are left out, with a warning.
+
+These are the required fields, and all others that there are:
+
+${Object.entries(COLLECTIONS)
+    .map(([name, { schema }]) => {
+        const fields = Object.entries(schema.shape).map(([field, type]) =>
+            (type as Schema).safeParse(undefined).success
+                ? field
+                : `**${field}**`
+        );
+        return `- \`${name}\`: ${fields.join(', ')}`;
+    })
+    .join('\n')}
+
+In reports and diffs, \`entities\` says how many there are, and which ones change. For the details, use diff_revision_book with a collection as the \`bookId\`, such as "people". A preview of an entity is at \`people/aaron_1.json\`. Datasets have no audio.
+
+## The schema of metadata.json
+
+A dataset has no \`shortName\`, \`license\` and \`licenseNotice\`. The same rules about licenses apply (see the guide "licenses").
+
+\`\`\`json
+${JSON.stringify(toCompactJson(DatasetMetadataSchema, 'input'), null, 2)}
+\`\`\`
+`;
+
 const TEXTS = `# Authors and their texts
 
 The API also has other texts than the Bible, such as sermons, letters and books. They belong to an author, which is a resource of the kind "author" with an ID such as "charles-spurgeon". A revision has the author and all of their texts:
@@ -285,6 +350,12 @@ export const GUIDES = {
         description: 'The files of a commentary',
         mimeType: 'text/markdown',
         text: () => COMMENTARIES,
+    },
+    datasets: {
+        title: 'Datasets',
+        description: 'The files of a dataset',
+        mimeType: 'text/markdown',
+        text: () => DATASETS,
     },
     texts: {
         title: 'Authors and their texts',

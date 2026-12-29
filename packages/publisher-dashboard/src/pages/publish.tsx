@@ -13,8 +13,13 @@ import {
     Section,
     VersionNote,
 } from '../components/page.js';
-import { capitalize, WORDS, type Words } from '../lib/words.js';
-import { BookTable, describe, FieldChanges } from '../components/diff.js';
+import { capitalize, countEntities, WORDS, type Words } from '../lib/words.js';
+import {
+    BookTable,
+    describe,
+    describeEntities,
+    FieldChanges,
+} from '../components/diff.js';
 import {
     needsPublish,
     publishability,
@@ -203,12 +208,18 @@ function Changes({
 }
 
 function summarize(
-    { comparedWith, books, verses, metadata, profiles }: Diff,
+    { comparedWith, books, verses, metadata, profiles, entities }: Diff,
     { book, verse }: Words
 ): string {
     switch (comparedWith) {
         case 'nothing':
-            return `It isn’t in the API yet. ${count(verses.added, verse)} are added.`;
+            return `It isn’t in the API yet. ${[
+                (verses.added > 0 || entities.length === 0) &&
+                    count(verses.added, verse),
+                ...entities.map((e) => countEntities(e.counts.added, e.type)),
+            ]
+                .filter(Boolean)
+                .join(', ')} are added.`;
         case 'unknown':
             return 'AO Lab’s tools published what is in the API now, so it can’t be compared. All of it is replaced.';
         case 'previous_revision':
@@ -220,6 +231,7 @@ function summarize(
                         `${count(books.length, book)} changed`),
                 profiles.length > 0 &&
                     `${count(profiles.length, 'profile')} changed`,
+                ...entities.map(describeEntities),
             ]
                 .filter(Boolean)
                 .join(', ');

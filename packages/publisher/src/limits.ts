@@ -32,6 +32,8 @@ export const LIMITS = {
     source_file_count: 400,
     /** The number of texts of an author. Each one is a few steps of a workflow. */
     text_count: 800,
+    /** The people, places, words and so on of a dataset. Each one is a file of the API. The largest has 18,085. */
+    entity_count: 40_000,
     /** What an import from a URL downloads. */
     download_size: 200 * MB,
     /** What an archive expands to. */

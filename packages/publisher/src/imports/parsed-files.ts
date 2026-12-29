@@ -2,12 +2,15 @@ import type {
     DatasetAuthorText,
     DatasetCommentaryBook,
     DatasetCommentaryProfile,
+    DatasetDatasetBook,
     DatasetTranslationBook,
 } from '@helloao/tools/generation/dataset.js';
 import type { ResourceId, Sha256 } from '../ids.js';
 import { mapConcurrently } from '../storage/streams.js';
 import { deleteObjects } from '../storage/uploads.js';
 import type { TranslationMetadata } from './metadata.js';
+import type { DatasetIndex } from './datasets.js';
+import type { Entity, IndexedEntity } from './parse-dataset.js';
 import type { FileResult } from './report.js';
 
 // Parsed files are kept in the staging bucket. Their keys have everything that the result depends on, so that a file
@@ -82,7 +85,7 @@ export const withAudioKey = (key: string, bookId: string, audioHash: string) =>
 
 /** The key of the parsed file that a book was made from, or the same one if it's in that file. */
 export const parsedFileOf = (key: string) =>
-    key.replace(/\.(audio|books|profiles)(\/.*)?$/, '');
+    key.replace(/\.(audio|books|profiles|entities|dataset)(\/.*)?$/, '');
 
 // The books of a file of a commentary are kept one by one, because a file can have all of them. What is made from
 // several files is next to the first one.
@@ -118,7 +121,7 @@ export async function saveCommentary(
 export const saveBook = (
     bucket: R2Bucket,
     key: string,
-    book: DatasetCommentaryBook
+    book: DatasetCommentaryBook | DatasetDatasetBook
 ) => saveCompressed(bucket, key, [book]);
 
 export const saveProfiles = (
@@ -130,13 +133,66 @@ export const saveProfiles = (
 export const loadProfiles = (bucket: R2Bucket, key: string) =>
     loadCompressed<DatasetCommentaryProfile[]>(bucket, key);
 
+// The entities of a dataset are in parts, because there can be thousands. What the rest of the API says about them is in
+// an index. The one of the dataset has everything about its books too.
+
+const entitiesFolder = (key: string) => /^.*\.entities\/[^/]+/.exec(key)?.[0];
+const entityIndexKey = (folder: string) => `${folder}/index`;
+
+export const entityPartKey = (folder: string, part: number) =>
+    `${folder}/${part}`;
+
+export const saveEntities = (
+    bucket: R2Bucket,
+    folder: string,
+    part: number,
+    entities: readonly Entity[]
+) => saveCompressed(bucket, entityPartKey(folder, part), entities);
+
+/** Reads the part that has the key. */
+export const loadEntities = (bucket: R2Bucket, key: string) =>
+    loadCompressed<Entity[]>(bucket, key);
+
+export const saveEntityIndex = (
+    bucket: R2Bucket,
+    folder: string,
+    index: readonly IndexedEntity[]
+) => saveCompressed(bucket, entityIndexKey(folder), index);
+
+export const loadEntityIndex = (bucket: R2Bucket, folder: string) =>
+    loadCompressed<IndexedEntity[]>(bucket, entityIndexKey(folder));
+
+export const saveDatasetIndex = (
+    bucket: R2Bucket,
+    key: string,
+    index: DatasetIndex
+) => saveCompressed(bucket, key, index);
+
+export const loadDatasetIndex = (bucket: R2Bucket, key: string) =>
+    loadCompressed<DatasetIndex>(bucket, key);
+
+/** Everything that was only made for the one with this key, including itself. */
+export function relatedKeys(key: string): string[] {
+    const folder = entitiesFolder(key);
+    return [
+        key,
+        parsedFileOf(key),
+        ...(folder ? [folder, entityIndexKey(folder)] : []),
+    ];
+}
+
+/** Keeps the result of parsing something. Call it last, because its existence means that everything else is there. */
+export const saveResult = (bucket: R2Bucket, key: string, result: object) =>
+    bucket.put(resultKey(key), JSON.stringify(result));
+
 /** Reads the books of a parsed file. */
 export const loadBooks = (bucket: R2Bucket, key: string) =>
     loadCompressed<DatasetTranslationBook[]>(bucket, key);
 
 /** Reads one book of a parsed file. */
 export async function loadBook<
-    T extends DatasetTranslationBook | DatasetCommentaryBook,
+    T extends
+        DatasetTranslationBook | DatasetCommentaryBook | DatasetDatasetBook,
 >(bucket: R2Bucket, key: string, bookId: string): Promise<T> {
     const books = await loadCompressed<T[]>(bucket, key);
     const book = books.find((b) => b.id === bookId);

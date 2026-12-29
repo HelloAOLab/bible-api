@@ -175,7 +175,7 @@ export async function getSourceZip(
 }
 
 /**
- * A parsed text, or a book of a commentary, can have the contents of several files, so the garbage collector doesn't
+ * A parsed text, or a book of a commentary or dataset, can have the contents of several files, so the garbage collector doesn't
  * always find it. This deletes the ones that no other version has.
  */
 async function deleteParsedFiles(
@@ -184,7 +184,7 @@ async function deleteParsedFiles(
     key: ResourceKey,
     number: number
 ) {
-    if (key.kind !== 'author' && key.kind !== 'commentary') {
+    if (key.kind === 'translation') {
         return;
     }
     const files = await tx

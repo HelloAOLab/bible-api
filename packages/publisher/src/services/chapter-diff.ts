@@ -2,7 +2,10 @@ import type {
     ChapterData,
     ChapterFootnote,
 } from '@helloao/tools/generation/common-types.js';
-import type { DatasetCommentaryBook } from '@helloao/tools/generation/dataset.js';
+import type {
+    DatasetCommentaryBook,
+    DatasetDatasetBook,
+} from '@helloao/tools/generation/dataset.js';
 import { simplifyVerseContent } from '@helloao/tools/generation/simple.js';
 import type { z } from 'zod';
 import type { BookDiffSchema } from '../api-schemas.js';
@@ -372,7 +375,10 @@ export const diffCommentaryChapters = (
     before: DatasetCommentaryBook,
     after: DatasetCommentaryBook
 ): ChapterDiff[] =>
-    diffChapters(toComparable(before), toComparable(after)).map((chapter) => ({
+    shortenDifferences(diffChapters(toComparable(before), toComparable(after)));
+
+const shortenDifferences = (chapters: ChapterDiff[]): ChapterDiff[] =>
+    chapters.map((chapter) => ({
         ...chapter,
         differences: chapter.differences.map((difference) => {
             const [a, b] = shorten(
@@ -386,3 +392,78 @@ export const diffCommentaryChapters = (
             };
         }),
     }));
+
+type DatasetVerse =
+    DatasetDatasetBook['chapters'][number]['chapter']['content'][number];
+
+/** Makes a book of a dataset comparable. Every value is in the text, so that people see what is different. */
+export function toComparableDataset({
+    id,
+    chapters,
+}: DatasetDatasetBook): ComparableBook {
+    return {
+        id,
+        chapters: chapters.map(({ chapter: { number, content } }) => {
+            // More than one passage can start at a verse.
+            const verses = Map.groupBy(content, (v) => v.verse);
+            return {
+                chapter: {
+                    number,
+                    content: [...verses].map(([verse, own]) => ({
+                        type: 'verse' as const,
+                        number: verse,
+                        content: [own.map(describeDatasetVerse).join('; ')],
+                    })),
+                    footnotes: [],
+                },
+                thisChapterAudioLinks: {},
+                thisChapterAudioTimings: {},
+            };
+        }),
+    };
+}
+
+function describeDatasetVerse(verse: DatasetVerse): string {
+    if ('references' in verse) {
+        return verse.references.map(describeReference).join(', ');
+    }
+    if ('words' in verse) {
+        return verse.words
+            .map(({ text, ...details }) =>
+                [text, `(${describeValues(details)})`].join(' ')
+            )
+            .join(', ');
+    }
+    const { categories, verse: number, ...details } = verse;
+    return [categories.join(', '), describeValues(details)]
+        .filter(Boolean)
+        .join(' ');
+}
+
+const describeValues = (values: object) =>
+    Object.entries(values)
+        .filter(([, value]) => value !== null)
+        .map(([key, value]) => `${key}: ${String(value)}`)
+        .join(', ');
+
+/** Such as "GEN 1:1-3 (score: 5)". */
+function describeReference({
+    book,
+    chapter,
+    verse,
+    endChapter,
+    endVerse,
+    ...details
+}: Extract<DatasetVerse, { references: unknown }>['references'][number]) {
+    const end = [endChapter, endVerse].filter((n) => n !== undefined).join(':');
+    return `${book} ${chapter}:${verse}${end ? `-${end}` : ''} (${describeValues(details)})`;
+}
+
+/** Compares two versions of a book of a dataset. */
+export const diffDatasetChapters = (
+    before: DatasetDatasetBook,
+    after: DatasetDatasetBook
+): ChapterDiff[] =>
+    shortenDifferences(
+        diffChapters(toComparableDataset(before), toComparableDataset(after))
+    );

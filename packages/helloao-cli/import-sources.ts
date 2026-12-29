@@ -7,13 +7,20 @@ import { DOMParser, Element, Node } from 'linkedom';
 import { getEnglishName, getNativeName } from 'all-iso-language-codes';
 import { isEqual } from 'es-toolkit/compat';
 import { log } from '@helloao/tools';
-import { generateApiForDataset } from '@helloao/tools/generation/api.js';
+import {
+    generateApiForDataset,
+    generateFilesForApi,
+} from '@helloao/tools/generation/api.js';
 import {
     InputCommentaryMetadata,
     InputFile,
     InputTranslationMetadata,
 } from '@helloao/tools/generation/common-types.js';
-import { generateDataset } from '@helloao/tools/generation/dataset.js';
+import {
+    DatasetDataset,
+    DatasetOutput,
+    generateDataset,
+} from '@helloao/tools/generation/dataset.js';
 import { prepareDatasetForPublishing } from '@helloao/tools/publishing/dataset.js';
 import { buildMergedFileContents } from '@helloao/tools/publishing/merge.js';
 import type { PublisherSchemas } from '@helloao/publisher-client';
@@ -23,7 +30,9 @@ import {
     compareWithLive,
     CompleteText,
     describeDifferences,
+    FileDifferences,
     LiveDifferences,
+    withoutHashes,
 } from './live-compare.js';
 import { getCodeHashes, getProcessorVersion } from './processor.js';
 import {
@@ -39,6 +48,7 @@ import {
     DiscoveredSource,
     discoverSources,
     LoadedSyncConfig,
+    loadSourceDatasets,
     loadSyncConfig,
     SyncItem,
     SyncItemKind,
@@ -46,7 +56,7 @@ import {
 import { findSwordCommentaryModules, readSwordModuleFiles } from './sword.js';
 
 // Moves an API that the CLI has uploaded to the publisher: it tells the publisher what is there, and gives it the sources
-// of the translations and commentaries. It never changes a file of the API. What it imports is only live if it's what the API has already.
+// of the translations, commentaries and datasets. It never changes a file of the API. What it imports is only live if it's what the API has already.
 
 /**
  * The API that is there now.
@@ -117,7 +127,10 @@ export type ImportStatus = 'same' | 'different' | 'failed';
 export interface ComparedApi {
     status: 'same' | 'different';
     summary?: string;
-    differences?: LiveDifferences;
+    /**
+     * Datasets have the names of their files.
+     */
+    differences?: LiveDifferences | FileDifferences;
 }
 
 export interface ImportedSource {
@@ -146,8 +159,9 @@ export interface ImportedSource {
 export interface ImportSourcesReport {
     translations: Record<string, ImportedSource>;
     commentaries: Record<string, ImportedSource>;
+    datasets: Record<string, ImportedSource>;
     /**
-     * The translations and commentaries of the APIs that none of the sources has, such as "translation:BSB". The
+     * The translations, commentaries and datasets of the APIs that none of the sources has, such as "translation:BSB". The
      * publisher keeps them the way that they are.
      */
     withoutSource: string[];
@@ -194,6 +208,7 @@ export interface UpdatesReport {
 const IMPORTED_KINDS = {
     translation: 'translations',
     commentary: 'commentaries',
+    dataset: 'datasets',
 } as const;
 type ImportedKind = keyof typeof IMPORTED_KINDS;
 
@@ -240,6 +255,8 @@ const UNKNOWN_VERSION = '0'.repeat(64);
 const CORE_GROUP = 'helloao-core';
 const MESSAGE = 'Imported from the sources of the API';
 const MAX_FILE_SIZE_MB = 10;
+/** Datasets are split into files of about this size, because the publisher reads one at a time. */
+const DATASET_FILE_SIZE = 3 * 1024 * 1024;
 /** The files of a SWORD module have whole testaments. */
 const MAX_MODULE_FILE_SIZE_MB = 30;
 
@@ -284,8 +301,8 @@ export function createWebApi(url: string): LiveApi {
 }
 
 /**
- * Imports the sources of the translations and commentaries that are in the API into the publisher, and compares them with it.
- * @param paths Folders with translations, or sync configs. Commentaries are only found with a config.
+ * Imports the sources of the translations, commentaries and datasets that are in the API into the publisher, and compares them with it.
+ * @param paths Folders with translations, or sync configs. The others are only found with a config.
  */
 export async function importSources(
     paths: string[],
@@ -362,6 +379,7 @@ export async function importSources(
         try {
             const compared = await compareSources(
                 kind,
+                id,
                 candidates,
                 items,
                 results[id]
@@ -424,7 +442,7 @@ function describe({ error, apis = {} }: ImportedSource): string {
 }
 
 /**
- * The folders that have the same translation or commentary.
+ * The folders that have the same translation, commentary or dataset.
  */
 interface Candidates {
     kind: ImportedKind;
@@ -432,24 +450,35 @@ interface Candidates {
 }
 
 /**
- * Finds the translations and commentaries, by their keys. The same one can be in more than one folder.
+ * Finds the translations, commentaries and datasets, by their keys. The same one can be in more than one folder.
  */
 async function findSources(paths: string[]): Promise<Map<string, Candidates>> {
     const result = new Map<string, Candidates>();
     for (const p of paths) {
         const config = await getConfig(p);
         for (const source of await discoverSources(config)) {
-            if (isImported(source.type) && source.item) {
-                const key = keyOf(source.item);
+            for (const { kind, id } of await listItems(source)) {
+                const key = keyOf({ kind, id });
                 const candidates = result.get(key)?.candidates ?? [];
-                result.set(key, {
-                    kind: source.type,
-                    candidates: [...candidates, source],
-                });
+                result.set(key, { kind, candidates: [...candidates, source] });
             }
         }
     }
     return result;
+}
+
+async function listItems(
+    source: DiscoveredSource
+): Promise<{ kind: ImportedKind; id: string }[]> {
+    if (source.item) {
+        const { kind, id } = source.item;
+        return isImported(kind) ? [{ kind, id }] : [];
+    }
+    // They are loaded again when they are compared, because all of them together need a lot of memory.
+    const datasets = await loadSourceDatasets(source);
+    return datasets
+        .filter((d) => source.filter(d.id))
+        .map(({ id }) => ({ kind: 'dataset', id }));
 }
 
 async function getConfig(p: string): Promise<LoadedSyncConfig> {
@@ -574,11 +603,15 @@ async function findUnknownFolders({ live, items }: Api): Promise<string[]> {
  */
 async function loadResults(
     file: string
-): Promise<Pick<ImportSourcesReport, 'translations' | 'commentaries'>> {
-    const { translations = {}, commentaries = {} } = existsSync(file)
-        ? JSON.parse(await readFile(file, 'utf-8'))
-        : {};
-    return { translations, commentaries };
+): Promise<
+    Pick<ImportSourcesReport, 'translations' | 'commentaries' | 'datasets'>
+> {
+    const {
+        translations = {},
+        commentaries = {},
+        datasets = {},
+    } = existsSync(file) ? JSON.parse(await readFile(file, 'utf-8')) : {};
+    return { translations, commentaries, datasets };
 }
 
 /**
@@ -791,17 +824,25 @@ interface ChapterTimings {
 interface VersionContent {
     files: InputFile[];
     timings: ChapterTimings[];
+    /**
+     * Datasets are converted to files when they are uploaded, because each kind of source has other ones.
+     */
+    dataset?: DatasetDataset;
 }
 
 /**
- * Compares the sources of a translation or commentary with the APIs that have it, and chooses the one that they were made from.
+ * Compares the sources of a translation, commentary or dataset with the APIs that have it, and chooses the one that they were made from.
  */
 async function compareSources(
     kind: ImportedKind,
+    id: string,
     candidates: DiscoveredSource[],
     items: LiveItem[],
     previous: ImportedSource | undefined
 ): Promise<VersionContent & { result: ImportedSource }> {
+    if (kind === 'dataset') {
+        return await compareDatasets(id, candidates, items, previous);
+    }
     const options: {
         source: DiscoveredSource;
         files: InputFile[];
@@ -897,8 +938,141 @@ async function compareSources(
     return best;
 }
 
+/**
+ * Does the same for a dataset.
+ */
+async function compareDatasets(
+    id: string,
+    candidates: DiscoveredSource[],
+    items: LiveItem[],
+    previous: ImportedSource | undefined
+): Promise<VersionContent & { result: ImportedSource }> {
+    const errors: string[] = [];
+    let best: (VersionContent & { result: ImportedSource }) | null = null;
+    for (const source of candidates) {
+        try {
+            const dataset = (await loadSourceDatasets(source)).find(
+                (d) => d.id === id
+            );
+            if (!dataset) {
+                throw new Error('The dataset is gone.');
+            }
+            const content = { files: [], timings: [], dataset };
+            const output: DatasetOutput = {
+                translations: [],
+                commentaries: [],
+                datasets: [dataset],
+            };
+            const prepared = prepareDatasetForPublishing(output, hashText);
+            const contentSha256 = prepared.datasets![0].sha256!;
+            // The hash covers all of the content, and depends on the code that reads it.
+            const fingerprint = createHash('sha256')
+                .update(
+                    JSON.stringify([
+                        contentSha256,
+                        items.map((i) => [i.api.destination, i.sha256]),
+                    ])
+                )
+                .digest('hex');
+            if (
+                previous?.fingerprint === fingerprint &&
+                previous.source === source.key
+            ) {
+                const { revisionId, ...result } = previous;
+                return { ...content, result };
+            }
+            const apis: Record<string, ComparedApi> = {};
+            let files: Map<string, unknown> | null = null;
+            for (const item of items) {
+                const { destination } = item.api;
+                if (contentSha256 === item.sha256) {
+                    apis[destination] = { status: 'same' };
+                    continue;
+                }
+                files ??= generateDatasetFiles(prepared);
+                const differences = await compareFiles(item, files);
+                apis[destination] = {
+                    status: 'different',
+                    summary:
+                        describeDifferences(differences) ||
+                        'only the hash is different',
+                    differences,
+                };
+            }
+            const isSame = Object.values(apis).every(
+                (a) => a.status === 'same'
+            );
+            const result: ImportedSource = {
+                // The one that is built in has no path.
+                source: source.key,
+                status: isSame ? 'same' : 'different',
+                apis,
+                fingerprint,
+                contentSha256,
+            };
+            if (isSame) {
+                return { ...content, result };
+            }
+            best ??= { ...content, result };
+        } catch (err) {
+            errors.push(
+                `${source.key}: ${(err as Error)?.message ?? String(err)}`
+            );
+        }
+    }
+    if (!best) {
+        throw new Error(errors.join('; '));
+    }
+    return best;
+}
+
+/**
+ * Makes the files of a dataset the way that the publisher does. Returns their contents by their paths.
+ */
+function generateDatasetFiles(prepared: DatasetOutput): Map<string, unknown> {
+    const api = generateApiForDataset(prepared, {
+        getEnglishName,
+        getNativeName,
+    });
+    return new Map(
+        generateFilesForApi(api)
+            .filter((f) => f.path.startsWith('/api/d/'))
+            .map((f) => [f.path, f.content])
+    );
+}
+
+/**
+ * Compares the files of a dataset with the ones of an API. There is no complete.json for datasets.
+ */
+async function compareFiles(
+    { api, folder }: LiveItem,
+    files: Map<string, unknown>
+): Promise<FileDifferences> {
+    const nameOf = (p: string) => p.slice(folder.length);
+    // Websites can't list them.
+    const listed = await api.live.listFiles(folder);
+    const result: FileDifferences = {
+        missingFiles: listed.filter((p) => !files.has(p)).map(nameOf),
+        extraFiles: [],
+        changedFiles: [],
+    };
+    await forEach([...files], async ([p, content]) => {
+        const text = await api.live.read(p);
+        if (text === null) {
+            result.extraFiles.push(nameOf(p));
+        } else if (
+            !isEqual(withoutHashes(JSON.parse(text)), withoutHashes(content))
+        ) {
+            result.changedFiles.push(nameOf(p));
+        }
+    });
+    result.extraFiles.sort();
+    result.changedFiles.sort();
+    return result;
+}
+
 function getFingerprint(
-    kind: ImportedKind,
+    kind: 'translation' | 'commentary',
     { settings }: DiscoveredSource,
     files: InputFile[],
     items: LiveItem[]
@@ -1121,8 +1295,11 @@ interface Upload {
  */
 async function getUploads(
     kind: ImportedKind,
-    { files, timings }: VersionContent
+    { files, timings, dataset }: VersionContent
 ): Promise<Upload[]> {
+    if (dataset) {
+        return getDatasetUploads(dataset);
+    }
     const metadata = files[0].metadata as
         | InputTranslationMetadata
         | InputCommentaryMetadata;
@@ -1149,8 +1326,6 @@ async function getUploads(
         null,
         4
     );
-    const toBytes = async (text: string) =>
-        Uint8Array.from(Buffer.from(text, 'utf-8'));
     return [
         { path: 'metadata.json', content: () => toBytes(json) },
         ...(timings.length > 0
@@ -1163,6 +1338,99 @@ async function getUploads(
             : []),
         ...(await Promise.all(files.map(getSourceFiles))).flat(),
     ];
+}
+
+const toBytes = async (text: string) =>
+    Uint8Array.from(Buffer.from(text, 'utf-8'));
+
+/**
+ * Makes the files that the publisher reads for a dataset: one for each book, and one for each kind of entities. Large
+ * ones are split.
+ */
+function getDatasetUploads({
+    books,
+    people,
+    places,
+    events,
+    peopleGroups,
+    lexicon,
+    categories,
+    ...metadata
+}: DatasetDataset): Upload[] {
+    const { id, name, englishName, website, licenseUrl, language } = metadata;
+    const lists: [name: string, items: readonly unknown[]][] = [
+        ...books.map((book): [string, unknown[]] => [
+            book.id,
+            book.chapters.map((c) => c.chapter),
+        ]),
+        ['people', people ?? []],
+        ['places', places ?? []],
+        ['events', events ?? []],
+        ['groups', peopleGroups ?? []],
+        ['lexicon', lexicon ?? []],
+        ['categories', categories ?? []],
+    ];
+    return [
+        {
+            path: 'metadata.json',
+            content: () =>
+                toBytes(
+                    JSON.stringify(
+                        {
+                            id,
+                            name,
+                            englishName,
+                            website,
+                            licenseUrl,
+                            ...(metadata.licenseNotes && {
+                                licenseNotes: metadata.licenseNotes,
+                            }),
+                            language,
+                            direction: metadata.textDirection,
+                        },
+                        null,
+                        4
+                    )
+                ),
+        },
+        ...lists.flatMap(([list, items]) => {
+            const parts = splitList(items);
+            return parts.map((text, i) => ({
+                path:
+                    parts.length === 1
+                        ? `${list}.json`
+                        : `${list}/${i + 1}.json`,
+                content: () => toBytes(text),
+            }));
+        }),
+    ];
+}
+
+/**
+ * Writes a list as JSON, as one or more lists that aren't too large.
+ */
+function splitList(items: readonly unknown[]): string[] {
+    const parts: string[] = [];
+    let part: string[] = [];
+    let size = 0;
+    const finish = () => {
+        if (part.length > 0) {
+            parts.push(`[${part.join(',')}]`);
+        }
+        part = [];
+        size = 0;
+    };
+    for (const item of items) {
+        const text = JSON.stringify(item);
+        const length = Buffer.byteLength(text);
+        if (size + length > DATASET_FILE_SIZE) {
+            finish();
+        }
+        part.push(text);
+        size += length + 1;
+    }
+    finish();
+    return parts;
 }
 
 /**
@@ -1351,10 +1619,10 @@ function logSummary(
         ([item]) => !isImported(item.kind)
     ).length;
     const lines = [
-        `${count('same')} translations and commentaries are the same as in the API${dryRun ? '' : ', and are now managed by the publisher'}.`,
+        `${count('same')} translations, commentaries and datasets are the same as in the API${dryRun ? '' : ', and are now managed by the publisher'}.`,
         `${count('different')} are different${dryRun ? '' : '. Their sources are imported, but not published'}.`,
         `${count('failed')} failed.`,
-        `${report.withoutSource.length} translations and commentaries of the API have no source, and ${others} items are datasets or authors. They stay the way that they are.`,
+        `${report.withoutSource.length} translations, commentaries and datasets of the API have no source, and ${others} items are authors. They stay the way that they are.`,
         `${report.notInApi.length} sources are not in the API, and were left out.`,
     ];
     if (report.unknownFolders.length > 0) {

@@ -4,7 +4,7 @@ description: 'Let Claude or another MCP client upload, check, and publish Bible 
 
 # Publish with an agent
 
-The publisher has an MCP server, so Claude and other agents can do what you can do in the [dashboard](./publishing.md): create a translation, a commentary or an author with texts, upload its files, explain the report, publish it, and go back to an earlier version.
+The publisher has an MCP server, so Claude and other agents can do what you can do in the [dashboard](./publishing.md): create a translation, a commentary, a dataset or an author with texts, upload its files, explain the report, publish it, and go back to an earlier version.
 
 This is a different server from the [Seed Bible MCP server](../sdks/mcp.md), which is for reading the Bible.
 

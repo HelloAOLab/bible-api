@@ -16,6 +16,12 @@ import {
     type CommentaryOutcome,
 } from '../imports/commentaries.js';
 import {
+    parseDatasetPart,
+    summarizeDataset,
+    validateDataset,
+    type DatasetOutcome,
+} from '../imports/datasets.js';
+import {
     abandonImport,
     addBookAudio,
     commitSources,
@@ -80,6 +86,10 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
             }
             if (kind === 'commentary') {
                 await this.importCommentary(step, jobId);
+                return;
+            }
+            if (kind === 'dataset') {
+                await this.importDataset(step, jobId);
                 return;
             }
             const manifest = await step.do('validate-manifest', RELIABLE, () =>
@@ -191,6 +201,47 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                     finished,
                     audio
                 )
+            )
+        );
+    }
+
+    /** Checks a dataset. */
+    private async importDataset(
+        step: WorkflowStep,
+        jobId: ImportParams['jobId']
+    ) {
+        const manifest = await step.do('validate-dataset', RELIABLE, () =>
+            this.withContext((context) => validateDataset(context, jobId))
+        );
+        const { metadata } = manifest;
+        let done = 0;
+        const outcomes = await mapConcurrently(
+            [...manifest.parts.entries()],
+            2,
+            async ([i, part]): Promise<DatasetOutcome> => {
+                const result = await step
+                    .do(`parse-part:${i}`, PARSE, () =>
+                        this.withContext((context) =>
+                            parseDatasetPart(
+                                context,
+                                jobId,
+                                part,
+                                metadata,
+                                done + 1
+                            )
+                        )
+                    )
+                    .catch((error: unknown) => {
+                        console.error('Could not parse', part, error);
+                        return null;
+                    });
+                done += 1;
+                return { part, result };
+            }
+        );
+        await step.do('summarize', RELIABLE, () =>
+            this.withContext((context) =>
+                summarizeDataset(context, jobId, manifest, outcomes)
             )
         );
     }

@@ -602,27 +602,6 @@ describe('who can upload', () => {
             code: 'cli_managed',
         });
     });
-
-    it('does not cover datasets', async () => {
-        const { groupId, editor } = await createTranslation();
-        const id = crypto.randomUUID();
-        await expectOk(
-            api(editor, 'POST', '/v1/resources', {
-                kind: 'dataset',
-                id,
-                groupId,
-                targets: ['free', 'private'],
-            })
-        );
-        expect(
-            await api(
-                editor,
-                'POST',
-                `/v1/resources/dataset/${id}/revisions`,
-                {}
-            )
-        ).toMatchObject({ code: 'unsupported_kind' });
-    });
 });
 
 it('refuses paths that are not safe to extract', async () => {

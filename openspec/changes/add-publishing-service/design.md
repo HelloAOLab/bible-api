@@ -537,6 +537,19 @@ A resource of the kind `commentary` goes through the same steps as a translation
 
 _Considered:_ uploading the zip of a module as it is. Then nobody could see which of its files changed, and each step would have to unpack all of it.
 
+### 21. Datasets
+
+A resource of the kind `dataset` goes through the same steps too. Its files are JSON in the shape of the API, because the sources of the datasets that exist have nothing else in common.
+
+- **One schema.** Everything is checked with the schemas that the API's documentation is made from, so there is no second description of the format. Unknown fields are left out with a warning instead of an error, because people add their own.
+- **Same hashes as the CLI.** The hash of an entity covers its JSON, so its fields keep the order of the file. All six datasets of the API have been compared: the publisher gets the same hash from the API's own files.
+- **Size.** The lexicon has 18,000 entries. Every entity is a file of the API, and the lists and the chapters need something of all of them. So entities are saved in parts of 400, which are also the units that are built and uploaded. An index with the summaries, the hash of each entity and the counts of each chapter is all that the other files need.
+- **Chapters without books.** If there are entities but no books, the API derives chapters from their references. The index has these too.
+- **Comparison.** Verses are shown as text. For entities, the hashes in the index say which ones are different, and only those are loaded.
+- **Not included.** Audio, and with it proposals, because the format has none.
+
+_Considered:_ accepting the original files of each source, such as Theographic's. Each would need its own parser in the Worker for a single dataset. The CLI converts them when it imports them.
+
 ## Risks / Trade-offs
 
 - **Two writers on one bucket during the transition.** Decision 7 handles the merged files. Two writers of one item's files are prevented by the owned-ID check (decision 8). If the CLI runs without the publisher configured, it will overwrite the merged files. The publisher's `RebuildMergedFiles` runs hourly from a cron trigger and repairs that.

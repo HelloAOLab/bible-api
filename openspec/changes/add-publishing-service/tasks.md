@@ -228,16 +228,16 @@ There is only one environment for now: the Worker that was set up as staging pub
 **Depends on:** phase 6.
 
 -   [x] 7.1 Commentaries (design decision 20): commentary CSV, Tyndale XML and SWORD modules through import, preview, comparison, publish, audio, proposals and `import-sources`, in the API, the dashboard and MCP
--   [ ] 7.2 Datasets (the `api` source JSON shape) through import, preview and publish
+-   [x] 7.2 Datasets (design decision 21; the `api` source JSON shape) through import, preview, comparison, publish and `import-sources`, in the API, the dashboard and MCP
 -   [ ] 7.3 Admin `reprocess` job: import each resource's live source version again after a processor change, and republish it if the output changed
 
 **Acceptance criteria**
 
--   [x] AC7.0 The publisher and the CLI make the same bytes from the same commentary, including `available_commentaries.json`, and a changed or damaged file is reported instead of making the import fail (`test/commentaries.spec.ts`, `e2e/screens.spec.ts`, `import-sources.spec.ts`). AC7.1, AC7.2 and AC7.4 stay open for datasets.
--   [ ] AC7.1 The golden test from AC3.1 passes for a commentary fixture and a dataset fixture, including `available_commentaries.json` and `available_datasets.json`.
--   [ ] AC7.2 The failure and fuzz criteria from phase 2 (AC2.4, AC2.10) also pass for the commentary and dataset formats.
+-   [x] AC7.0 The publisher and the CLI make the same bytes from the same commentary, including `available_commentaries.json`, and a changed or damaged file is reported instead of making the import fail (`test/commentaries.spec.ts`, `e2e/screens.spec.ts`, `import-sources.spec.ts`).
+-   [x] AC7.1 The golden test from AC3.1 passes for a commentary fixture and a dataset fixture, including `available_commentaries.json` and `available_datasets.json` (`test/commentaries.spec.ts`, `test/datasets.spec.ts`).
+-   [x] AC7.2 The failure and fuzz criteria from phase 2 (AC2.4, AC2.10) also pass for the commentary and dataset formats (`test/fuzz-data.spec.ts`, 700 cases).
 -   [ ] AC7.3 After a processor version bump on staging, `reprocess` re-imports every live version. Only resources whose output changed are republished, and the rest upload nothing.
--   [ ] AC7.4 The MCP parity test (AC4.2) and the dashboard e2e (AC5.1) pass with a commentary and a dataset added.
+-   [x] AC7.4 The MCP parity test (AC4.2) and the dashboard e2e (AC5.1) pass with a commentary and a dataset added (`test/mcp.spec.ts`, `e2e/screens.spec.ts`).
 
 ---
 

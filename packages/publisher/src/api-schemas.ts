@@ -41,6 +41,7 @@ import {
     TokenIdSchema,
     UserIdSchema,
 } from './ids.js';
+import { DatasetEntityTypeSchema } from '@helloao/tools/generation/common-types.js';
 import { ReportReaderSchema, ReportSchema } from './imports/report.js';
 import {
     groupDescription,
@@ -553,7 +554,7 @@ const fieldChanges = z.array(
 );
 
 export const BookIdSchema = z.string().max(64).openapi({
-    description: 'The ID of a book, or of a text of an author',
+    description: 'The ID of a book or text, or a collection such as "people"',
     example: 'GEN',
 });
 
@@ -734,6 +735,26 @@ export const RevisionDiffSchema = z
             .openapi({
                 description:
                     'Only the profiles of a commentary that change. They are articles about people and topics',
+            }),
+        entities: z
+            .array(
+                z.object({
+                    type: DatasetEntityTypeSchema,
+                    counts,
+                    changes: z
+                        .array(
+                            z.object({
+                                id: z.string(),
+                                name: z.string(),
+                                change,
+                            })
+                        )
+                        .openapi({ description: 'The first ones' }),
+                })
+            )
+            .openapi({
+                description:
+                    'Only the collections of a dataset that change, such as its people',
             }),
         chapters: counts,
         verses: counts,

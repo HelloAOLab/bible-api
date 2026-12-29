@@ -1143,8 +1143,8 @@ async function start() {
     publisherCommand
         .command('import-sources <paths...>')
         .description(
-            'Imports the sources of the translations and commentaries that are in the API into the publisher, and compares them with the API.\n' +
-                'Each path is a folder with translations, or a sync config, which can also have commentaries. No file of the API is changed. A version only counts as published if the API has the same content already.\n' +
+            'Imports the sources of the translations, commentaries and datasets that are in the API into the publisher, and compares them with the API.\n' +
+                'Each path is a folder with translations, or a sync config, which can also have commentaries and datasets. No file of the API is changed. A version only counts as published if the API has the same content already.\n' +
                 'It can be stopped and run again. The environment variable PUBLISHER_TOKEN has to have an access token of an admin, with the scopes "read", "write" and "admin".'
         )
         .option(

@@ -1,6 +1,7 @@
 import type {
     DatasetAuthorText,
     DatasetCommentaryBook,
+    DatasetDatasetBook,
     DatasetTranslationBook,
 } from '@helloao/tools/generation/dataset.js';
 import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
@@ -13,6 +14,7 @@ import type {
 import { revisions } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import type { RevisionId } from '../ids.js';
+import { isCollection } from '../imports/parse-dataset.js';
 import {
     loadBook as loadParsedBook,
     loadParsedText,
@@ -27,12 +29,15 @@ import {
     describeVerse,
     diffChapters,
     diffCommentaryChapters,
+    diffDatasetChapters,
     readersOf,
     shorten,
     toComparable,
+    toComparableDataset,
     type ComparableBook,
 } from './chapter-diff.js';
 import type { ServiceContext } from './context.js';
+import { diffEntities, diffEntityFields } from './entity-diff.js';
 import { findRevision, type Revision } from './revisions.js';
 import { countDifferences, diffParts } from './text-diff.js';
 
@@ -63,10 +68,11 @@ export async function diffRevision(
         revisionId,
         against
     );
-    const [metadata, books, profiles] = await Promise.all([
+    const [metadata, books, profiles, entities] = await Promise.all([
         diffMetadata(before, after),
         diffBooks(ctx.staging, before, after),
         diffProfiles(ctx.staging, before, after),
+        diffEntities(ctx.staging, before?.source, after.source),
     ]);
     return {
         revisionId,
@@ -76,6 +82,7 @@ export async function diffRevision(
         metadata,
         books: books.map(({ changedVerses, ...book }) => book),
         profiles,
+        entities,
         chapters: sum(books.map((b) => b.chapters)),
         verses: sum(books.map((b) => b.verses)),
         changedVerses: books
@@ -96,6 +103,23 @@ export async function diffRevisionBook(
         revisionId,
         against
     );
+    if (after.source.kind === 'dataset' && isCollection(bookId)) {
+        const { change, fields } = await diffEntityFields(
+            ctx.staging,
+            before?.source,
+            after.source,
+            bookId
+        );
+        return {
+            revisionId,
+            comparedWith,
+            base: describeBase(before),
+            bookId,
+            change,
+            fields: fields.map(shortenField),
+            chapters: [],
+        };
+    }
     const a = booksOf(before).get(bookId);
     const b = booksOf(after).get(bookId);
     if (!a && !b) {
@@ -139,6 +163,17 @@ export async function diffRevisionBook(
                 shortenField
             ),
             chapters: diffCommentaryChapters(old, current),
+        };
+    }
+    if (after.source.kind === 'dataset') {
+        const [old, current] = await Promise.all([
+            loadBook<DatasetDatasetBook>(ctx.staging, before, bookId),
+            loadBook<DatasetDatasetBook>(ctx.staging, after, bookId),
+        ]);
+        return {
+            ...result,
+            change: 'changed',
+            chapters: diffDatasetChapters(old, current),
         };
     }
     const [old, current] = await Promise.all([
@@ -334,7 +369,8 @@ const sum = (all: Counts[]): Counts =>
     );
 
 async function loadBook<
-    T extends DatasetTranslationBook | DatasetCommentaryBook,
+    T extends
+        DatasetTranslationBook | DatasetCommentaryBook | DatasetDatasetBook,
 >(staging: R2Bucket, { source }: Side, id: string): Promise<T> {
     const key = source.parsedBooks.find((b) => b.bookId === id)?.key;
     if (!key) {
@@ -350,7 +386,11 @@ const loadComparable = async (
 ): Promise<ComparableBook> =>
     side.source.kind === 'commentary'
         ? toComparable(await loadBook<DatasetCommentaryBook>(staging, side, id))
-        : await loadBook<DatasetTranslationBook>(staging, side, id);
+        : side.source.kind === 'dataset'
+          ? toComparableDataset(
+                await loadBook<DatasetDatasetBook>(staging, side, id)
+            )
+          : await loadBook<DatasetTranslationBook>(staging, side, id);
 
 /** Finds the profiles of a commentary that are different. */
 async function diffProfiles(
@@ -380,11 +420,7 @@ async function diffProfiles(
                       {
                           id,
                           subject,
-                          change: (a && b
-                              ? 'changed'
-                              : b
-                                ? 'added'
-                                : 'removed'),
+                          change: a && b ? 'changed' : b ? 'added' : 'removed',
                       },
                   ];
         });

@@ -5,6 +5,7 @@ import { api, useRevision, type Schemas } from '../api/client.js';
 import {
     CHANGES,
     describe,
+    describeEntities,
     FieldChanges,
     TextChange,
 } from '../components/diff.js';
@@ -88,7 +89,7 @@ function Changes({
     against: Against;
     words: Words;
 }) {
-    const { base, books, metadata, profiles } = diff;
+    const { base, books, metadata, profiles, entities } = diff;
     if (!base) {
         return (
             <Notice>
@@ -100,8 +101,11 @@ function Changes({
     }
     const chapters = describe(diff.chapters, words.chapter);
     const verses = describe(diff.verses, words.verse);
-    const changedProfiles =
-        profiles.length > 0 && count(profiles.length, 'profile');
+    /** What isn't in a book. */
+    const others = [
+        ...(profiles.length > 0 ? [count(profiles.length, 'profile')] : []),
+        ...entities.map(describeEntities),
+    ];
     return (
         <>
             <p>
@@ -114,9 +118,9 @@ function Changes({
                 </Link>
                 {against === 'live' && ', which is in the API now'}
                 {books.length > 0
-                    ? `: ${[count(books.length, words.book), chapters, verses, changedProfiles].filter(Boolean).join('; ')}.`
-                    : changedProfiles
-                      ? `: ${changedProfiles}.`
+                    ? `: ${[count(books.length, words.book), chapters, verses, ...others].filter(Boolean).join('; ')}.`
+                    : others.length > 0
+                      ? `: ${others.join('; ')}.`
                       : metadata.length > 0
                         ? ': only the details are different.'
                         : ': nothing is different.'}
@@ -154,7 +158,90 @@ function Changes({
                     </ul>
                 </Section>
             )}
+            {entities.map((collection) => (
+                <Section
+                    key={collection.type}
+                    title={capitalize(collection.type)}
+                >
+                    <EntityChanges
+                        revisionId={diff.revisionId}
+                        against={against}
+                        collection={collection}
+                    />
+                </Section>
+            ))}
         </>
+    );
+}
+
+/** The people, places and so on of a dataset. */
+function EntityChanges({
+    revisionId,
+    against,
+    collection: { type, counts, changes },
+}: {
+    revisionId: string;
+    against: Against;
+    collection: Diff['entities'][number];
+}) {
+    const total = counts.added + counts.changed + counts.removed;
+    return (
+        <>
+            <ul className="flex flex-col gap-1">
+                {changes.map(({ id, name, change }) => (
+                    <li key={id}>
+                        <Badge tone={TONES[change]}>{CHANGES[change]}</Badge>{' '}
+                        <span dir="auto">{name}</span>{' '}
+                        {name !== id && (
+                            <span className="text-muted-foreground">{id}</span>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {total > changes.length && (
+                <p>Only the first {changes.length} are listed.</p>
+            )}
+            {counts.changed > 0 && (
+                <Fold
+                    summary="What is different in them"
+                    isOpen={counts.changed <= OPEN_AT_FIRST}
+                >
+                    {() => (
+                        <EntityFields
+                            revisionId={revisionId}
+                            against={against}
+                            type={type}
+                        />
+                    )}
+                </Fold>
+            )}
+        </>
+    );
+}
+
+function EntityFields({
+    revisionId,
+    against,
+    type,
+}: {
+    revisionId: string;
+    against: Against;
+    type: Diff['entities'][number]['type'];
+}) {
+    const query = api.useQuery(
+        'get',
+        '/v1/revisions/{revisionId}/diff/{bookId}',
+        {
+            params: {
+                path: { revisionId, bookId: type },
+                query: { against },
+            },
+        }
+    );
+    return (
+        <Loaded query={query}>
+            {({ fields }) => <FieldChanges fields={fields} />}
+        </Loaded>
     );
 }
 

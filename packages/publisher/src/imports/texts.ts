@@ -41,6 +41,8 @@ import {
     type ReportBook,
     type ReportReader,
 } from './report.js';
+import { DAMAGED_TEXT } from './metadata.js';
+import { isStorable } from './storable.js';
 import {
     AUTHOR_PATH,
     parseTextPath,
@@ -77,6 +79,9 @@ export function parseAuthor(json: string): {
             });
         }
         return { author: null, issues };
+    }
+    if (!isStorable(result.data)) {
+        issues.error({ code: 'metadata_invalid', message: DAMAGED_TEXT });
     }
     for (const field of ['website', 'imageUrl'] as const) {
         const url = result.data[field];

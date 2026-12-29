@@ -111,6 +111,7 @@ const FILE_CHANGES = [
 const SOURCES = {
     translation: /\.(usfm|usx|codex|json)$/i,
     commentary: /\.(csv|xml)$|^mods\.d\/[^/]+\.conf$/i,
+    dataset: /\.json$/i,
 } as const;
 const isSource = (kind: keyof typeof SOURCES, path: string) =>
     path !== METADATA[kind] && !isAudioPath(path) && SOURCES[kind].test(path);
@@ -125,17 +126,31 @@ const UPLOADS = {
         accept: '.csv,.xml,.json,.zip',
         hint: 'CSV files, XML files of Tyndale’s open resources, or the zip of a SWORD module, such as from CrossWire. Files with the same name are replaced.',
     },
+    dataset: {
+        accept: '.json,.zip',
+        hint: 'JSON files, such as GEN.json with the chapters of a book, or people.json with a list of people, or a zip of them. The files of the API work too. Files with the same name are replaced.',
+    },
     author: {
         accept: '.zip',
         hint: 'If you have many texts, you can add them all at once: an author.json, and a folder for each text with a text.json, “1.txt”, “2.txt” and so on. Otherwise, go on below. Files with the same name are replaced.',
     },
 } as const;
 
+const MISSING = {
+    translation: 'Add the files of the books first.',
+    commentary: 'Add the files with the notes first.',
+    dataset: 'Add the files with the data first.',
+} as const satisfies Record<keyof typeof SOURCES, string>;
+
 /** Changes a revision that wasn't submitted yet. */
 function Editor({ details: { revision, files } }: { details: Details }) {
     const { id: revisionId, resourceId, kind } = revision;
     const isAuthor = kind === 'author';
-    const bible = kind === 'commentary' ? kind : 'translation';
+    const bible = isAuthor ? 'translation' : kind;
+    // The API has no audio for datasets.
+    const hasAudio = kind !== 'dataset';
+    const audioStep = isAuthor ? 4 : 3;
+    const noteStep = hasAudio ? audioStep + 1 : audioStep;
     const metadataPath = METADATA[kind];
     /** The files whose forms have changes that weren't saved. */
     const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
@@ -200,9 +215,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
             : isAuthor
               ? findMissingText(texts)
               : !files.some((f) => isSource(bible, f.path))
-                ? bible === 'commentary'
-                    ? 'Add the files with the notes first.'
-                    : 'Add the files of the books first.'
+                ? MISSING[bible]
                 : null;
 
     const check = () => {
@@ -268,23 +281,25 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                     />
                 </Section>
             )}
-            <Section title={`${isAuthor ? 4 : 3}. Audio (optional)`}>
-                <AudioEditor
-                    target={{ revisionId }}
-                    kind={kind}
-                    texts={texts.map((t) => t.id)}
-                    files={files.filter((f) => isAudioPath(f.path))}
-                >
-                    <p>
-                        {isAuthor
-                            ? 'Each part can have any number of recordings, and timings that say when its words are spoken.'
-                            : 'Each chapter can have a recording by any number of readers, and timings that say when its verses start.'}{' '}
-                        New versions keep the audio of the version that they
-                        start from.
-                    </p>
-                </AudioEditor>
-            </Section>
-            <Section title={`${isAuthor ? 5 : 4}. Note`}>
+            {hasAudio && (
+                <Section title={`${audioStep}. Audio (optional)`}>
+                    <AudioEditor
+                        target={{ revisionId }}
+                        kind={kind}
+                        texts={texts.map((t) => t.id)}
+                        files={files.filter((f) => isAudioPath(f.path))}
+                    >
+                        <p>
+                            {isAuthor
+                                ? 'Each part can have any number of recordings, and timings that say when its words are spoken.'
+                                : 'Each chapter can have a recording by any number of readers, and timings that say when its verses start.'}{' '}
+                            New versions keep the audio of the version that they
+                            start from.
+                        </p>
+                    </AudioEditor>
+                </Section>
+            )}
+            <Section title={`${noteStep}. Note`}>
                 <Note
                     value={note ?? revision.message}
                     onChange={setNote}
@@ -299,7 +314,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                 />
                 <ErrorNotice error={saveNote.error} />
             </Section>
-            <Section title={`${isAuthor ? 6 : 5}. Check`}>
+            <Section title={`${noteStep + 1}. Check`}>
                 <p>
                     The files are checked, and you can look at the result before
                     anything is published. The files and the note can’t be

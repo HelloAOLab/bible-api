@@ -223,7 +223,7 @@ async function respond(
     match = /^\/(?:v1\/revisions|upload)\/([^/]+)(?:\/(.+))?$/.exec(pathname);
     if (match) {
         const [, revisionId, action = ''] = match;
-        const [id] = revisionId.split('-');
+        const id = revisionId.slice(0, revisionId.lastIndexOf('-'));
         const revision = revisions.get(id)!.find((r) => r.id === revisionId)!;
         if (action === 'upload-urls') {
             return hasUploadUrls
@@ -346,10 +346,11 @@ async function syncLive(sources: SyncSourceConfig[] = []) {
     );
     expect(errors).toEqual([]);
     hashes = new Map(
-        [...readList(), ...readList('commentaries')].map((t) => [
-            t.id,
-            t.sha256,
-        ])
+        [
+            ...readList(),
+            ...readList('commentaries'),
+            ...readList('datasets'),
+        ].map((t) => [t.id, t.sha256])
     );
 }
 
@@ -401,7 +402,8 @@ describe('importSources', () => {
         const report = await run();
         expect(statuses(report)).toEqual(ALL_SAME);
         expect(report).toMatchObject({
-            withoutSource: [],
+            // Datasets are only found with a config.
+            withoutSource: ['dataset:verse-of-the-day'],
             notInApi: [],
             unknownFolders: [],
         });
@@ -579,7 +581,7 @@ describe('importSources', () => {
         );
         const report = await run();
         expect(report).toMatchObject({
-            withoutSource: ['translation:heb_gld'],
+            withoutSource: ['translation:heb_gld', 'dataset:verse-of-the-day'],
             notInApi: ['translation:eng_gux'],
             unknownFolders: ['/api/eng_gux/'],
         });
@@ -700,7 +702,10 @@ describe('importSources', () => {
                 notes: 'same',
                 testcom: 'same',
             });
-            expect(report).toMatchObject({ withoutSource: [], notInApi: [] });
+            expect(report).toMatchObject({
+                withoutSource: ['dataset:verse-of-the-day'],
+                notInApi: [],
+            });
             expect(resources.get('commentary:notes')).toMatchObject({
                 origin: 'publisher',
                 groupId: GROUP.id,
@@ -758,10 +763,147 @@ describe('importSources', () => {
             expect(report.withoutSource).toEqual([
                 'commentary:notes',
                 'commentary:testcom',
+                'dataset:verse-of-the-day',
             ]);
             expect(resources.get('commentary:notes')).toMatchObject({
                 origin: 'cli',
                 groupId: GROUP.id,
+            });
+        });
+    });
+
+    describe('with datasets', () => {
+        const DATASET = {
+            id: 'people-data',
+            name: 'People',
+            englishName: 'People',
+            language: 'eng',
+            textDirection: 'ltr',
+            website: 'https://example.com',
+            licenseUrl: 'https://example.com/license',
+            licenseNotes: 'Free',
+        };
+        const api = (...names: string[]) =>
+            path.join(dir, 'own', 'api', ...names);
+        const write = (p: string, value: unknown) => {
+            mkdirSync(path.dirname(p), { recursive: true });
+            writeFileSync(p, JSON.stringify(value));
+        };
+        const SOURCES: SyncSourceConfig[] = [{ type: 'api', path: 'own' }];
+        const importAll = (options: Partial<ImportSourcesOptions> = {}) =>
+            importSources([path.join(dir, 'sync.json')], {
+                apis: [{ destination: DESTINATION, live }],
+                publisher: { url },
+                group: GROUP.slug,
+                report: path.join(dir, 'report.json'),
+                pollMs: 1,
+                ...options,
+            });
+        const writePerson = (description: string) =>
+            write(api('d', DATASET.id, 'people', 'adam_1.json'), {
+                dataset: DATASET,
+                person: {
+                    id: 'adam_1',
+                    name: 'Adam',
+                    description: [description],
+                    references: [{ book: 'GEN', chapter: 2, verse: 7 }],
+                },
+            });
+
+        beforeEach(async () => {
+            write(api('available_translations.json'), { translations: [] });
+            write(api('available_datasets.json'), { datasets: [DATASET] });
+            write(api('d', DATASET.id, 'GEN', '1.json'), {
+                dataset: DATASET,
+                book: { id: 'GEN' },
+                chapter: {
+                    number: 1,
+                    content: [
+                        {
+                            verse: 1,
+                            references: [
+                                { book: 'JHN', chapter: 1, verse: 1, score: 9 },
+                            ],
+                        },
+                    ],
+                },
+            });
+            writePerson('The first man');
+            write(path.join(dir, 'sync.json'), {
+                sources: [...SOURCES, { type: 'verse-of-the-day' }],
+                destinations: [{ url: 'live' }],
+            });
+            await syncLive(SOURCES);
+        });
+
+        it('should import them', async () => {
+            const report = await importAll();
+            expect(statuses({ translations: report.datasets })).toEqual({
+                [DATASET.id]: 'same',
+                'verse-of-the-day': 'same',
+            });
+            expect(resources.get(`dataset:${DATASET.id}`)).toMatchObject({
+                origin: 'publisher',
+                groupId: GROUP.id,
+            });
+            const [{ files }] = revisions.get(DATASET.id)!;
+            const { textDirection, ...metadata } = DATASET;
+            expect(
+                Object.fromEntries(
+                    [...files].map(([p, text]) => [p, JSON.parse(text)])
+                )
+            ).toMatchObject({
+                'metadata.json': { ...metadata, direction: textDirection },
+                'GEN.json': [{ number: 1, content: [{ verse: 1 }] }],
+                'people.json': [{ id: 'adam_1' }],
+            });
+            expect([
+                ...revisions.get('verse-of-the-day')![0].files.keys(),
+            ]).toEqual(
+                expect.arrayContaining(['metadata.json', 'categories.json'])
+            );
+
+            // Nothing is done again.
+            requests.length = 0;
+            await importAll();
+            expect(requests.filter((r) => r.endsWith('/submit'))).toEqual([]);
+        });
+
+        it('should split large ones', async () => {
+            writePerson('x'.repeat(2 * 1024 * 1024));
+            write(api('d', DATASET.id, 'people', 'eve_1.json'), {
+                person: {
+                    id: 'eve_1',
+                    name: 'Eve',
+                    description: ['x'.repeat(2 * 1024 * 1024)],
+                    references: [],
+                },
+            });
+            await syncLive(SOURCES);
+            const report = await importAll();
+            expect(report.datasets[DATASET.id].status).toBe('same');
+            const [{ files }] = revisions.get(DATASET.id)!;
+            expect([...files.keys()].sort()).toEqual([
+                'GEN.json',
+                'metadata.json',
+                'people/1.json',
+                'people/2.json',
+            ]);
+        });
+
+        it('should say what is different', async () => {
+            writePerson('Made of dust');
+            rmSync(file(`/api/d/${DATASET.id}/GEN/1.json`));
+            write(file(`/api/d/${DATASET.id}/EXO/1.json`), {});
+            const report = await importAll({ dryRun: true });
+            expect(report.datasets[DATASET.id]).toMatchObject({
+                status: 'different',
+                apis: {
+                    [DESTINATION]: {
+                        summary:
+                            '1 files only in the API (EXO/1.json); 1 files that the API does not have (GEN/1.json); 1 different files (people/adam_1.json)',
+                    },
+                },
             });
         });
     });

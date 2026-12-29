@@ -61,6 +61,7 @@ import {
     type ReportBook,
     type ReportReader,
 } from './report.js';
+import { toStorable } from './storable.js';
 
 // The steps of importing a revision. The workflow runs each one until it works, so all of them can be repeated.
 
@@ -732,7 +733,8 @@ export async function finish(
         parsedBooks = null,
         authorIndex = null,
         parsedProfiles = null,
-    } = outcome;
+        // Its messages and names can come from damaged files.
+    } = toStorable(outcome);
     const [live] = resource.liveRevisionId
         ? await db
               .select({ contentSha256: revisions.contentSha256 })

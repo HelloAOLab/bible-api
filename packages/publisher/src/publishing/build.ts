@@ -9,6 +9,7 @@ import type { AuthorIndex } from '../author-index.js';
 import type { ResourceId, RevisionId, Sha256 } from '../ids.js';
 import type {
     CommentaryMetadata,
+    DatasetMetadata,
     TranslationMetadata,
 } from '../imports/metadata.js';
 import type { ParsedBook } from '../imports/report.js';
@@ -72,6 +73,12 @@ export interface CommentarySource extends BuildSourceBase {
     readonly parsedProfiles: string | null;
     readonly readMetadata: () => Promise<CommentaryMetadata>;
 }
+export interface DatasetSource extends BuildSourceBase {
+    readonly kind: 'dataset';
+    /** Where the index of everything that it has is in the staging bucket. */
+    readonly parsedIndex: string;
+    readonly readMetadata: () => Promise<DatasetMetadata>;
+}
 /** For authors, a book is a text. */
 export interface AuthorSource extends BuildSourceBase {
     readonly kind: 'author';
@@ -81,7 +88,8 @@ export interface AuthorSource extends BuildSourceBase {
 }
 
 /** What a revision is built from. */
-export type BuildSource = TranslationSource | CommentarySource | AuthorSource;
+export type BuildSource =
+    TranslationSource | CommentarySource | DatasetSource | AuthorSource;
 
 /** Whether recordings were uploaded for it. Then its files are different in each API, because they have its address. */
 export const hasRecordings = (books: readonly ParsedBook[]) =>
@@ -139,8 +147,16 @@ export abstract class Build {
         return await this.load<BuildManifest>(this.nameOf('manifest.json.gz'));
     }
 
-    get bookIds(): string[] {
+    /** The books, or whatever else the files are made from one after another. */
+    // eslint-disable-next-line @typescript-eslint/require-await -- Others have to load them.
+    async listBooks(): Promise<string[]> {
         return this.source.parsedBooks.map((b) => b.bookId);
+    }
+
+    /** Finds out which book a file belongs to, if there is one. */
+    protected async findBook(path: string): Promise<string | null> {
+        const bookId = path.split('/').at(-2) ?? '';
+        return (await this.listBooks()).includes(bookId) ? bookId : null;
     }
 
     /** Makes the files that aren't about a single book. They are needed for all others, so call it first. */
@@ -189,7 +205,7 @@ export abstract class Build {
 
     private async *completeParts(i: number, start: string, end = ']}') {
         yield start;
-        for (const [n, id] of this.bookIds.entries()) {
+        for (const [n, id] of (await this.listBooks()).entries()) {
             const { complete } = await this.buildBook(id);
             yield `${n > 0 ? ',' : ''}${complete[i] ?? ''}`;
         }
@@ -208,7 +224,7 @@ export abstract class Build {
                 files[path] = sha256;
             }
         };
-        for (const id of this.bookIds) {
+        for (const id of await this.listBooks()) {
             const { files: own, recordings = [] } = await this.buildBook(id);
             for (const { path, sha256 } of recordings) {
                 files[path] = toBase64(sha256);
@@ -245,8 +261,8 @@ export abstract class Build {
 
     /** Finds the recording that is at a path. */
     async findRecording(path: string): Promise<Recording | null> {
-        const bookId = path.split('/').at(-2) ?? '';
-        if (!this.bookIds.includes(bookId)) {
+        const bookId = await this.findBook(path);
+        if (bookId === null) {
             return null;
         }
         const { recordings = [] } = await this.buildBook(bookId);
@@ -295,8 +311,8 @@ export abstract class Build {
         if (own) {
             return own.content;
         }
-        const bookId = path.split('/').at(-2) ?? '';
-        if (!this.bookIds.includes(bookId)) {
+        const bookId = await this.findBook(path);
+        if (bookId === null) {
             return null;
         }
         const { files } = await this.buildBook(bookId);

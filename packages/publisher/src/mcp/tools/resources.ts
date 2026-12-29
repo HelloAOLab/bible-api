@@ -67,7 +67,7 @@ export const resourceTools = [
         name: 'list_resources',
         title: 'List resources',
         description:
-            "List the translations, commentaries, datasets and authors of the free API, and everything of the user's groups.",
+            "List everything of the free API and of the user's groups.",
         kind: 'read',
         operations: ['listResources'],
         input: z.object({

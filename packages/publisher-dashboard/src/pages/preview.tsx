@@ -4,6 +4,7 @@ import { api, useRevision, type Schemas } from '../api/client.js';
 import { CopyField } from '../components/action.js';
 import { AuthorPreview } from './author-preview.js';
 import { CommentaryPreview } from './commentary-preview.js';
+import { DatasetPreview } from './dataset-preview.js';
 import { Loaded, Notice, PageHeading, Time } from '../components/page.js';
 
 /** Shows a revision with the files that would be published. Translations are shown in Seed Bible. */
@@ -11,7 +12,7 @@ export function PreviewPage({ revisionId }: { revisionId: string }) {
     const query = useRevision(revisionId);
     return (
         <Loaded query={query}>
-            {({ revision: { kind, resourceId, number } }) => (
+            {({ revision: { kind, resourceId, number, report } }) => (
                 <>
                     <PageHeading
                         title={`Preview of ${resourceId}, version ${number}`}
@@ -27,6 +28,7 @@ export function PreviewPage({ revisionId }: { revisionId: string }) {
                         revisionId={revisionId}
                         kind={kind}
                         id={resourceId}
+                        entities={report?.entities ?? []}
                     />
                 </>
             )}
@@ -38,7 +40,11 @@ function Preview({
     revisionId,
     kind,
     id,
-}: Pick<Schemas['Resource'], 'kind' | 'id'> & { revisionId: string }) {
+    entities,
+}: Pick<Schemas['Resource'], 'kind' | 'id'> & {
+    revisionId: string;
+    entities: NonNullable<Schemas['Report']['entities']>;
+}) {
     const query = api.useQuery('get', '/v1/resources/{kind}/{id}', {
         params: { path: { kind, id } },
     });
@@ -55,6 +61,13 @@ function Preview({
                     <CommentaryPreview
                         revisionId={revisionId}
                         id={id}
+                        canShare={!isRestricted(resource)}
+                    />
+                ) : kind === 'dataset' ? (
+                    <DatasetPreview
+                        revisionId={revisionId}
+                        id={id}
+                        entities={entities}
                         canShare={!isRestricted(resource)}
                     />
                 ) : isRestricted(resource) ? (

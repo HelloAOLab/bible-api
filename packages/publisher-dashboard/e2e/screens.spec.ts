@@ -1126,3 +1126,119 @@ test('a commentary is published, with its profiles', async ({
     await expect(page.locator('ins')).toContainText('created');
     await checkAccessibility(page);
 });
+
+test('a dataset is published, with its people', async ({
+    page,
+    local,
+    site,
+}) => {
+    const id = newId().replace('eng_', 'data-');
+    await signIn(page, site);
+    await page.goto('/resources');
+    await page.getByRole('link', { name: 'New dataset' }).click();
+    await page.getByLabel('ID', { exact: true }).fill(id);
+    await page.getByLabel('Group').selectOption('Bethlehem Bibles');
+    await chooseApis(page);
+    await page.getByRole('button', { name: 'Create dataset' }).click();
+    await expect(
+        page.getByRole('heading', { name: `${id}, version 1` })
+    ).toBeVisible();
+    await expect(page.getByText('Audio (optional)')).toHaveCount(0);
+
+    const people = (description: string) =>
+        file(
+            'people.json',
+            JSON.stringify([
+                {
+                    id: 'adam_1',
+                    name: 'Adam',
+                    description: [description],
+                    partners: [{ id: 'eve_1', type: 'people', name: 'Eve' }],
+                    references: [{ book: 'GEN', chapter: 2, verse: 7 }],
+                },
+                { id: 'eve_1', name: 'Eve', references: [] },
+            ])
+        );
+    const genesis = file(
+        'GEN.json',
+        JSON.stringify({
+            chapters: [1, 2].map((number) => ({
+                number,
+                content: [
+                    {
+                        verse: number,
+                        references: [
+                            {
+                                book: 'JHN',
+                                chapter: number,
+                                verse: 3,
+                                score: 9,
+                            },
+                        ],
+                    },
+                ],
+            })),
+        })
+    );
+    await page
+        .getByLabel('Add files')
+        .setInputFiles([people(`The first man of ${id}`), genesis]);
+    await expect(page.getByText('2 files were added')).toBeVisible();
+    const details = page.getByRole('form', { name: 'Details' });
+    await expect(details.getByLabel('Short name')).toHaveCount(0);
+    await details.getByLabel('Name', { exact: true }).fill('Data');
+    await details.getByLabel('Name in English').fill('Data');
+    await details.getByRole('combobox', { name: 'Language' }).fill('english');
+    await page
+        .getByRole('option', { name: 'English eng', exact: true })
+        .click();
+    await details.getByLabel('Website').fill('https://example.org');
+    await details
+        .getByLabel('Address of the license')
+        .fill('https://example.org/license');
+    await details.getByRole('button', { name: 'Save details' }).click();
+    await expect(details.getByText('Saved.')).toBeVisible();
+    await checkAccessibility(page);
+    await checkFiles(page);
+    await expect(
+        page.getByText('1 book, 2 chapters, 2 people are ready.')
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Preview' }).click();
+    await expect(page.getByText('JHN 1:3 (9)')).toBeVisible();
+    await page.getByRole('button', { name: 'Next chapter' }).click();
+    await expect(page.getByText('JHN 2:3 (9)')).toBeVisible();
+    await page.getByLabel('Search the people').fill('ada');
+    await expect(page.getByRole('button', { name: 'Eve' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Adam' }).click();
+    await expect(page.getByText(`The first man of ${id}`)).toBeVisible();
+    await expect(page.getByText('GEN 2:7')).toBeVisible();
+    await expect(page.getByLabel('List of books')).toHaveValue(
+        new RegExp(`/api/d/${id}/books\\.json$`)
+    );
+    await checkAccessibility(page);
+    await page.getByRole('link', { name: 'Version 1' }).click();
+    await page.getByRole('link', { name: 'Publish…' }).click();
+    await expect(page.getByText('2 verses, 2 people are added')).toBeVisible();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    expect(local.published.has(`/api/d/${id}/GEN/1.json`)).toBe(true);
+    expect(local.published.has(`/api/d/${id}/people/adam_1.json`)).toBe(true);
+
+    await page.goto(`/resources/dataset/${id}`);
+    await page.getByRole('button', { name: 'Start a new version' }).click();
+    await page.getByLabel('Add files').setInputFiles(people('Made of dust'));
+    await expect(page.getByText('1 file was added')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(page.getByText('1 person changed.')).toBeVisible();
+    await expect(page.getByText('adam_1: description')).toBeVisible();
+    await expect(page.getByText('Made of dust')).toBeVisible();
+    await checkAccessibility(page);
+});

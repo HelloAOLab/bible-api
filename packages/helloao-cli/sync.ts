@@ -7,6 +7,7 @@ import { DOMParser, Element, Node } from 'linkedom';
 import { z } from 'zod';
 import { log } from '@helloao/tools';
 import {
+    DatasetDataset,
     DatasetOutput,
     generateDataset,
 } from '@helloao/tools/generation/dataset.js';
@@ -1228,18 +1229,6 @@ async function processSource(
             parser as unknown as globalThis.DOMParser
         );
         return { output, files };
-    } else if (source.type === 'theographic') {
-        const dataset = await loadTheographicDataset(source.fullPath);
-        return {
-            output: { translations: [], commentaries: [], datasets: [dataset] },
-            files: [],
-        };
-    } else if (source.type === 'history-globe') {
-        const dataset = await loadHistoryGlobeDataset(source.fullPath);
-        return {
-            output: { translations: [], commentaries: [], datasets: [dataset] },
-            files: [],
-        };
     } else if (source.type === 'texts') {
         const { authors, warnings } = await loadAuthorTextsSource(
             source.fullPath
@@ -1250,15 +1239,6 @@ async function processSource(
         }
         return {
             output: { translations: [], commentaries: [], authors },
-            files: [],
-        };
-    } else if (source.type === 'verse-of-the-day') {
-        return {
-            output: {
-                translations: [],
-                commentaries: [],
-                datasets: [generateVerseOfTheDayDataset()],
-            },
             files: [],
         };
     } else if (source.type === 'api') {
@@ -1275,16 +1255,41 @@ async function processSource(
                 commentaries: await loadCommentariesFromDirectory(
                     source.fullPath
                 ),
-                datasets: await loadDatasetsFromDirectory(source.fullPath),
+                datasets: await loadSourceDatasets(source),
             },
             files: [],
         };
     } else {
-        const datasets = await loadInterlinearDatasets(source.fullPath);
         return {
-            output: { translations: [], commentaries: [], datasets },
+            output: {
+                translations: [],
+                commentaries: [],
+                datasets: await loadSourceDatasets(source),
+            },
             files: [],
         };
+    }
+}
+
+/**
+ * Loads the datasets of a source. Other kinds of sources have none.
+ */
+export async function loadSourceDatasets(
+    source: DiscoveredSource
+): Promise<DatasetDataset[]> {
+    switch (source.type) {
+        case 'theographic':
+            return [await loadTheographicDataset(source.fullPath)];
+        case 'history-globe':
+            return [await loadHistoryGlobeDataset(source.fullPath)];
+        case 'verse-of-the-day':
+            return [generateVerseOfTheDayDataset()];
+        case 'interlinear':
+            return await loadInterlinearDatasets(source.fullPath);
+        case 'api':
+            return await loadDatasetsFromDirectory(source.fullPath);
+        default:
+            return [];
     }
 }
 

@@ -1,14 +1,21 @@
+import type { DatasetEntityType } from '@helloao/tools/generation/common-types.js';
 import type { DatasetCommentaryProfile } from '@helloao/tools/generation/dataset.js';
 import {
     hashCommentary,
     hashCommentaryProfile,
+    hashDataset,
     hashTranslation,
     prepareDatasetForPublishing,
     type PublishableCommentary,
+    type PublishableDataset,
     type PublishableTranslation,
 } from '@helloao/tools/publishing/dataset.js';
 import type { Sha256 } from '../ids.js';
-import type { CommentaryMetadata, TranslationMetadata } from './metadata.js';
+import type {
+    CommentaryMetadata,
+    DatasetMetadata,
+    TranslationMetadata,
+} from './metadata.js';
 
 /** Makes a translation without books, with only the fields that are published. */
 export function toTranslation(
@@ -105,3 +112,47 @@ export function hashCommentaryContent(
         )
     ) as Sha256;
 }
+
+/** Makes a dataset without books and entities, with only the fields that are published. */
+export function toDataset({
+    direction,
+    licenseNotes = null,
+    ...rest
+}: DatasetMetadata): PublishableDataset {
+    const [dataset] =
+        prepareDatasetForPublishing({
+            translations: [],
+            commentaries: [],
+            datasets: [
+                { ...rest, licenseNotes, textDirection: direction, books: [] },
+            ],
+        }).datasets ?? [];
+    if (!dataset) {
+        throw new Error('There is no dataset');
+    }
+    return dataset;
+}
+
+/** The order in which the entities are part of the hash. The one of their types. */
+const HASHED_COLLECTIONS = [
+    'categories',
+    'events',
+    'lexicon',
+    'groups',
+    'people',
+    'places',
+] as const satisfies DatasetEntityType[];
+
+/** The hash that the dataset has in the API. The books have to be in the order of the canon, the entities sorted by ID. */
+export const hashDatasetContent = (
+    metadata: DatasetMetadata,
+    books: readonly { sha256: string }[],
+    entities: Partial<Record<DatasetEntityType, readonly { sha256: string }[]>>
+): Sha256 =>
+    hashDataset(
+        toDataset(metadata),
+        books.map((b) => b.sha256),
+        HASHED_COLLECTIONS.flatMap((c) =>
+            (entities[c] ?? []).map((e) => e.sha256)
+        )
+    ) as Sha256;

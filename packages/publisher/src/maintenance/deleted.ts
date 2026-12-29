@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { resources, revisions } from '../db/schema.js';
-import { deleteParsed, parsedFileOf } from '../imports/parsed-files.js';
+import { deleteParsed, relatedKeys } from '../imports/parsed-files.js';
 import { deleteBuilds } from '../publishing/build.js';
 
 /**
@@ -46,7 +46,7 @@ export async function cleanUpDeleted(
                 [
                     ...(parsedBooks ?? []).map((b) => b.key),
                     ...(parsedProfiles ? [parsedProfiles] : []),
-                ].flatMap((key) => [key, parsedFileOf(key)])
+                ].flatMap(relatedKeys)
             ),
         ]);
     }

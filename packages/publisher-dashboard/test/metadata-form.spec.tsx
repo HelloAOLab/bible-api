@@ -167,3 +167,24 @@ it('has the fields of a commentary', async () => {
         expect(onSave).toHaveBeenCalledWith(metadata);
     });
 });
+
+it('has the fields of a dataset', async () => {
+    const { shortName, ...rest } = { ...VALID, id: 'test-data' };
+    const metadata = { ...rest, licenseNotes: 'From a library' };
+    const onSave = vi.fn(() => Promise.resolve());
+    render(
+        <MetadataForm
+            kind="dataset"
+            resourceId="test-data"
+            metadata={{ ...metadata, shortName, licenseNotice: 'x' }}
+            onSave={onSave}
+        />
+    );
+    for (const label of ['Short name', 'License', 'Notice (optional)']) {
+        expect(screen.queryByLabelText(label, { exact: true })).toBeNull();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith(metadata);
+    });
+});

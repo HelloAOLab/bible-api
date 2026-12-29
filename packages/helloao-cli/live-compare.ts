@@ -150,17 +150,43 @@ export function changedFields(live: object, next: object): string[] {
 /**
  * Copies a JSON value the way that it is written to a file, without its hashes.
  */
-function withoutHashes(value: unknown): unknown {
+export function withoutHashes(value: unknown): unknown {
     return JSON.parse(
         JSON.stringify(value, (key, v) => (key === 'sha256' ? undefined : v))
     );
 }
 
 /**
+ * The files of a dataset that are different from the ones that the API has now.
+ */
+export interface FileDifferences {
+    /**
+     * The files that only the API has.
+     */
+    missingFiles: string[];
+
+    /**
+     * The files that the API doesn't have.
+     */
+    extraFiles: string[];
+
+    changedFiles: string[];
+}
+
+/**
  * Describes the differences in one line.
  */
-export function describeDifferences(d: LiveDifferences): string {
-    const parts: [string, string[]][] = [
+export function describeDifferences(
+    d: LiveDifferences | FileDifferences
+): string {
+    if ('changedFiles' in d) {
+        return describeLists([
+            ['files only in the API', d.missingFiles],
+            ['files that the API does not have', d.extraFiles],
+            ['different files', d.changedFiles],
+        ]);
+    }
+    return describeLists([
         ['different fields', d.fields],
         ['books only in the API', d.missingBooks],
         ['books that the API does not have', d.extraBooks],
@@ -168,7 +194,10 @@ export function describeDifferences(d: LiveDifferences): string {
         ['chapters only in the API', d.missingChapters],
         ['chapters that the API does not have', d.extraChapters],
         ['different chapters', d.changedChapters],
-    ];
+    ]);
+}
+
+function describeLists(parts: [string, string[]][]): string {
     return parts
         .filter(([, list]) => list.length > 0)
         .map(([name, list]) => {

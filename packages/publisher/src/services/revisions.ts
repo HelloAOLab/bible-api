@@ -155,9 +155,6 @@ export async function createRevision(
     });
 }
 
-/** Datasets are only published by the CLI. */
-export const canUpload = (kind: ResourceKey['kind']) => kind !== 'dataset';
-
 /** Creates a revision as a part of a larger change, and locks its resource. */
 export async function insertRevision(
     ctx: ServiceContext,
@@ -169,12 +166,6 @@ export async function insertRevision(
     const resource = await lockResource(tx, key);
     authorizeFor(ctx.principal, 'resource.update', resource);
     assertNotDeleted(resource);
-    if (!canUpload(key.kind)) {
-        throw new PublisherError({
-            code: 'unsupported_kind',
-            kind: key.kind,
-        });
-    }
     await lockActiveGroup(tx, resource.groupId, 'share');
     const fromVersion = input.fromVersion ?? null;
     if (fromVersion !== null) {

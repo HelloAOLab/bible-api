@@ -38,3 +38,22 @@ export const WORDS = {
 /** With a capital, for the start of a sentence or the top of a column. */
 export const capitalize = (text: string) =>
     text.charAt(0).toUpperCase() + text.slice(1);
+
+/** What one of each collection of a dataset is called. */
+const ENTITIES = {
+    people: 'person',
+    places: 'place',
+    events: 'event',
+    groups: 'group',
+    lexicon: 'word',
+    categories: 'category',
+} as const satisfies Record<Schemas['DatasetEntityType'], string>;
+
+/** Such as "2 people", "1 person" or "3 words". */
+export function countEntities(
+    n: number,
+    type: Schemas['DatasetEntityType']
+): string {
+    const many = type === 'lexicon' ? 'words' : type;
+    return `${n.toLocaleString('en')} ${n === 1 ? ENTITIES[type] : many}`;
+}

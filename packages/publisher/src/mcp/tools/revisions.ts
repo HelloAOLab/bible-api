@@ -306,7 +306,7 @@ export const revisionTools = [
         name: 'diff_revision_book',
         title: 'Compare a book',
         description:
-            'Get every difference in one book of a revision, with the text before and after. Use diff_revision first, to know which books change. Pass a `chapter` if there are many differences.',
+            'Get every difference in one book of a revision, with the text before and after. Use diff_revision first, to know which ones change. Pass a `chapter` if there are many.',
         kind: 'read',
         operations: ['diffRevisionBook'],
         input: z.object({

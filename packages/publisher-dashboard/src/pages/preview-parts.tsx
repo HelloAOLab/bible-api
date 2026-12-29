@@ -1,12 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Field, FieldLabel } from '@/components/ui/field';
+import {
+    NativeSelect,
+    NativeSelectOption,
+} from '@/components/ui/native-select';
 import { api } from '../api/client.js';
 import { readPreview } from '../api/files.js';
 import { Button, Buttons, CopyField } from '../components/action.js';
 import { ErrorNotice, Loaded, Section, Time } from '../components/page.js';
 import { Player } from './proposals.js';
 
-// What the previews of authors and commentaries have in common. Translations are shown in Seed Bible.
+// What the previews of authors, commentaries and datasets have in common. Translations are shown in Seed Bible.
 
 /** Reads a file of the preview. It can't change. */
 export function usePreviewFile<T>(path: string) {
@@ -20,6 +25,39 @@ export function usePreviewFile<T>(path: string) {
 /** Browsers only know the short code if a language has one, such as "en" for "eng". */
 export const toLanguageTag = (code: string) =>
     /^[a-z]{3}$/.test(code) ? new Intl.Locale(code).language : code;
+
+export function Select({
+    label,
+    options,
+    value,
+    onChange,
+}: {
+    label: string;
+    options: readonly (readonly [value: string, label: string])[];
+    value: string;
+    onChange: (value: string) => void;
+}) {
+    const id = useId();
+    return (
+        <Field className="max-w-xl">
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <NativeSelect
+                id={id}
+                className="w-full"
+                value={value}
+                onChange={(e) => {
+                    onChange(e.target.value);
+                }}
+            >
+                {options.map(([value, label]) => (
+                    <NativeSelectOption key={value} value={value}>
+                        {label}
+                    </NativeSelectOption>
+                ))}
+            </NativeSelect>
+        </Field>
+    );
+}
 
 /** A recording. The ones that were uploaded need a credential, so they're loaded once somebody wants to listen. */
 export function Audio({ audio, url }: { audio: string; url: string }) {

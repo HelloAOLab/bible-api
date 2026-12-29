@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSource } from '../src/imports/parse-source.js';
 import { TranslationMetadataSchema } from '../src/imports/metadata.js';
 import type { ReportError } from '../src/imports/report.js';
+import { isStorable, toStorable } from '../src/imports/storable.js';
 import { useFakeServices } from './helpers/publisher.js';
 import {
     bsbFiles,
@@ -94,6 +95,16 @@ const FAILURES: Record<string, (id: string) => [Files, Expected]> = {
         {
             code: 'metadata_invalid',
             message: expect.stringMatching(/^website: /) as string,
+        },
+    ],
+    'metadata.json with characters that the database refuses': (id) => [
+        {
+            'metadata.json': metadataFile(id, { name: 'a\u0000b' }),
+            'GEN.usfm': usfm('GEN'),
+        },
+        {
+            code: 'metadata_invalid',
+            message: 'It has characters that can’t be in a text',
         },
     ],
     'the metadata of another translation': () => [
@@ -271,6 +282,18 @@ it('reports problems that do not matter as warnings', async () => {
         )
     );
     expect(report?.warningCount).toBe(7);
+});
+
+it('replaces what the database can’t store in reports', () => {
+    const value = { a: ['x\0y', { '\uD800': '😀\uDE00' }], b: null, c: 1 };
+    expect(isStorable(value)).toBe(false);
+    const stored = toStorable(value);
+    expect(stored).toEqual({
+        a: ['x\uFFFDy', { '\uFFFD': '😀\uFFFD' }],
+        b: null,
+        c: 1,
+    });
+    expect(isStorable(stored)).toBe(true);
 });
 
 it('keeps an endless list of problems short', async () => {

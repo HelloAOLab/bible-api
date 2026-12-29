@@ -1,11 +1,14 @@
+import { DatasetEntityTypeSchema } from '@helloao/tools/generation/common-types.js';
 import { z } from '@hono/zod-openapi';
 
 /** What can be wrong with a revision. Errors stop it from being published, warnings don't. */
 export const ERROR_CODES = [
     'audio_invalid',
     'audio_path',
+    'data_invalid',
     'duplicate_book',
     'duplicate_chapter',
+    'duplicate_entity',
     'duplicate_introduction',
     'duplicate_profile',
     'empty_book',
@@ -22,12 +25,14 @@ export const ERROR_CODES = [
     'profile_invalid',
     'text_invalid',
     'timings_invalid',
+    'too_many_entities',
     'too_many_files',
     'unknown_book',
 ] as const;
 export const WARNING_CODES = [
     'audio_unused',
     'author_links',
+    'broken_link',
     'duplicate_verse',
     'empty_chapter',
     'extra_chapters',
@@ -38,6 +43,7 @@ export const WARNING_CODES = [
     'peripheral_book',
     'timings_count',
     'timings_without_audio',
+    'unknown_field',
     'untimed_words',
 ] as const;
 
@@ -91,6 +97,18 @@ export const ReportSchema = z
             description: 'The audio that was uploaded, if there is any',
         }),
         books: z.array(ReportBookSchema),
+        entities: z
+            .array(
+                z.object({
+                    type: DatasetEntityTypeSchema,
+                    count: z.number().int(),
+                })
+            )
+            .optional()
+            .openapi({
+                description:
+                    'How many people, places and so on a dataset has, if there are any',
+            }),
         profileCount: z.number().int().optional().openapi({
             description:
                 'How many profiles a commentary has, if there are any. They are articles about people and topics',
@@ -119,7 +137,10 @@ export type FileResult = {
 
 export interface ParsedBook {
     bookId: string;
-    /** The key of the parsed file that the book is in, in the staging bucket. */
+    /**
+     * The key of the parsed file that the book is in, in the staging bucket. For datasets, it can also be a part of the
+     * entities.
+     */
     key: string;
     /** How many of its recordings were uploaded. */
     recordings?: number;

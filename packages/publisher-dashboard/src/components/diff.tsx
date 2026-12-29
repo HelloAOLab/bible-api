@@ -1,5 +1,5 @@
 import { diffWords } from '../lib/word-diff.js';
-import { capitalize, WORDS, type Words } from '../lib/words.js';
+import { capitalize, countEntities, WORDS, type Words } from '../lib/words.js';
 import type { Schemas } from '../api/client.js';
 import { count } from './page.js';
 import { columnsFor, DataTable } from './table.js';
@@ -15,6 +15,13 @@ export const describe = (change: Change, one: string) =>
         change.removed && `${count(change.removed, one)} removed`,
     ]
         .filter(Boolean)
+        .join(', ');
+
+/** Such as "2 people added, 1 person changed". */
+export const describeEntities = ({ type, counts }: Diff['entities'][number]) =>
+    (['added', 'changed', 'removed'] as const)
+        .filter((change) => counts[change] > 0)
+        .map((change) => `${countEntities(counts[change], type)} ${change}`)
         .join(', ');
 
 export const CHANGES = {

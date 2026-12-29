@@ -1,9 +1,9 @@
 import {
     checkMetadata,
     CommentaryMetadataSchema,
+    DatasetMetadataSchema,
     TranslationMetadataSchema,
-    type CommentaryMetadata,
-    type TranslationMetadata,
+    type Metadata,
 } from '@helloao/publisher/metadata-schema.js';
 import { useSelector } from '@tanstack/react-form';
 import { useEffect, useState } from 'react';
@@ -24,7 +24,12 @@ const TEXTS = [
     'licenseNotes',
 ] as const;
 
-type Kind = 'translation' | 'commentary';
+const SCHEMAS = {
+    translation: TranslationMetadataSchema,
+    commentary: CommentaryMetadataSchema,
+    dataset: DatasetMetadataSchema,
+} as const;
+type Kind = keyof typeof SCHEMAS;
 type Values = Record<(typeof TEXTS)[number] | 'license', string>;
 
 function toValues(metadata: Fields): Values {
@@ -49,29 +54,29 @@ function toFields(
     id: string
 ): Fields {
     const { license, licenseNotice, licenseNotes, shortName, ...rest } = values;
-    const isCommentary = kind === 'commentary';
     const terms = findLicense(original.license).choose(license);
     return {
         id,
         ...rest,
-        ...(!isCommentary && { shortName }),
-        ...(isCommentary && licenseNotes.trim() && { licenseNotes }),
-        ...(licenseNotice.trim() && { licenseNotice }),
-        ...(terms !== undefined && { license: terms }),
+        ...(kind === 'translation' && { shortName }),
+        ...(kind !== 'translation' && licenseNotes.trim() && { licenseNotes }),
+        // The API has no fields for them in datasets.
+        ...(kind !== 'dataset' && {
+            ...(licenseNotice.trim() && { licenseNotice }),
+            ...(terms !== undefined && { license: terms }),
+        }),
     };
 }
 
 /** Checks what is in the form. */
 const check = (kind: Kind, values: Values, original: Fields, id: string) =>
-    checkMetadata<TranslationMetadata | CommentaryMetadata>(
+    checkMetadata<Metadata>(
         toFields(kind, values, original, id),
         id,
-        kind === 'commentary'
-            ? CommentaryMetadataSchema
-            : TranslationMetadataSchema
+        SCHEMAS[kind]
     );
 
-/** Changes the metadata.json of a translation or a commentary. It's checked by the same code as in the API. */
+/** Changes the metadata.json of a translation, commentary or dataset. It's checked by the same code as in the API. */
 export function MetadataForm({
     kind,
     resourceId,
@@ -83,9 +88,7 @@ export function MetadataForm({
     resourceId: string;
     /** What the file has now, which can be wrong or nothing at all. */
     metadata: Fields;
-    onSave: (
-        metadata: TranslationMetadata | CommentaryMetadata
-    ) => Promise<void>;
+    onSave: (metadata: Metadata) => Promise<void>;
     /** Says whether there are changes that aren't saved. */
     onUnsaved?: (unsaved: boolean) => void;
 }) {
@@ -191,14 +194,16 @@ export function MetadataForm({
                         />
                     )}
                 </form.AppField>
-                <form.AppField name="license">
-                    {(field) => (
-                        <field.SelectField
-                            label="License"
-                            options={findLicense(initial.license).options}
-                        />
-                    )}
-                </form.AppField>
+                {kind !== 'dataset' && (
+                    <form.AppField name="license">
+                        {(field) => (
+                            <field.SelectField
+                                label="License"
+                                options={findLicense(initial.license).options}
+                            />
+                        )}
+                    </form.AppField>
+                )}
                 <form.AppField name="licenseUrl">
                     {(field) => (
                         <field.TextField
@@ -208,22 +213,24 @@ export function MetadataForm({
                         />
                     )}
                 </form.AppField>
-                <form.AppField name="licenseNotice">
-                    {(field) => (
-                        <field.TextField
-                            label="Notice (optional)"
-                            hint="What apps have to show with the text, such as who has the copyright"
-                            multiline
-                            dir="auto"
-                        />
-                    )}
-                </form.AppField>
-                {kind === 'commentary' && (
+                {kind !== 'dataset' && (
+                    <form.AppField name="licenseNotice">
+                        {(field) => (
+                            <field.TextField
+                                label="Notice (optional)"
+                                hint="What apps have to show with the text, such as who has the copyright"
+                                multiline
+                                dir="auto"
+                            />
+                        )}
+                    </form.AppField>
+                )}
+                {kind !== 'translation' && (
                     <form.AppField name="licenseNotes">
                         {(field) => (
                             <field.TextField
                                 label="Notes about the license (optional)"
-                                hint="Such as where the text comes from, and why it can be used"
+                                hint="Such as where it comes from, and why it can be used"
                                 multiline
                                 dir="auto"
                             />

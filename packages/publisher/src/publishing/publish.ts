@@ -16,9 +16,9 @@ import type { GroupId, JobId, RevisionId, Sha256, UserId } from '../ids.js';
 import {
     CommentaryMetadataSchema,
     parseMetadata,
+    DatasetMetadataSchema,
     TranslationMetadataSchema,
-    type CommentaryMetadata,
-    type TranslationMetadata,
+    type Metadata,
 } from '../imports/metadata.js';
 import { AUTHOR_PATH } from '../imports/text-paths.js';
 import { parseAuthor } from '../imports/texts.js';
@@ -128,9 +128,7 @@ export function getBuildSource(
         parsedBooks,
         readBlob: (sha256: Sha256) => sources.readBlob(sha256),
     };
-    const readMetadata = async <
-        T extends TranslationMetadata | CommentaryMetadata,
-    >(
+    const readMetadata = async <T extends Metadata>(
         schema: ZodType<T>
     ): Promise<T> => {
         const text = await readText('metadata.json');
@@ -150,6 +148,14 @@ export function getBuildSource(
             kind,
             parsedProfiles,
             readMetadata: () => readMetadata(CommentaryMetadataSchema),
+        };
+    }
+    if (kind === 'dataset' && parsedProfiles) {
+        return {
+            ...base,
+            kind,
+            parsedIndex: parsedProfiles,
+            readMetadata: () => readMetadata(DatasetMetadataSchema),
         };
     }
     if (kind === 'author' && authorIndex) {
@@ -299,16 +305,12 @@ export async function planPublish(
     if (!built) {
         await build.buildIndex();
     }
+    const bookIds = await build.listBooks();
     // Each book is built, then uploaded to each target.
     const targets = job.publishTo.length;
     const builds = (await isSeparate(ctx.db, job)) ? targets : 1;
-    await setProgress(
-        ctx.db,
-        jobId,
-        0,
-        build.bookIds.length * (builds + targets)
-    );
-    return { bookIds: build.bookIds, built };
+    await setProgress(ctx.db, jobId, 0, bookIds.length * (builds + targets));
+    return { bookIds, built };
 }
 
 export async function buildBook(

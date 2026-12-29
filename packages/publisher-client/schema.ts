@@ -1515,6 +1515,17 @@ export interface components {
                 size: number;
             }[];
         };
+        /**
+         * @description The type of an entity in a dataset. Matches the collection segment of the entity API paths, so the API link for an entity can be constructed as `/api/d/{dataset}/{type}/{id}.json`.
+         * @enum {string}
+         */
+        DatasetEntityType:
+            | 'people'
+            | 'places'
+            | 'events'
+            | 'groups'
+            | 'lexicon'
+            | 'categories';
         Error: {
             error: {
                 /** @enum {string} */
@@ -1606,6 +1617,7 @@ export interface components {
                     | 'proposals_per_day'
                     | 'source_file_count'
                     | 'text_count'
+                    | 'entity_count'
                     | 'download_size'
                     | 'expanded_size'
                     | 'upstream_size';
@@ -1838,6 +1850,11 @@ export interface components {
             audio?: components['schemas']['ReportReader'][];
             books: components['schemas']['ReportBook'][];
             chapterCount: number;
+            /** @description How many people, places and so on a dataset has, if there are any */
+            entities?: {
+                count: number;
+                type: components['schemas']['DatasetEntityType'];
+            }[];
             errorCount: number;
             /** @description The first errors. `errorCount` has the total */
             errors: components['schemas']['ReportError'][];
@@ -1863,8 +1880,10 @@ export interface components {
             code:
                 | 'audio_invalid'
                 | 'audio_path'
+                | 'data_invalid'
                 | 'duplicate_book'
                 | 'duplicate_chapter'
+                | 'duplicate_entity'
                 | 'duplicate_introduction'
                 | 'duplicate_profile'
                 | 'empty_book'
@@ -1881,6 +1900,7 @@ export interface components {
                 | 'profile_invalid'
                 | 'text_invalid'
                 | 'timings_invalid'
+                | 'too_many_entities'
                 | 'too_many_files'
                 | 'unknown_book';
             column?: number;
@@ -1902,6 +1922,7 @@ export interface components {
             code:
                 | 'audio_unused'
                 | 'author_links'
+                | 'broken_link'
                 | 'duplicate_verse'
                 | 'empty_chapter'
                 | 'extra_chapters'
@@ -1912,6 +1933,7 @@ export interface components {
                 | 'peripheral_book'
                 | 'timings_count'
                 | 'timings_without_audio'
+                | 'unknown_field'
                 | 'untimed_words';
             column?: number;
             line?: number;
@@ -2054,6 +2076,22 @@ export interface components {
              */
             comparedWith:
                 'live_revision' | 'previous_revision' | 'nothing' | 'unknown';
+            /** @description Only the collections of a dataset that change, such as its people */
+            entities: {
+                /** @description The first ones */
+                changes: {
+                    /** @enum {string} */
+                    change: 'added' | 'changed' | 'removed';
+                    id: string;
+                    name: string;
+                }[];
+                counts: {
+                    added: number;
+                    changed: number;
+                    removed: number;
+                };
+                type: components['schemas']['DatasetEntityType'];
+            }[];
             /** Format: uuid */
             liveRevisionId: string | null;
             /** @description The fields of metadata.json that change, or of author.json */
@@ -2172,6 +2210,7 @@ export interface components {
                 | 'csv'
                 | 'tyndale'
                 | 'sword'
+                | 'dataset'
                 | null;
             totalBytes: number;
         };
@@ -6947,7 +6986,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The ID of a book, or of a text of an author */
+                /** @description The ID of a book or text, or a collection such as "people" */
                 bookId: string;
                 revisionId: string;
             };

@@ -3,7 +3,7 @@
 The self-service publishing service for the Free Use Bible API. It runs on Cloudflare Workers, with Supabase for sign-in and the database.
 The design is in [`openspec/changes/add-publishing-service`](../../openspec/changes/add-publishing-service/design.md).
 
-It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Translations, commentaries and the texts of authors can be uploaded. Datasets can't yet.
+It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Translations, commentaries, datasets and the texts of authors can be uploaded.
 
 ## Layout
 
@@ -78,6 +78,12 @@ The files of a commentary (`/api/c/{id}/`) are the ones that the CLI imports: `.
 
 A book can be in several files, so files are parsed on their own first, and then put together. A module is parsed one book at a time, because a whole one needs too much memory. Profiles are kept apart from the books.
 
+### Datasets
+
+The files of a dataset (`/api/d/{id}/`) are JSON in the shape of the API. `{book}.json` or `{book}/{any name}.json` have chapters, and `people`, `places`, `events`, `groups`, `lexicon` and `categories` (`.json`, or a folder of files) have entities. Files that were downloaded from the API work as they are. `metadata.json` is like the one of a commentary, without `licenseNotice` and `license`. There is no audio.
+
+Everything is checked with the schemas of `@helloao/tools`. Fields that they don't have are left out, with a warning. The fields that are there keep their order, because the hash and the files of the CLI depend on it. Entities are kept in parts of 400, each with its own parsed file. An index has what the lists and the chapters need, so the rest is only read when its own files are made.
+
 ## Publishing a translation
 
 1. `GET /preview/{revision}/api/{id}/books.json` and so on show the files as they will be. Send the same `Authorization` header as for the API. `POST /v1/revisions/{revision}/preview-link` makes a link for Seed Bible, which works for a week without one. `GET /v1/revisions/{revision}/diff?against=previous` shows what is different from the version before it, and `…/diff/{book}` every difference in one book.
@@ -139,9 +145,9 @@ Every operation of the REST API needs a tool, or a reason in `REST_ONLY` (`src/m
 
 ## Moving an existing API to the publisher
 
-This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells the publisher what is there, puts all of it into one group, and gives the publisher the sources of the translations and commentaries. No file of the API is changed.
+This is for a bucket that the CLI has filled, such as `ao-bible-api`. It tells the publisher what is there, puts all of it into one group, and gives the publisher the sources of the translations, commentaries and datasets. No file of the API is changed.
 
-1. Compare the sources with the API first. This changes nothing, and needs neither the publisher nor AWS credentials. Each path is a folder with translations, or a sync config. Commentaries are only found with a sync config, because a folder on its own doesn't say what is in it.
+1. Compare the sources with the API first. This changes nothing, and needs neither the publisher nor AWS credentials. Each path is a folder with translations, or a sync config. Commentaries and datasets are only found with a sync config, because a folder on its own doesn't say what is in it.
 
     ```bash
     npm run cli -- publisher import-sources ./sources/ebible ./sources/fetch-bible --dry-run --api https://bible.helloao.org
@@ -158,14 +164,14 @@ The command:
 
 - stops before it changes anything if the publisher would not make the same `available_*.json` files as the ones that are there,
 - registers every translation, commentary, dataset and author with its files, and checks that the lists are still the same,
-- moves them to the group. The translations and commentaries that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
+- moves them to the group. The translations, commentaries and datasets that it has sources for are managed by the publisher from then on. The CLI's sync still manages the others, with the publisher in its config (see above),
 - uploads each source as a version, and compares the result with the API,
 - connects the translations with the websites that they come from, so that they are [kept up to date](#keeping-translations-up-to-date). `--updates publish` publishes small updates automatically, the default `review` has someone look at each, and `none` connects nothing. The lists of the websites are loaded first if the publisher doesn't have them yet, which can take some minutes. `updates.notConnected` in the report has the translations that have to be connected or updated by hand. Translations that are connected already keep their mode.
 
-`import-sources.json` has the result of each translation and commentary:
+`import-sources.json` has the result of each translation, commentary and dataset:
 
 - `same`: every API that lists the translation has exactly this content, so the version counts as published. The publisher checks that itself, with the hash of the content.
-- `different`: at least one of them doesn't have it. The version is imported, but doesn't count as published there. For each API, the report says which books, chapters and fields are different. Usually the source has changed since it was uploaded. Publish it to update the API.
+- `different`: at least one of them doesn't have it. The version is imported, but doesn't count as published there. For each API, the report says which books, chapters and fields are different, or which files of a dataset. Usually the source has changed since it was uploaded. Publish it to update the API.
 - `failed`: the report says why. The translation stays the way that it is.
 
 The report also lists what isn't the same in every API (`differentBetweenApis`), and what one of them doesn't have (`missing`). It can have the name of a private bucket, so don't commit it.

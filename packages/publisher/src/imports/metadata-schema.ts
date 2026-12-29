@@ -52,7 +52,21 @@ export const CommentaryMetadataSchema = z.strictObject({
 });
 export type CommentaryMetadata = z.infer<typeof CommentaryMetadataSchema>;
 
-type Metadata = TranslationMetadata | CommentaryMetadata;
+/** The metadata.json of a dataset. The API has fewer fields for them. */
+export const DatasetMetadataSchema = z.strictObject({
+    id: z.string(),
+    name: text,
+    englishName: text,
+    website: common.website,
+    licenseUrl: common.licenseUrl,
+    licenseNotes: z.string().nullish(),
+    language: common.language,
+    direction: common.direction,
+});
+export type DatasetMetadata = z.infer<typeof DatasetMetadataSchema>;
+
+export type Metadata =
+    TranslationMetadata | CommentaryMetadata | DatasetMetadata;
 
 export interface MetadataIssue {
     code: 'metadata_invalid' | 'license_required' | 'id_mismatch';
@@ -87,7 +101,8 @@ export function checkMetadata<T extends Metadata>(
             }),
         };
     }
-    const { id, license } = result.data;
+    const { id } = result.data;
+    const license = 'license' in result.data ? result.data.license : null;
     return {
         metadata: {
             ...result.data,

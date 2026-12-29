@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client.js';
-import { capitalize, WORDS, type Words } from '../lib/words.js';
+import { capitalize, countEntities, WORDS, type Words } from '../lib/words.js';
 import { count, formatNumber, Notice, Section } from './page.js';
 import { columnsFor, DataTable } from './table.js';
 
@@ -41,6 +41,15 @@ const toReaderColumns = ({ chapter }: Words) =>
 const BIBLE_READER_COLUMNS = toReaderColumns(WORDS.translation);
 const TEXT_READER_COLUMNS = toReaderColumns(WORDS.author);
 
+/** Datasets have only some of these, such as "2 people, 1 place". */
+const describeDataset = ({ books, chapterCount, entities = [] }: Report) =>
+    [
+        ...(books.length > 0
+            ? [count(books.length, 'book'), count(chapterCount, 'chapter')]
+            : []),
+        ...entities.map(({ type, count: n }) => countEntities(n, type)),
+    ].join(', ');
+
 /** What was found when the files were checked. */
 export function ReportView({
     report,
@@ -56,7 +65,9 @@ export function ReportView({
             <Notice tone={report.errorCount > 0 ? 'bad' : 'good'}>
                 {report.errorCount > 0
                     ? `${count(report.errorCount, 'error')} to fix before it can be published.`
-                    : `${count(report.books.length, words.book)}, ${count(report.chapterCount, words.chapter)} and ${count(report.verseCount, words.verse)}${report.profileCount ? `, and ${count(report.profileCount, 'profile')},` : ''} are ready.`}
+                    : kind === 'dataset'
+                      ? `${describeDataset(report)} are ready.`
+                      : `${count(report.books.length, words.book)}, ${count(report.chapterCount, words.chapter)} and ${count(report.verseCount, words.verse)}${report.profileCount ? `, and ${count(report.profileCount, 'profile')},` : ''} are ready.`}
             </Notice>
             <Problems
                 title="Errors"

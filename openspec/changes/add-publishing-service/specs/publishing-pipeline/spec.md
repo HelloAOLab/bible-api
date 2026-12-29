@@ -170,6 +170,25 @@ A member SHALL be able to publish a commentary from CSV files, the XML files of 
 - **WHEN** only the introduction to a chapter is different from the version before
 - **THEN** the comparison shows this chapter with the words that were added and removed
 
+### Requirement: Datasets
+
+A member SHALL be able to publish a dataset from JSON files in the shape of the API, with chapters, people, places, events, groups, lexicon entries and categories. The published files SHALL be the same as the CLI's. The files of a published dataset SHALL give the same dataset again. The report, the preview and the comparison SHALL include the entities.
+
+#### Scenario: Field that the API doesn't have
+
+- **WHEN** a person has a field that isn't in the documented format
+- **THEN** it's left out, and the report has a warning with its name
+
+#### Scenario: Entities without books
+
+- **WHEN** a dataset has people, places or events, but no books
+- **THEN** the API has chapters that list who and what is in them
+
+#### Scenario: Changed entity
+
+- **WHEN** one person is different from the version before
+- **THEN** the comparison names this person, and shows the fields that are different
+
 ### Requirement: Texts of authors
 
 A member SHALL be able to publish an author with texts, from the files that the CLI's `import-texts` reads and recordings of the parts. The published files SHALL be the same as the CLI's. When an author changes in an API, the files of the other authors in that API that mention the author SHALL be updated without a new version of them. Nothing in the free API or in a preview SHALL mention an author who is only in the private API, except to the group of that author.

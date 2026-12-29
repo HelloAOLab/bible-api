@@ -8,6 +8,7 @@ import {
 } from './author-links.js';
 import { CommentaryBuild } from './commentary-build.js';
 import type { Build, BuildOptions, BuildSource } from './build.js';
+import { DatasetBuild } from './dataset-build.js';
 import { TranslationBuild } from './translation-build.js';
 
 /** Gets what the files say because of other resources in an API. Null if that's nothing. */
@@ -38,6 +39,9 @@ export function openBuild(
     }
     if (source.kind === 'commentary') {
         return new CommentaryBuild(staging, source, codeHashes, options);
+    }
+    if (source.kind === 'dataset') {
+        return new DatasetBuild(staging, source, codeHashes, options);
     }
     if (!links) {
         throw new Error('The links of the author are missing');

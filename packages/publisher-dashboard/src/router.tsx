@@ -196,7 +196,10 @@ const newResourceRoute = createRoute({
     ...page,
     path: '/resources/new',
     validateSearch: z.object({
-        kind: z.enum(['commentary', 'author']).optional().catch(undefined),
+        kind: z
+            .enum(['commentary', 'dataset', 'author'])
+            .optional()
+            .catch(undefined),
         group: z.uuid().optional().catch(undefined),
         id: z.string().max(100).optional().catch(undefined),
         /** Where its text comes from. */

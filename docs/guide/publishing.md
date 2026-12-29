@@ -148,6 +148,54 @@ You can upload:
 
 Everything else works as it does for a translation, including audio. There is no short name, and the preview is a simple reader, because Seed Bible only shows translations.
 
+## Publish a dataset
+
+A dataset has data about the Bible, such as cross references, the words of the original languages, or people and places. Choose **New dataset** in your group, and an ID with lowercase letters, digits and dashes, such as `cross-references`. It becomes part of the address: `/api/d/cross-references/books.json`. See [Datasets](../reference/datasets/README.md) for what apps get.
+
+You can upload JSON files, saved as UTF-8:
+
+- **Chapters**, in one file for each book, such as `GEN.json`. A large book can also be in several files in a folder, such as `GEN/1.json`. Each verse has `references`, `words` or `categories`:
+
+    ```json
+    {
+        "chapters": [
+            {
+                "number": 1,
+                "content": [
+                    {
+                        "verse": 1,
+                        "references": [
+                            {
+                                "book": "JHN",
+                                "chapter": 1,
+                                "verse": 1,
+                                "score": 368
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+    ```
+
+- **People, places, events, groups, words of a lexicon, and categories**, as lists in `people.json`, `places.json`, `events.json`, `groups.json`, `lexicon.json` and `categories.json`. Each file can have up to 10 MB, so split long lists: `lexicon/1.json`, `lexicon/2.json` and so on.
+
+    ```json
+    [
+        {
+            "id": "aaron_1",
+            "name": "Aaron",
+            "father": [{ "id": "amram_1", "type": "people", "name": "Amram" }],
+            "references": [{ "book": "EXO", "chapter": 4, "verse": 14 }]
+        }
+    ]
+    ```
+
+The files of the API work too, so you can start with a dataset that is there already. The fields are the ones that the reference describes. Others are left out, and the report tells you which. If you upload people, places or events without chapters, the API makes chapters that list who and what is in them.
+
+Everything else works as it does for a translation, except that datasets have no audio, no short name and no license notice. The preview is a simple list, because Seed Bible only shows translations.
+
 ## Go back to an earlier version
 
 Every version is kept. If something is wrong with the one that you published, open the translation and choose **Go back to version …** next to an earlier one.
@@ -162,7 +210,3 @@ In the settings of the translation:
 - **Delete** also removes it from the publisher. Its ID can't be used again. Only an admin can bring it back.
 
 Apps that use the translation stop working with it, and copies that people have downloaded stay with them.
-
-## What is not possible yet
-
-Datasets can't be uploaded with the publisher yet.

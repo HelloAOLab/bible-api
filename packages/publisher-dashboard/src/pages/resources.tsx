@@ -199,12 +199,13 @@ export function withoutUndefined<T extends object>(
 }
 
 /** What people can make here. */
-export type NewKind = 'translation' | 'commentary' | 'author';
+export type NewKind = Schemas['Resource']['kind'];
 
 const ID_HINTS = {
     translation:
         'the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”',
     commentary: 'small letters, digits and dashes, such as “matthew-henry”',
+    dataset: 'small letters, digits and dashes, such as “cross-references”',
     author: 'the name of the author, such as “charles-spurgeon”',
 } as const satisfies Record<NewKind, string>;
 
@@ -220,6 +221,12 @@ export function NewResourceLinks({ group }: { group?: string }) {
                 search={{ ...search, kind: 'commentary' }}
             >
                 New commentary
+            </ButtonLink>
+            <ButtonLink
+                to="/resources/new"
+                search={{ ...search, kind: 'dataset' }}
+            >
+                New dataset
             </ButtonLink>
             <ButtonLink
                 to="/resources/new"

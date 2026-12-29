@@ -5,16 +5,12 @@ import type {
     ApiCommentaryProfileContent,
     ApiCommentaryProfiles,
 } from '@helloao/tools/generation/api.js';
-import { useId, useState } from 'react';
-import { Field, FieldLabel } from '@/components/ui/field';
-import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
+import { useState } from 'react';
 import { Button, Buttons } from '../components/action.js';
 import { Loaded, Notice, Section } from '../components/page.js';
 import {
     Audio,
+    Select,
     ShareLink,
     toLanguageTag,
     usePreviewFile,
@@ -60,39 +56,6 @@ export function CommentaryPreview({
                 <ShareLink revisionId={revisionId} label="List of books" />
             )}
         </>
-    );
-}
-
-function Select({
-    label,
-    options,
-    value,
-    onChange,
-}: {
-    label: string;
-    options: readonly (readonly [value: string, label: string])[];
-    value: string;
-    onChange: (value: string) => void;
-}) {
-    const id = useId();
-    return (
-        <Field className="max-w-xl">
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
-            <NativeSelect
-                id={id}
-                className="w-full"
-                value={value}
-                onChange={(e) => {
-                    onChange(e.target.value);
-                }}
-            >
-                {options.map(([value, label]) => (
-                    <NativeSelectOption key={value} value={value}>
-                        {label}
-                    </NativeSelectOption>
-                ))}
-            </NativeSelect>
-        </Field>
     );
 }
 

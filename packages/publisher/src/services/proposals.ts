@@ -58,7 +58,6 @@ import {
     type ResourceKey,
 } from './resources.js';
 import {
-    canUpload,
     insertRevision,
     queueRevision,
     readInlineFile,
@@ -277,7 +276,8 @@ export async function createProposal(
     authorize(ctx.principal, 'proposal.create');
     const resource = await getResource(ctx, key);
     assertNotDeleted(resource);
-    if (!canUpload(key.kind)) {
+    // They have no audio.
+    if (key.kind === 'dataset') {
         throw new PublisherError({ code: 'unsupported_kind', kind: key.kind });
     }
     if (resource.origin === 'cli') {
