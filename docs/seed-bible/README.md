@@ -15,6 +15,7 @@ These docs are organized by what you want to do. Pick the one that fits:
 
 - Link every Bible reference in a sermon outline, newsletter, or blog post
 - Put a Bible reader right on your website
+- Add an ["Open in Seed Bible" badge](./integrate/widget-builder.md) to your pages
 - Print a QR code in a bulletin or tract
 - Give your ministry its own branded Bible, with your content beside the passages
 

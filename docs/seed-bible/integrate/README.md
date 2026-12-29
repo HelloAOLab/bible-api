@@ -46,6 +46,10 @@ A Seed Bible link is `https://seedbible.org/?` followed by parameters:
 
 Use three-letter book codes (`GEN`, `PSA`, `MAT`, `JHN`). Leave out `translation` to let each reader's language decide, or add `translation=` with an ID from [`available_translations.json`](https://bible.helloao.org/api/available_translations.json), or `lang=` to choose a language. Display options such as `app.fontSize=XXL` for readers who need larger text, or `app.keepScreenAwake=true` for a group reading from phones, are in the [link parameters](../guide/integration-reference.md#part-1-links-and-url-parameters).
 
+## Add a badge or widget to your website
+
+Put an **Open in Seed Bible** badge, card or icon on your pages with the [badge and widget builder](./widget-builder.md). It gives you plain HTML to paste in, or a script tag for a card that sits in the corner of the window.
+
 ## Embed a reader on your website
 
 Add `embed=minimal` to a passage link and put it in an `<iframe>`. Visitors read it in place, and can open the full app in a new tab.

@@ -1,0 +1,518 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { withBase } from 'vuepress/client';
+import {
+    areVerses,
+    BADGES_URL,
+    BOOKS,
+    buildHtml,
+    buildScript,
+    defaultLinkText,
+    isExtensionComplete,
+    LANGUAGES,
+    type Colour,
+    type HtmlOptions,
+    type ScriptOptions,
+} from '../seedBibleEmbed';
+
+// Makes the code for a website's link to Seed Bible, with a preview. Only
+// used on seed-bible/integrate/widget-builder.md, which, like the rest of the
+// Seed Bible section, is only in English.
+
+const kind = ref<'html' | 'script'>('html');
+const htmlLayout = ref<HtmlOptions['layout']>('badge');
+const scriptLayout = ref<ScriptOptions['layout']>('widget');
+const colour = ref<Colour>('black');
+const theme = ref<ScriptOptions['theme']>('');
+const book = ref('');
+const chapter = ref(1);
+const verses = ref('');
+const lang = ref('en');
+const heading = ref('');
+const message = ref('');
+const linkText = ref('');
+const offersExtension = ref(false);
+const extensionSet = ref('');
+const extensionId = ref('');
+const extensionState = ref('');
+
+const HTML_LAYOUTS: [HtmlOptions['layout'], string][] = [
+    ['badge', 'Badge'],
+    ['card', 'Card'],
+    ['icon', 'Icon'],
+    ['text', 'Text link'],
+];
+const SCRIPT_LAYOUTS: [ScriptOptions['layout'], string][] = [
+    ['widget', 'Corner card'],
+    ['inline', 'Badge in the page'],
+    ['icon-widget', 'Corner icon'],
+    ['icon-inline', 'Icon in the page'],
+];
+
+const chapters = computed(
+    () => BOOKS.find(({ id }) => id === book.value)?.chapters ?? 0
+);
+watch(book, () => (chapter.value = 1));
+
+const isCard = computed(() =>
+    kind.value === 'html'
+        ? htmlLayout.value === 'card'
+        : scriptLayout.value === 'widget'
+);
+// The card's colours are inline styles, which can't follow the visitor's
+// setting. The choice is kept for the other layouts.
+const usedColour = computed<Colour>(() =>
+    isCard.value && colour.value === 'both' ? 'black' : colour.value
+);
+
+const passage = computed(() =>
+    book.value
+        ? { book: book.value, chapter: chapter.value, verses: verses.value }
+        : null
+);
+const extension = computed(() =>
+    offersExtension.value
+        ? {
+              set: extensionSet.value,
+              id: extensionId.value,
+              state: extensionState.value,
+          }
+        : null
+);
+
+const versesProblem = computed(() =>
+    book.value && verses.value.trim() && !areVerses(verses.value)
+        ? 'Verses should look like 16, 1-4 or 1-4,9.'
+        : ''
+);
+const extensionProblem = computed(() =>
+    extension.value && !isExtensionComplete(extension.value)
+        ? 'Fill in the set’s URL, starting with https://, and the extension’s ID.'
+        : ''
+);
+
+const code = computed(() => {
+    if (versesProblem.value || extensionProblem.value) {
+        return '';
+    }
+    const target = {
+        passage: passage.value,
+        extension: extension.value,
+        heading: heading.value,
+        message: message.value,
+    };
+    return kind.value === 'html'
+        ? buildHtml({
+              ...target,
+              layout: htmlLayout.value,
+              colour: usedColour.value,
+              lang: lang.value,
+              linkText: linkText.value,
+          })
+        : buildScript({
+              ...target,
+              layout: scriptLayout.value,
+              theme: theme.value,
+          });
+});
+
+// The code runs in a sandboxed frame, so this site's styles don't change how
+// it looks and the script can't reach this page. Set in the browser only: it
+// uses this copy of the site's badges, so a preview deployment shows its own.
+const preview = ref('');
+onMounted(() => {
+    const badges = new URL(withBase('/badges/'), location.href).href;
+    watch(
+        [code, usedColour, theme, kind],
+        () => {
+            const choice =
+                kind.value === 'html' ? usedColour.value : theme.value;
+            const dark = 'background:#151515;color:#f4f4f4';
+            const page =
+                choice === 'white' || choice === 'dark'
+                    ? `body{${dark}}`
+                    : choice === 'black' || choice === 'light'
+                      ? 'body{background:#fff;color:#161616}'
+                      : `body{background:#fff;color:#161616}@media(prefers-color-scheme:dark){body{${dark}}}`;
+            preview.value = `<!doctype html><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${code.value.replaceAll(BADGES_URL, badges)}`;
+        },
+        { immediate: true }
+    );
+});
+
+const status = ref<'idle' | 'copied' | 'failed'>('idle');
+let reset: ReturnType<typeof setTimeout> | undefined;
+async function copy() {
+    clearTimeout(reset);
+    try {
+        await navigator.clipboard.writeText(code.value);
+        status.value = 'copied';
+    } catch {
+        status.value = 'failed';
+    }
+    reset = setTimeout(() => (status.value = 'idle'), 2500);
+}
+// What was copied is no longer what's shown.
+watch(code, () => (status.value = 'idle'));
+onBeforeUnmount(() => clearTimeout(reset));
+</script>
+
+<template>
+    <section class="widget-builder" aria-label="Widget builder">
+        <fieldset>
+            <legend>Kind of code</legend>
+            <label class="choice">
+                <input v-model="kind" type="radio" name="kind" value="html" />
+                <span>Plain HTML</span>
+            </label>
+            <label class="choice">
+                <input v-model="kind" type="radio" name="kind" value="script" />
+                <span>Script</span>
+            </label>
+        </fieldset>
+        <p class="hint">
+            {{
+                kind === 'html'
+                    ? 'An ordinary link. It runs no script, and search engines can follow it.'
+                    : 'Can sit in a corner of the window, be dismissed, and follow the visitor’s dark mode. Search engines may not see its link.'
+            }}
+        </p>
+
+        <fieldset v-if="kind === 'html'">
+            <legend>Layout</legend>
+            <label v-for="[id, name] in HTML_LAYOUTS" :key="id" class="choice">
+                <input
+                    v-model="htmlLayout"
+                    type="radio"
+                    name="html-layout"
+                    :value="id"
+                />
+                <span>{{ name }}</span>
+            </label>
+        </fieldset>
+        <fieldset v-else>
+            <legend>Layout</legend>
+            <label
+                v-for="[id, name] in SCRIPT_LAYOUTS"
+                :key="id"
+                class="choice"
+            >
+                <input
+                    v-model="scriptLayout"
+                    type="radio"
+                    name="script-layout"
+                    :value="id"
+                />
+                <span>{{ name }}</span>
+            </label>
+        </fieldset>
+
+        <div class="fields">
+            <label>
+                Book
+                <select v-model="book">
+                    <option value="">No passage</option>
+                    <option v-for="b in BOOKS" :key="b.id" :value="b.id">
+                        {{ b.name }}
+                    </option>
+                </select>
+            </label>
+            <label v-if="book">
+                Chapter
+                <select v-model.number="chapter">
+                    <option v-for="n in chapters" :key="n" :value="n">
+                        {{ n }}
+                    </option>
+                </select>
+            </label>
+            <label v-if="book">
+                Verses (optional)
+                <input
+                    v-model="verses"
+                    placeholder="1-4"
+                    autocomplete="off"
+                    :aria-invalid="versesProblem !== ''"
+                />
+            </label>
+            <label v-if="book && kind === 'html'">
+                Your page’s language
+                <select v-model="lang">
+                    <option v-for="l in LANGUAGES" :key="l.id" :value="l.id">
+                        {{ l.name }}
+                    </option>
+                    <option value="">Use each visitor’s own</option>
+                </select>
+            </label>
+            <label v-if="kind === 'html' && htmlLayout !== 'text'">
+                Your background
+                <select
+                    :value="usedColour"
+                    @change="
+                        colour = ($event.target as HTMLSelectElement)
+                            .value as Colour
+                    "
+                >
+                    <option value="black">Light</option>
+                    <option value="white">Dark</option>
+                    <option v-if="!isCard" value="both">
+                        Matches the visitor’s setting
+                    </option>
+                </select>
+            </label>
+            <label v-if="kind === 'script'">
+                Theme
+                <select v-model="theme">
+                    <option value="">Matches the visitor’s setting</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                </select>
+            </label>
+            <template v-if="isCard">
+                <label>
+                    Heading (optional)
+                    <input
+                        v-model="heading"
+                        maxlength="60"
+                        autocomplete="off"
+                    />
+                </label>
+                <label>
+                    Message (optional)
+                    <input
+                        v-model="message"
+                        maxlength="140"
+                        autocomplete="off"
+                    />
+                </label>
+            </template>
+            <label v-if="kind === 'html' && htmlLayout === 'text'">
+                Link text (optional)
+                <input
+                    v-model="linkText"
+                    :placeholder="defaultLinkText({ passage, extension })"
+                    autocomplete="off"
+                />
+            </label>
+        </div>
+
+        <label class="check">
+            <input v-model="offersExtension" type="checkbox" />
+            Offer my Seed Bible extension
+        </label>
+        <div v-if="offersExtension" class="fields">
+            <label>
+                Extension set URL
+                <input
+                    v-model="extensionSet"
+                    type="url"
+                    placeholder="https://example.org/extensions.json"
+                    autocomplete="off"
+                />
+            </label>
+            <label>
+                Extension ID
+                <input
+                    v-model="extensionId"
+                    placeholder="example-commentary"
+                    autocomplete="off"
+                />
+            </label>
+            <label>
+                State to pass it (optional)
+                <input v-model="extensionState" autocomplete="off" />
+            </label>
+        </div>
+        <p class="problem" role="status">
+            {{ versesProblem || extensionProblem }}
+        </p>
+
+        <iframe
+            :srcdoc="preview"
+            title="Preview"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        ></iframe>
+        <pre v-if="code" class="code" tabindex="0"><code>{{ code }}</code></pre>
+        <button type="button" class="copy" :disabled="!code" @click="copy">
+            {{
+                status === 'copied'
+                    ? 'Copied'
+                    : status === 'failed'
+                      ? 'Copy failed'
+                      : 'Copy code'
+            }}
+        </button>
+        <span class="status" role="status">{{
+            status === 'copied'
+                ? 'Code copied to the clipboard.'
+                : status === 'failed'
+                  ? 'Could not copy. Select the code above and copy it instead.'
+                  : ''
+        }}</span>
+    </section>
+</template>
+
+<style lang="scss">
+.widget-builder {
+    margin: 1.5rem 0 2rem;
+    padding: 1.25rem;
+    border: 1px solid var(--vp-c-border);
+    border-radius: 12px;
+
+    fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+        margin: 0 0 0.75rem;
+        padding: 0;
+        border: 0;
+    }
+    legend {
+        margin-bottom: 6px;
+        padding: 0;
+        font-weight: 600;
+    }
+    .choice {
+        position: relative;
+        cursor: pointer;
+    }
+    .choice input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: inherit;
+    }
+    .choice span {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 14px;
+        border: 1px solid var(--vp-c-border);
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: 600;
+    }
+    .choice input:checked + span {
+        border-color: var(--vp-c-accent-bg);
+        background: var(--vp-c-accent-bg);
+        color: var(--vp-c-accent-text);
+    }
+    .hint {
+        margin: 0 0 1rem;
+        color: var(--vp-c-text-mute);
+        font-size: 15px;
+    }
+
+    .fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 12px;
+        margin-bottom: 0.75rem;
+    }
+    .fields label {
+        font-size: 15px;
+        font-weight: 600;
+    }
+    .fields input,
+    .fields select {
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        height: 44px;
+        margin-top: 4px;
+        padding: 0 10px;
+        border: 1px solid var(--vp-c-text-subtle);
+        border-radius: 8px;
+        background: var(--vp-c-bg);
+        color: var(--vp-c-text);
+        // 16px or iPhones zoom in when it's tapped
+        font: 400 16px var(--font-family);
+    }
+    .check {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .check input {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--vp-c-accent);
+    }
+    .problem {
+        margin: 0 0 0.75rem;
+        font-weight: 600;
+    }
+    .problem:empty {
+        display: none;
+    }
+
+    iframe {
+        display: block;
+        width: 100%;
+        height: 240px;
+        border: 1px solid var(--vp-c-border);
+        border-radius: 12px;
+    }
+    .code {
+        margin: 12px 0 0;
+        padding: 16px 18px;
+        border: 1px solid var(--vp-c-border);
+        border-radius: 12px;
+        background: #0d0d0d;
+        color: #f4f4f4;
+        font-size: 14px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .code code {
+        padding: 0;
+        background: none;
+        color: inherit;
+        font-family: var(--code-font-family);
+        font-size: inherit;
+    }
+    .copy {
+        min-width: 10.5rem;
+        min-height: 44px;
+        margin-top: 12px;
+        border: none;
+        border-radius: 8px;
+        background: var(--vp-c-accent-bg);
+        color: var(--vp-c-accent-text);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .copy:hover {
+        background: var(--vp-c-accent-hover);
+    }
+    .copy:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+    .status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .choice input:focus-visible + span,
+    .fields input:focus-visible,
+    .fields select:focus-visible,
+    .check input:focus-visible,
+    .code:focus-visible,
+    .copy:focus-visible {
+        outline: 2px solid var(--vp-c-accent);
+        outline-offset: 2px;
+    }
+}
+</style>

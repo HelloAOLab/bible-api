@@ -9,6 +9,7 @@ import AppTab from './components/AppTab.vue';
 import AppTabs from './components/AppTabs.vue';
 import NewsletterDialog from './components/NewsletterDialog.vue';
 import ScrollCue from './components/ScrollCue.vue';
+import SeedBibleWidgetBuilder from './components/SeedBibleWidgetBuilder.vue';
 import BadgesLayout from './layouts/BadgesLayout.vue';
 import CompareLayout from './layouts/CompareLayout.vue';
 import ExploreLayout from './layouts/ExploreLayout.vue';
@@ -71,6 +72,7 @@ export default defineClientConfig({
         app.component('AgentBootstrap', AgentBootstrap);
         app.component('AppTabs', AppTabs);
         app.component('AppTab', AppTab);
+        app.component('SeedBibleWidgetBuilder', SeedBibleWidgetBuilder);
 
         if (__VUEPRESS_SSR__) {
             return;
