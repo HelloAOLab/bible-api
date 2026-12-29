@@ -11,9 +11,10 @@ import {
 import { PublisherError } from '../errors.js';
 import type { GroupId, ResourceId, RevisionId } from '../ids.js';
 import { authorizeFor, can } from '../policy.js';
-import { Build, type BuildSource } from '../publishing/build.js';
+import type { BuildSource } from '../publishing/build.js';
 import type { Destination } from '../publishing/destination.js';
 import { wasBuilt } from '../publishing/merged-files.js';
+import { loadLinks, openBuild } from '../publishing/open-build.js';
 import { getBuildSource } from '../publishing/publish.js';
 import {
     keepApproved,
@@ -22,6 +23,7 @@ import {
     type PublishTarget,
 } from '../targets.js';
 import { withdrawApprovals, type Approval } from './approvals.js';
+import { assertLinksWork, assertNotCredited } from './author-checks.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
 import {
@@ -116,22 +118,29 @@ async function assertChanged(
                 eq(publications.resourceId, id)
             )
         );
-    const upToDate = current.filter((p) => {
-        const { apiUrl = '' } =
-            ctx.targets.find((t) => t.url === p.destination) ?? {};
-        const { generatorVersion } = new Build(
-            ctx.staging,
-            source,
-            ctx.codeHashes,
-            { origin: apiUrl }
-        );
-        return (
-            p.revisionId &&
-            !p.changingJobId &&
-            p.sha256 === source.contentSha256 &&
-            p.generatorVersion === generatorVersion
-        );
-    });
+    const upToDate: PublishTarget[] = [];
+    for (const { target, url, apiUrl } of ctx.targets) {
+        const p = current.find((c) => c.destination === url);
+        if (
+            !p?.revisionId ||
+            p.changingJobId ||
+            p.sha256 !== source.contentSha256
+        ) {
+            continue;
+        }
+        const { generatorVersion, linksSha256 } = openBuild(source, {
+            staging: ctx.staging,
+            codeHashes: ctx.codeHashes,
+            links: await loadLinks(tx, source, url),
+            origin: apiUrl,
+        });
+        if (
+            p.generatorVersion === generatorVersion &&
+            p.linksSha256 === linksSha256
+        ) {
+            upToDate.push(target);
+        }
+    }
     if (
         upToDate.length === targets.length &&
         liveTargets.length === targets.length
@@ -192,6 +201,13 @@ export async function publishRevision(
         await assertChanged(ctx, tx, resource, source);
 
         const { targets } = resource;
+        await assertLinksWork(ctx, tx, resource, source, targets);
+        await assertNotCredited(
+            ctx,
+            tx,
+            resource,
+            removedFrom(resource, targets)
+        );
         const audit = {
             target: resourceTarget(resource.kind, resource.id),
             groupId: resource.groupId,
@@ -329,6 +345,7 @@ export async function setTargets(
                     (t) => !resource.liveTargets.includes(t)
                 );
                 const removeFrom = removedFrom(resource, targets);
+                await assertNotCredited(ctx, tx, resource, removeFrom);
                 const { liveRevisionId: revisionId } = resource;
                 if (publishTo.length > 0) {
                     if (!revisionId) {
@@ -336,7 +353,12 @@ export async function setTargets(
                             code: 'live_revision_unknown',
                         });
                     }
-                    await lockPublishable(ctx, tx, revisionId);
+                    const { source } = await lockPublishable(
+                        ctx,
+                        tx,
+                        revisionId
+                    );
+                    await assertLinksWork(ctx, tx, resource, source, publishTo);
                     if (needsApproval(resource, targets, group)) {
                         if (
                             !can(principal, 'resource.approve', resource)
@@ -507,6 +529,7 @@ export async function insertUnpublishJob(
     for (const target of resource.liveTargets) {
         requireDestination(ctx, target);
     }
+    await assertNotCredited(ctx, tx, resource, resource.liveTargets);
     return await insertJob(tx, resource, {
         type,
         revisionId: resource.liveRevisionId,

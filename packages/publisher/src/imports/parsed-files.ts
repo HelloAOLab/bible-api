@@ -1,5 +1,8 @@
-import type { DatasetTranslationBook } from '@helloao/tools/generation/dataset.js';
-import type { Sha256 } from '../ids.js';
+import type {
+    DatasetAuthorText,
+    DatasetTranslationBook,
+} from '@helloao/tools/generation/dataset.js';
+import type { ResourceId, Sha256 } from '../ids.js';
 import { deleteObjects } from '../storage/uploads.js';
 import type { TranslationMetadata } from './metadata.js';
 import type { FileResult } from './report.js';
@@ -24,13 +27,13 @@ export function parsedKey(
 const resultKey = (key: string) => `${key}.result.json`;
 
 /** Gets the result of parsing the file earlier, if it was. */
-export async function loadResult(
+export async function loadResult<T>(
     bucket: R2Bucket,
     key: string
-): Promise<FileResult | null> {
+): Promise<T | null> {
     const object = await bucket.get(resultKey(key));
     // Only this Worker writes to the bucket, except for uploads, which have other keys.
-    return object && (await object.json<FileResult>());
+    return object && (await object.json<T>());
 }
 
 export async function saveParsed(
@@ -44,12 +47,27 @@ export async function saveParsed(
     await bucket.put(resultKey(key), JSON.stringify(result));
 }
 
-export async function saveBooks(
+export const saveBooks = (
     bucket: R2Bucket,
     key: string,
     books: DatasetTranslationBook[]
+) => saveCompressed(bucket, key, books);
+
+/** Keeps the result of parsing a text of an author, along with the text if it has no errors. */
+export async function saveParsedText(
+    bucket: R2Bucket,
+    key: string,
+    text: DatasetAuthorText | null,
+    result: object
 ) {
-    const compressed = new Response(JSON.stringify(books)).body?.pipeThrough(
+    if (text) {
+        await saveCompressed(bucket, key, text);
+    }
+    await bucket.put(resultKey(key), JSON.stringify(result));
+}
+
+async function saveCompressed(bucket: R2Bucket, key: string, value: unknown) {
+    const compressed = new Response(JSON.stringify(value)).body?.pipeThrough(
         new CompressionStream('gzip')
     );
     await bucket.put(key, await new Response(compressed).arrayBuffer());
@@ -63,17 +81,57 @@ export const withAudioKey = (key: string, bookId: string, audioHash: string) =>
 export const withoutAudio = (key: string) => key.replace(/\.audio\/.*$/, '');
 
 /** Reads the books of a parsed file. */
-export async function loadBooks(
-    bucket: R2Bucket,
-    key: string
-): Promise<DatasetTranslationBook[]> {
+export const loadBooks = (bucket: R2Bucket, key: string) =>
+    loadCompressed<DatasetTranslationBook[]>(bucket, key);
+
+/** Reads a parsed text of an author. */
+export const loadParsedText = (bucket: R2Bucket, key: string) =>
+    loadCompressed<DatasetAuthorText>(bucket, key);
+
+async function loadCompressed<T>(bucket: R2Bucket, key: string): Promise<T> {
     const object = await bucket.get(key);
     if (!object) {
         throw new Error(`There is no parsed file ${key}`);
     }
     return await new Response(
         object.body.pipeThrough(new DecompressionStream('gzip'))
-    ).json<DatasetTranslationBook[]>();
+    ).json<T>();
+}
+
+/** The key of a text of an author, which depends on all of its files. */
+export const parsedTextKey = (
+    /** The first of its files. The text is deleted along with it. */
+    sha256: Sha256,
+    authorId: ResourceId,
+    filesHash: string,
+    processorVersion: string
+) => `${parsedPrefix(sha256)}${processorVersion}/${authorId}/${filesHash}/text`;
+
+/** Deletes the texts of an author that were parsed from a file, except for the ones that are used. */
+export async function deleteParsedTextsOf(
+    bucket: R2Bucket,
+    sha256: Sha256,
+    authorId: ResourceId,
+    used: ReadonlySet<string>
+) {
+    let cursor: string | undefined;
+    do {
+        const list = await bucket.list({
+            prefix: parsedPrefix(sha256),
+            ...(cursor !== undefined && { cursor }),
+        });
+        await deleteObjects(
+            bucket,
+            list.objects
+                .map((o) => o.key)
+                .filter(
+                    (key) =>
+                        key.split('/')[3] === authorId &&
+                        !used.has(key.replace(/\.result\.json$/, ''))
+                )
+        );
+        cursor = list.truncated ? list.cursor : undefined;
+    } while (cursor !== undefined);
 }
 
 export async function deleteParsed(bucket: R2Bucket, keys: readonly string[]) {

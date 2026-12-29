@@ -1,10 +1,14 @@
+import type { ResourceKind } from '../db/schema.js';
 import { LIMITS } from '../limits.js';
+import { parseTextPath } from './text-paths.js';
 
 // Audio is part of a version, like the text. Its paths say what it is, so there is nothing else to keep track of:
 //
 //   audio/{reader}/{book}/{chapter}.mp3                 a chapter
 //   audio/{reader}/{book}/{chapter}.audioTimings.json   when its verses start
 //   audio/{any name}.json                               the timings of many chapters
+//
+// The audio of an author's texts is next to the parts instead (see text-paths.ts).
 
 export const AUDIO_FOLDER = 'audio/';
 
@@ -27,7 +31,8 @@ export const isRecording = (path: string) => /\.mp3$/i.test(path);
 /** Whether the file belongs to the audio instead of the text. */
 export const isAudioPath = (path: string) =>
     isRecording(path) ||
-    (path.startsWith(AUDIO_FOLDER) && /\.json$/i.test(path));
+    (path.startsWith(AUDIO_FOLDER) && /\.json$/i.test(path)) ||
+    /\.timings\.json$/i.test(path);
 
 export const recordingPath = ({ reader, bookId, chapter }: ChapterAudio) =>
     `${AUDIO_FOLDER}${reader}/${bookId}/${chapter}.mp3`;
@@ -51,6 +56,41 @@ export function parseAudioPath(
           }
         : null;
 }
+
+/** What a recording or its timings belong to, for any kind of resource. */
+export interface AudioPlace {
+    type: 'recording' | 'timings';
+    reader: string;
+    /** The book or the text. */
+    bookId: string;
+    /** The chapter or the part. */
+    chapter: number;
+}
+
+/** Finds out what a file with audio is for. The kinds of resources have different paths. */
+export function parseAudioPlace(
+    kind: ResourceKind,
+    path: string
+): AudioPlace | null {
+    if (kind !== 'author') {
+        return parseAudioPath(path);
+    }
+    const file = parseTextPath(path);
+    return file?.type === 'recording' || file?.type === 'timings'
+        ? {
+              type: file.type,
+              reader: file.audio,
+              bookId: file.textId,
+              chapter: file.part,
+          }
+        : null;
+}
+
+/** How the files with audio have to be called. */
+export const audioPathsOf = (kind: ResourceKind) =>
+    kind === 'author'
+        ? '"{text}/{part}.{audio}.mp3" and "{text}/{part}.{audio}.timings.json"'
+        : '"audio/{reader}/{book}/{chapter}.mp3" and "audio/{reader}/{book}/{chapter}.audioTimings.json"';
 
 /** The limit on the size of the file. */
 export const sizeLimitOf = (path: string) =>

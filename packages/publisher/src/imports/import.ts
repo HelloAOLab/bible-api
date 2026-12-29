@@ -1,5 +1,6 @@
 import { bookOrderMap } from '@helloao/tools/generation/book-order.js';
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import type { AuthorIndex } from '../author-index.js';
 import type { Database } from '../db/client.js';
 import {
     jobs,
@@ -10,9 +11,11 @@ import {
     sourceVersionFiles,
     sourceVersions,
     type SourceFormat,
+    type ResourceKind,
 } from '../db/schema.js';
 import { RevisionIdSchema, type JobId, type Sha256 } from '../ids.js';
 import { LIMITS } from '../limits.js';
+import type { TargetInfo } from '../publishing/destination.js';
 import { matchPublications } from '../publishing/publish.js';
 import { recordAudit, resourceTarget } from '../services/context.js';
 import { isActive } from '../services/jobs.js';
@@ -29,6 +32,7 @@ import {
     hashEntries,
     indexAudio,
     summarizeReaders,
+    sumReaders,
     type AudioIndex,
 } from './audio.js';
 import { isAudioPath, sizeLimitOf } from './audio-paths.js';
@@ -62,11 +66,11 @@ export interface ImportContext {
     readonly sources: SourceRepository;
     /** Changes whenever the code does that parses files. */
     readonly processorVersion: string;
-    /** The buckets that the APIs are served from. */
-    readonly urls: readonly string[];
+    /** The APIs, and the URLs of their buckets. */
+    readonly targets: readonly Pick<TargetInfo, 'target' | 'url'>[];
 }
 
-async function loadJob(db: Database, jobId: JobId) {
+export async function loadJob(db: Database, jobId: JobId) {
     const [row] = await db
         .select({ job: jobs, revision: revisions, resource: resources })
         .from(jobs)
@@ -165,7 +169,7 @@ async function storeUpload(
 export async function commitSources(
     context: ImportContext,
     jobId: JobId
-): Promise<void> {
+): Promise<ResourceKind> {
     const { db, staging, sources } = context;
     const { revision } = await loadJob(db, jobId);
     if (!(await hasVersion(db, revision.id))) {
@@ -188,6 +192,7 @@ export async function commitSources(
     if (proposal) {
         await deleteUploads(staging, proposal.id);
     }
+    return revision.kind;
 }
 
 async function hasVersion(
@@ -373,7 +378,7 @@ export async function validateManifest(
     };
 }
 
-const listVersionFiles = async (
+export const listVersionFiles = async (
     db: Database,
     { kind, resourceId, number }: typeof revisions.$inferSelect
 ) =>
@@ -389,13 +394,13 @@ const listVersionFiles = async (
         )
         .orderBy(asc(sourceVersionFiles.path));
 
-const NOT_UTF8 = {
+export const NOT_UTF8 = {
     code: 'not_utf8',
     message: 'The file is not UTF-8 text',
 } as const;
 
 /** Reads a file as text, or returns null if it isn't UTF-8. Like the CLI, it keeps a byte order mark. */
-async function readText(
+export async function readText(
     sources: SourceRepository,
     sha256: Sha256
 ): Promise<string | null> {
@@ -434,7 +439,7 @@ export async function parseFile(
     const { resource } = await loadJob(db, jobId);
     const input = metadata ?? { ...PLACEHOLDER, id: resource.id };
     const key = parsedKey(sha256, fileType, input, processorVersion);
-    let result = await loadResult(staging, key);
+    let result = await loadResult<FileResult>(staging, key);
     if (!result) {
         const text = await readText(sources, sha256);
         if (text === null) {
@@ -547,7 +552,7 @@ export function findBooksWithAudio(
 
 /** Writes the report, and makes the revision ready, or fails it. */
 export async function summarize(
-    { db, processorVersion, urls }: ImportContext,
+    { db, processorVersion, targets }: ImportContext,
     jobId: JobId,
     manifest: Manifest,
     files: readonly FileOutcome[],
@@ -617,7 +622,9 @@ export async function summarize(
 
     const report: Report = {
         books: books.map(({ bookId, key, recordings, ...book }) => book),
-        ...(audio && { audio: sumReaders(audio.books) }),
+        ...(audio && {
+            audio: sumReaders(audio.books.flatMap((b) => b.readers)),
+        }),
         chapterCount: books.reduce((sum, b) => sum + b.chapters, 0),
         verseCount: books.reduce((sum, b) => sum + b.verses, 0),
         ...issues.toJSON(),
@@ -628,7 +635,7 @@ export async function summarize(
         issues.errorCount === 0 && metadata
             ? {
                   report,
-                  urls,
+                  urls: targets.map((t) => t.url),
                   contentSha256: hashContent(metadata, books),
                   parsedBooks: books.map(({ bookId, key, recordings }) => ({
                       bookId,
@@ -641,23 +648,8 @@ export async function summarize(
     );
 }
 
-function sumReaders(books: readonly BookAudio[]): ReportReader[] {
-    const all = Map.groupBy(
-        books.flatMap((b) => b.readers),
-        (r) => r.reader
-    );
-    return [...all.keys()].sort().map((reader) => {
-        const parts = all.get(reader) ?? [];
-        return {
-            reader,
-            chapters: parts.reduce((sum, p) => sum + p.chapters, 0),
-            timings: parts.reduce((sum, p) => sum + p.timings, 0),
-        };
-    });
-}
-
 /** Ends the import. Without a content hash, it failed. */
-async function finish(
+export async function finish(
     db: Database,
     jobId: JobId,
     outcome:
@@ -666,12 +658,15 @@ async function finish(
               urls: readonly string[];
               contentSha256: Sha256;
               parsedBooks: ParsedBook[];
+              /** Only for authors. */
+              authorIndex?: AuthorIndex;
           }
         | {
               report: Report;
               urls?: undefined;
               contentSha256?: undefined;
               parsedBooks?: undefined;
+              authorIndex?: undefined;
           },
     version: Partial<
         Pick<
@@ -681,7 +676,12 @@ async function finish(
     > = {}
 ) {
     const { revision, resource } = await loadJob(db, jobId);
-    const { report, contentSha256 = null, parsedBooks = null } = outcome;
+    const {
+        report,
+        contentSha256 = null,
+        parsedBooks = null,
+        authorIndex = null,
+    } = outcome;
     const [live] = resource.liveRevisionId
         ? await db
               .select({ contentSha256: revisions.contentSha256 })
@@ -728,6 +728,7 @@ async function finish(
                     contentSha256 === live?.contentSha256,
                 report,
                 parsedBooks,
+                authorIndex,
                 finishedAt,
             })
             .where(eq(revisions.id, revision.id));

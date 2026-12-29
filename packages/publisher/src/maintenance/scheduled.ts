@@ -8,6 +8,7 @@ import {
 } from '../publishing/merged-files.js';
 import { getDestination, listTargets } from '../publishing/destination.js';
 import { abandonPublish, type PublishContext } from '../publishing/publish.js';
+import { refreshAuthors } from '../publishing/refresh.js';
 import {
     withBuildContext,
     withPublishContext,
@@ -16,7 +17,7 @@ import { startUpdate } from '../upstreams/start.js';
 import { settleUpstreams } from '../upstreams/update.js';
 import { withUpdateContext } from '../workflows/update-upstreams.js';
 import { cleanUpDeleted } from './deleted.js';
-import { getWorkflows, reconcileJobs } from './jobs.js';
+import { getWorkflows, reconcileJobs, startJob } from './jobs.js';
 import { expireProposals } from './proposals.js';
 
 /** What the cron triggers in wrangler.jsonc run. A test makes sure that both have the same schedules. */
@@ -35,6 +36,9 @@ export const SCHEDULES: Record<string, (env: Env) => Promise<void>> = {
         // Finishes what a crashed garbage collection left behind.
         await sources.deleteMarked();
         await withUpdateContext(env, settleUpstreams);
+        await refreshAuthors(db, listTargets(env), (job) =>
+            startJob(getWorkflows(env), job)
+        );
     },
     '37 4 * * *': async (env) => {
         await startUpdate(env, {});

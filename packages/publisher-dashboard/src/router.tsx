@@ -196,6 +196,7 @@ const newResourceRoute = createRoute({
     ...page,
     path: '/resources/new',
     validateSearch: z.object({
+        kind: z.literal('author').optional().catch(undefined),
         group: z.uuid().optional().catch(undefined),
         id: z.string().max(100).optional().catch(undefined),
         /** Where its text comes from. */
@@ -204,9 +205,18 @@ const newResourceRoute = createRoute({
     }),
     component: function NewResource() {
         const { config } = newResourceRoute.useRouteContext();
-        const { group, id, provider, sourceId } = newResourceRoute.useSearch();
+        const {
+            kind = 'translation',
+            group,
+            id,
+            provider,
+            sourceId,
+        } = newResourceRoute.useSearch();
         return (
             <NewResourcePage
+                // The form starts again with the other kind.
+                key={kind}
+                kind={kind}
                 group={group}
                 id={id}
                 source={

@@ -7,7 +7,8 @@ import {
 import { z } from 'zod';
 import { connect } from '../db/client.js';
 import { jobType } from '../db/schema.js';
-import { JobIdSchema } from '../ids.js';
+import { JobIdSchema, type JobId } from '../ids.js';
+import { getWorkflows, startJob } from '../maintenance/jobs.js';
 import { CODE_HASHES } from '../processor-version.js';
 import {
     abandonTarget,
@@ -27,6 +28,7 @@ import {
     type PublishContext,
 } from '../publishing/publish.js';
 import { getDestination, listTargets } from '../publishing/destination.js';
+import { refreshAuthors, waitForRefreshes } from '../publishing/refresh.js';
 import { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
 import type { PublishTarget } from '../targets.js';
@@ -74,7 +76,7 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
                     withPublishContext(env, target, task)
                 );
 
-        const { publishTo, removeFrom, separateBuilds } = await run(
+        const { publishTo, removeFrom, separateBuilds, isAuthor } = await run(
             'targets',
             (context) => getJobTargets(context, jobId)
         );
@@ -96,6 +98,20 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
             }
         };
 
+        /** The files of other authors can have links to what has changed. */
+        const refresh = async (step: RunStep) =>
+            isAuthor
+                ? await step('refresh-authors', ({ db }) =>
+                      refreshAuthors(db, listTargets(env), (job) =>
+                          startJob(getWorkflows(env), job)
+                      )
+                  ).catch((error: unknown) => {
+                      // The cron job does it later.
+                      console.error('Could not refresh authors', jobId, error);
+                      return [];
+                  })
+                : [];
+
         // Usually the files are the same for every target.
         const shared =
             publishTo.length > 0 && !separateBuilds
@@ -109,15 +125,19 @@ export class PublishRevision extends WorkflowEntrypoint<Env, PublishParams> {
                     throw bookIds;
                 }
                 await upload(jobId, bookIds, round + 1, step);
-                await record(jobId, step, recordPublish);
+                await record(jobId, step, recordPublish, refresh);
             });
         }
         for (const target of removeFrom) {
             await attempt(target, (step) =>
-                record(jobId, step, recordUnpublish)
+                record(jobId, step, recordUnpublish, refresh)
             );
         }
         await run('finish', (context) => finishJob(context, jobId, failures));
+        // Others can have changed while this job was running. If it failed, that could go on forever.
+        if (failures.length === 0) {
+            await refresh(run);
+        }
     }
 }
 
@@ -174,11 +194,18 @@ async function upload(
 async function record(
     jobId: PublishParams['jobId'],
     step: RunTargetStep,
-    change: typeof recordPublish
+    change: typeof recordPublish,
+    refresh: (step: RunTargetStep) => Promise<JobId[]>
 ) {
     const request = await step('record', (context) => change(context, jobId));
     if (request !== null) {
         await step('rebuild-merged', (context) => rebuild(context, request));
+    }
+    const refreshes = await refresh(step);
+    if (refreshes.length > 0) {
+        await step('wait-for-authors', ({ db }) =>
+            waitForRefreshes(db, jobId, refreshes)
+        );
     }
     await step('delete-stale', (context) => cleanUp(context, jobId));
 }

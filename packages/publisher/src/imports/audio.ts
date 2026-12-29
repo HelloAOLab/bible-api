@@ -127,11 +127,7 @@ async function readRecording(
         });
         return [];
     }
-    const start = await sources.readBlob(sha256, {
-        offset: 0,
-        length: Math.min(3, size),
-    });
-    if (!isMp3(new Uint8Array(await start.arrayBuffer()))) {
+    if (!(await startsAsMp3(sources, { sha256, size }))) {
         issues.error({
             code: 'audio_invalid',
             message: 'The file is not an MP3',
@@ -141,6 +137,17 @@ async function readRecording(
         return [];
     }
     return [[at, { recording: { sha256, size } }]];
+}
+
+export async function startsAsMp3(
+    sources: Pick<SourceRepository, 'readBlob'>,
+    { sha256, size }: { sha256: Sha256; size: number }
+): Promise<boolean> {
+    const start = await sources.readBlob(sha256, {
+        offset: 0,
+        length: Math.min(3, size),
+    });
+    return isMp3(new Uint8Array(await start.arrayBuffer()));
 }
 
 /** Whether it starts with an ID3 tag, or the marker of an MPEG frame of layer 3. */
@@ -236,8 +243,13 @@ async function readTimings(
 // The parsed books are there before it's known where they will be published, so a recording is only a reference in them.
 const RECORDING = /^recording:([0-9a-f]{64}):(\d+)$/;
 
-const toReference = ({ sha256, size }: { sha256: Sha256; size: number }) =>
-    `recording:${sha256}:${size}`;
+export const toReference = ({
+    sha256,
+    size,
+}: {
+    sha256: Sha256;
+    size: number;
+}) => `recording:${sha256}:${size}`;
 
 /** Gets the recording that a link of a parsed book stands for. Null if it's the link to audio somewhere else. */
 export function parseReference(
@@ -357,4 +369,17 @@ export function summarizeReaders(
         });
     }
     return [...readers.values()].sort((a, b) => (a.reader < b.reader ? -1 : 1));
+}
+
+/** Adds up what was counted for each reader. */
+export function sumReaders(parts: readonly ReportReader[]): ReportReader[] {
+    const all = Map.groupBy(parts, (r) => r.reader);
+    return [...all.keys()].sort().map((reader) => {
+        const own = all.get(reader) ?? [];
+        return {
+            reader,
+            chapters: own.reduce((sum, p) => sum + p.chapters, 0),
+            timings: own.reduce((sum, p) => sum + p.timings, 0),
+        };
+    });
 }

@@ -13,6 +13,8 @@ import {
 } from '../db/schema.js';
 import type { GroupId, JobId, RevisionId, Sha256, UserId } from '../ids.js';
 import { parseMetadata } from '../imports/metadata.js';
+import { AUTHOR_PATH } from '../imports/text-paths.js';
+import { parseAuthor } from '../imports/texts.js';
 import {
     recordAudit,
     resourceTarget,
@@ -23,7 +25,16 @@ import type { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
 import type { ResourceKey } from '../services/resources.js';
 import { sortTargets, TARGET_NAMES, type PublishTarget } from '../targets.js';
-import { Build, hasRecordings, type BuildSource } from './build.js';
+import type { AuthorLinks } from './author-links.js';
+import {
+    buildsPrefix,
+    hasRecordings,
+    loadJson,
+    saveJson,
+    type AuthorSource,
+    type Build,
+    type BuildSource,
+} from './build.js';
 import type { Destination } from './destination.js';
 import {
     deleteStaleFiles,
@@ -31,6 +42,7 @@ import {
     rebuildMergedFiles,
     requestRebuild,
 } from './merged-files.js';
+import { loadLinks, openBuild } from './open-build.js';
 
 // The steps of publishing a revision, and of unpublishing or deleting a resource. The workflow runs each one until it
 // works, so all of them can be repeated. The order matters: first the resource's own files, then the merged files, and
@@ -45,6 +57,9 @@ export interface BuildContext {
     readonly codeHashes: CodeHashes | null;
     /** Where the API is that the files are for. Only needed if there are recordings. */
     readonly apiUrl?: string;
+    /** Only needed for authors, whose files depend on who else is there. */
+    readonly target?: PublishTarget;
+    readonly url?: string;
 }
 
 /** For the steps that belong to one target. */
@@ -65,40 +80,74 @@ export function getBuildSource(
     sources: SourceRepository,
     db: Database
 ): BuildSource | null {
-    const { id, kind, resourceId, number, contentSha256, parsedBooks } =
-        revision;
-    if (!contentSha256 || !parsedBooks || kind !== 'translation') {
+    const {
+        id,
+        kind,
+        resourceId,
+        number,
+        contentSha256,
+        parsedBooks,
+        authorIndex,
+    } = revision;
+    if (!contentSha256 || !parsedBooks) {
         return null;
     }
-    return {
+    const readText = async (path: string) => {
+        const [file] = await db
+            .select({ sha256: sourceVersionFiles.sha256 })
+            .from(sourceVersionFiles)
+            .where(
+                and(
+                    eq(sourceVersionFiles.kind, kind),
+                    eq(sourceVersionFiles.resourceId, resourceId),
+                    eq(sourceVersionFiles.number, number),
+                    eq(sourceVersionFiles.path, path)
+                )
+            );
+        const blob = file && (await sources.readBlob(file.sha256));
+        return (await blob?.text()) ?? '';
+    };
+    // It was checked by the import. This makes sure that nothing is ever written to another resource's files.
+    const assertValid = <T>(metadata: T | null, errorCount: number): T => {
+        if (!metadata || errorCount > 0) {
+            throw new Error(`The metadata of revision ${id} is not valid`);
+        }
+        return metadata;
+    };
+    const base = {
         revisionId: id,
         contentSha256,
         parsedBooks,
-        readBlob: (sha256) => sources.readBlob(sha256),
-        readMetadata: async () => {
-            const [file] = await db
-                .select({ sha256: sourceVersionFiles.sha256 })
-                .from(sourceVersionFiles)
-                .where(
-                    and(
-                        eq(sourceVersionFiles.kind, kind),
-                        eq(sourceVersionFiles.resourceId, resourceId),
-                        eq(sourceVersionFiles.number, number),
-                        eq(sourceVersionFiles.path, 'metadata.json')
-                    )
-                );
-            const blob = file && (await sources.readBlob(file.sha256));
-            const { metadata, issues } = parseMetadata(
-                (await blob?.text()) ?? '',
-                resourceId
-            );
-            // It was checked by the import. This makes sure that nothing is ever written to another resource's files.
-            if (!metadata || issues.errorCount > 0) {
-                throw new Error(`The metadata of revision ${id} is not valid`);
-            }
-            return metadata;
-        },
+        readBlob: (sha256: Sha256) => sources.readBlob(sha256),
     };
+    if (kind === 'translation') {
+        return {
+            ...base,
+            kind,
+            readMetadata: async () => {
+                const { metadata, issues } = parseMetadata(
+                    await readText('metadata.json'),
+                    resourceId
+                );
+                return assertValid(metadata, issues.errorCount);
+            },
+        };
+    }
+    if (kind === 'author' && authorIndex) {
+        return {
+            ...base,
+            kind,
+            id: resourceId,
+            index: authorIndex,
+            readMetadata: async () => {
+                const { author, issues } = parseAuthor(
+                    await readText(AUTHOR_PATH)
+                );
+                return assertValid(author, issues.errorCount);
+            },
+        };
+    }
+    return null;
 }
 
 async function loadJob(db: Database | Transaction, jobId: JobId) {
@@ -119,10 +168,8 @@ async function loadJob(db: Database | Transaction, jobId: JobId) {
     return row;
 }
 
-async function loadBuild(
-    { db, staging, sources, codeHashes, apiUrl = '' }: BuildContext,
-    jobId: JobId
-) {
+async function loadBuild(ctx: BuildContext, jobId: JobId) {
+    const { db, staging, sources, codeHashes, apiUrl = '' } = ctx;
     const { job } = await loadJob(db, jobId);
     const [revision] = job.revisionId
         ? await db
@@ -134,8 +181,35 @@ async function loadBuild(
     if (!source) {
         throw new Error(`The job ${jobId} has no revision to publish`);
     }
-    const build = new Build(staging, source, codeHashes, { origin: apiUrl });
+    const build = openBuild(source, {
+        staging,
+        codeHashes,
+        links:
+            source.kind === 'author'
+                ? await getJobLinks(ctx, jobId, source)
+                : null,
+        origin: apiUrl,
+    });
     return { build, source };
+}
+
+/** All steps of a job have to make the same files, even if other authors are published in the meantime. */
+async function getJobLinks(
+    { db, staging, target, url }: BuildContext,
+    jobId: JobId,
+    source: AuthorSource
+): Promise<AuthorLinks | null> {
+    if (!target || !url) {
+        throw new Error('The files of an author are different for each target');
+    }
+    const key = `${buildsPrefix(source.revisionId)}links/${jobId}/${target}.json.gz`;
+    const existing = await loadJson<AuthorLinks>(staging, key);
+    if (existing) {
+        return existing;
+    }
+    const links = await loadLinks(db, source, url);
+    await saveJson(staging, key, links);
+    return links;
 }
 
 async function setProgress(
@@ -163,18 +237,24 @@ export type JobTargets = Pick<
 export async function getJobTargets(
     ctx: BuildContext,
     jobId: JobId
-): Promise<JobTargets & { separateBuilds: boolean }> {
+): Promise<JobTargets & { separateBuilds: boolean; isAuthor: boolean }> {
     const { job } = await loadJob(ctx.db, jobId);
     const { publishTo, removeFrom } = job;
     return {
         publishTo,
         removeFrom,
-        separateBuilds:
-            publishTo.length > 0 && (await isSeparate(ctx.db, job.revisionId)),
+        separateBuilds: publishTo.length > 0 && (await isSeparate(ctx.db, job)),
+        isAuthor: job.kind === 'author',
     };
 }
 
-async function isSeparate(db: Database, revisionId: RevisionId | null) {
+async function isSeparate(
+    db: Database,
+    { kind, revisionId }: typeof jobs.$inferSelect
+) {
+    if (kind === 'author') {
+        return true;
+    }
     const [revision] = revisionId
         ? await db
               .select({ parsedBooks: revisions.parsedBooks })
@@ -195,14 +275,14 @@ export async function planPublish(
     jobId: JobId
 ): Promise<PublishPlan> {
     const { job } = await loadJob(ctx.db, jobId);
-    const { build, source } = await loadBuild(ctx, jobId);
+    const { build } = await loadBuild(ctx, jobId);
     const built = (await build.manifest()) !== null;
     if (!built) {
         await build.buildIndex();
     }
     // Each book is built, then uploaded to each target.
     const targets = job.publishTo.length;
-    const builds = hasRecordings(source.parsedBooks) ? targets : 1;
+    const builds = (await isSeparate(ctx.db, job)) ? targets : 1;
     await setProgress(
         ctx.db,
         jobId,
@@ -507,6 +587,7 @@ export async function recordPublish(
             revisionId: source.revisionId,
             sha256: source.contentSha256,
             generatorVersion: build.generatorVersion,
+            linksSha256: build.linksSha256,
             files,
             merged,
             changingJobId: null,
@@ -529,17 +610,20 @@ export async function recordPublish(
                 set: values,
             });
         await updateRevisions(tx, resource);
-        await tx
-            .update(resources)
-            .set({
-                status: 'published',
-                liveRevisionId: source.revisionId,
-                liveTargets: sortTargets([...resource.liveTargets, target]),
-                approvedAt: resource.approvedAt ?? new Date(),
-                approvedBy: resource.approvedBy ?? job.createdBy,
-                updatedAt: new Date(),
-            })
-            .where(isResource(resource));
+        // A refresh changes nothing about the resource itself.
+        if (job.type !== 'refresh') {
+            await tx
+                .update(resources)
+                .set({
+                    status: 'published',
+                    liveRevisionId: source.revisionId,
+                    liveTargets: sortTargets([...resource.liveTargets, target]),
+                    approvedAt: resource.approvedAt ?? new Date(),
+                    approvedBy: resource.approvedBy ?? job.createdBy,
+                    updatedAt: new Date(),
+                })
+                .where(isResource(resource));
+        }
         const stale = Object.keys(previous?.files ?? {}).filter(
             (path) => !(path in files)
         );

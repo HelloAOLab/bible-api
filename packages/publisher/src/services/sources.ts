@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, ne } from 'drizzle-orm';
 import type { Database, Transaction } from '../db/client.js';
 import {
     publications,
@@ -13,6 +13,9 @@ import { createZip } from '../imports/archive.js';
 import { authorizeFor } from '../policy.js';
 import { deleteBuilds } from '../publishing/build.js';
 import { isRecording } from '../imports/audio-paths.js';
+import { deleteParsedTextsOf } from '../imports/parsed-files.js';
+import { TEXT_METADATA } from '../imports/text-paths.js';
+import { mapConcurrently } from '../storage/streams.js';
 import type { StoredFile } from '../storage/source-repository.js';
 import { isRestricted } from '../targets.js';
 import {
@@ -172,6 +175,46 @@ export async function getSourceZip(
 }
 
 /**
+ * A parsed text has the contents of several files, so the garbage collector doesn't always find it. This deletes the ones
+ * that no other version has.
+ */
+async function deleteParsedTexts(
+    ctx: ServiceContext,
+    tx: Transaction,
+    key: ResourceKey,
+    number: number
+) {
+    if (key.kind !== 'author') {
+        return;
+    }
+    const files = await tx
+        .select({ sha256: sourceVersionFiles.sha256 })
+        .from(sourceVersionFiles)
+        .where(
+            and(
+                filesOf(key, number),
+                like(sourceVersionFiles.path, `%/${TEXT_METADATA}`)
+            )
+        );
+    const others = await tx
+        .select({ parsedBooks: revisions.parsedBooks })
+        .from(revisions)
+        .where(
+            and(
+                eq(revisions.kind, key.kind),
+                eq(revisions.resourceId, key.id),
+                ne(revisions.number, number)
+            )
+        );
+    const used = new Set(
+        others.flatMap((r) => r.parsedBooks?.map((b) => b.key) ?? [])
+    );
+    await mapConcurrently(files, 5, async ({ sha256 }) => {
+        await deleteParsedTextsOf(ctx.staging, sha256, key.id, used);
+    });
+}
+
+/**
  * Removes the files of a version, such as for a takedown. Its row stays, so its number is never used again.
  * The garbage collector deletes the contents that no other version has.
  */
@@ -198,6 +241,7 @@ export async function purgeSource(
         }
         // The preview and the published files have the text too. If this fails, nothing is purged.
         await deleteBuilds(ctx.staging, version.revisionId);
+        await deleteParsedTexts(ctx, tx, key, number);
 
         // Revisions that started from it have the same files, until they are submitted.
         const affected = await tx

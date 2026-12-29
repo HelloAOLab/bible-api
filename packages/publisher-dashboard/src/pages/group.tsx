@@ -10,7 +10,6 @@ import { z } from 'zod';
 import { api, type Schemas } from '../api/client.js';
 import {
     Button,
-    ButtonLink,
     Buttons,
     ConfirmButton,
     CopyField,
@@ -28,7 +27,7 @@ import {
 import { Nav, NavLink, useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
 import { AuditPage } from './audit.js';
-import { ResourceTable } from './resources.js';
+import { NewResourceLinks, ResourceTable } from './resources.js';
 
 type Group = Schemas['Group'];
 type Member = Schemas['Member'];
@@ -98,15 +97,7 @@ export function GroupResourcesPage({ groupId }: { groupId: string }) {
     return (
         <GroupPage
             groupId={groupId}
-            actions={
-                <ButtonLink
-                    look="main"
-                    to="/resources/new"
-                    search={{ group: groupId }}
-                >
-                    New translation
-                </ButtonLink>
-            }
+            actions={<NewResourceLinks group={groupId} />}
         >
             {(group) => (
                 <>
@@ -116,7 +107,7 @@ export function GroupResourcesPage({ groupId }: { groupId: string }) {
                             <>
                                 <ResourceTable
                                     resources={resources}
-                                    empty="This group has no translations yet."
+                                    empty="This group has nothing yet."
                                 />
                                 {next && (
                                     <p>

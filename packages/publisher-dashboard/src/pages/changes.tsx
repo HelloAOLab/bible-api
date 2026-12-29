@@ -8,6 +8,7 @@ import {
     FieldChanges,
     TextChange,
 } from '../components/diff.js';
+import { capitalize, WORDS, type Words } from '../lib/words.js';
 import {
     Badge,
     count,
@@ -50,7 +51,7 @@ export function ChangesPage({
     });
     return (
         <Loaded query={details}>
-            {({ revision: { resourceId, number, message } }) => (
+            {({ revision: { kind, resourceId, number, message } }) => (
                 <>
                     <PageHeading
                         title={`Changes in ${resourceId}, version ${number}`}
@@ -64,7 +65,13 @@ export function ChangesPage({
                     </PageHeading>
                     <VersionNote message={message} />
                     <Loaded query={diff}>
-                        {(diff) => <Changes diff={diff} against={against} />}
+                        {(diff) => (
+                            <Changes
+                                diff={diff}
+                                against={against}
+                                words={WORDS[kind]}
+                            />
+                        )}
                     </Loaded>
                 </>
             )}
@@ -72,7 +79,15 @@ export function ChangesPage({
     );
 }
 
-function Changes({ diff, against }: { diff: Diff; against: Against }) {
+function Changes({
+    diff,
+    against,
+    words,
+}: {
+    diff: Diff;
+    against: Against;
+    words: Words;
+}) {
     const { base, books, metadata } = diff;
     if (!base) {
         return (
@@ -83,8 +98,8 @@ function Changes({ diff, against }: { diff: Diff; against: Against }) {
             </Notice>
         );
     }
-    const chapters = describe(diff.chapters, 'chapter');
-    const verses = describe(diff.verses, 'verse');
+    const chapters = describe(diff.chapters, words.chapter);
+    const verses = describe(diff.verses, words.verse);
     return (
         <>
             <p>
@@ -97,7 +112,7 @@ function Changes({ diff, against }: { diff: Diff; against: Against }) {
                 </Link>
                 {against === 'live' && ', which is in the API now'}
                 {books.length > 0
-                    ? `: ${[count(books.length, 'book'), chapters, verses].filter(Boolean).join('; ')}.`
+                    ? `: ${[count(books.length, words.book), chapters, verses].filter(Boolean).join('; ')}.`
                     : metadata.length > 0
                       ? ': only the details are different.'
                       : ': nothing is different.'}
@@ -108,13 +123,14 @@ function Changes({ diff, against }: { diff: Diff; against: Against }) {
                 </Section>
             )}
             {books.length > 0 && (
-                <Section title="Books">
+                <Section title={`${capitalize(words.book)}s`}>
                     {books.map((book) => (
                         <BookChanges
                             key={book.id}
                             revisionId={diff.revisionId}
                             against={against}
                             book={book}
+                            words={words}
                             isOpen={books.length === 1}
                         />
                     ))}
@@ -157,11 +173,13 @@ function BookChanges({
     revisionId,
     against,
     book,
+    words,
     isOpen,
 }: {
     revisionId: string;
     against: Against;
     book: Book;
+    words: Words;
     isOpen: boolean;
 }) {
     const summary = (
@@ -170,8 +188,8 @@ function BookChanges({
             {book.name}{' '}
             <span className="font-normal text-muted-foreground">
                 {[
-                    describe(book.chapters, 'chapter'),
-                    describe(book.verses, 'verse'),
+                    describe(book.chapters, words.chapter),
+                    describe(book.verses, words.verse),
                 ]
                     .filter(Boolean)
                     .join('; ')}
@@ -186,6 +204,7 @@ function BookChanges({
                     revisionId={revisionId}
                     against={against}
                     book={book}
+                    words={words}
                 />
             )}
         </Fold>
@@ -198,10 +217,12 @@ function Chapters({
     revisionId,
     against,
     book,
+    words,
 }: {
     revisionId: string;
     against: Against;
     book: Book;
+    words: Words;
 }) {
     const query = api.useQuery(
         'get',
@@ -226,6 +247,7 @@ function Chapters({
                                     <ChapterSummary
                                         book={book}
                                         chapter={chapter}
+                                        words={words}
                                     />
                                 }
                                 isOpen={chapters.length <= OPEN_AT_FIRST}
@@ -236,6 +258,7 @@ function Chapters({
                                             <DifferenceView
                                                 key={i}
                                                 difference={d}
+                                                words={words}
                                             />
                                         ))}
                                     </ul>
@@ -246,7 +269,11 @@ function Chapters({
                                 key={chapter.number}
                                 className="py-1 ps-4 font-medium"
                             >
-                                <ChapterSummary book={book} chapter={chapter} />
+                                <ChapterSummary
+                                    book={book}
+                                    chapter={chapter}
+                                    words={words}
+                                />
                             </p>
                         )
                     )}
@@ -263,13 +290,27 @@ const TYPES = {
     formatting: ['Formatting', 'formatting change'],
     footnote: ['Footnote', 'footnote'],
     audio: ['Audio', 'audio change'],
+    details: ['Details', 'change of the details'],
 } as const satisfies Record<Difference['type'], [string, string]>;
 
-function ChapterSummary({ book, chapter }: { book: Book; chapter: Chapter }) {
+/** The API says "verse" for a paragraph too. */
+const typeName = (type: Difference['type'], { verse }: Words) =>
+    type === 'verse' ? [capitalize(verse), verse] : TYPES[type];
+
+function ChapterSummary({
+    book,
+    chapter,
+    words,
+}: {
+    book: Book;
+    chapter: Chapter;
+    words: Words;
+}) {
     const counts = (Object.keys(TYPES) as Difference['type'][]).flatMap(
         (type) => {
             const n = chapter.differences.filter((d) => d.type === type).length;
-            return n > 0 ? count(n, TYPES[type][1]) : [];
+            const [, one = type] = typeName(type, words);
+            return n > 0 ? count(n, one) : [];
         }
     );
     return (
@@ -277,7 +318,8 @@ function ChapterSummary({ book, chapter }: { book: Book; chapter: Chapter }) {
             <Badge tone={TONES[chapter.change]}>
                 {CHANGES[chapter.change]}
             </Badge>{' '}
-            {book.name} {chapter.number}{' '}
+            {book.name}
+            {words.chapter === 'part' && ', part'} {chapter.number}{' '}
             <span className="font-normal text-muted-foreground">
                 {counts.join(', ')}
             </span>
@@ -294,18 +336,20 @@ const BORDERS = {
 
 function DifferenceView({
     difference: { type, verse, change, before, after },
+    words,
 }: {
     difference: Difference;
+    words: Words;
 }) {
-    const [name] = TYPES[type];
+    const [name] = typeName(type, words);
     const label =
         verse === null
             ? name
             : type === 'verse'
               ? `${name} ${verse}`
               : type === 'heading' || type === 'subtitle'
-                ? `${name} at verse ${verse}`
-                : `${name} of verse ${verse}`;
+                ? `${name} at ${words.verse} ${verse}`
+                : `${name} of ${words.verse} ${verse}`;
     return (
         <li className={cn('border-s-2 ps-3', BORDERS[change])}>
             <span className="block text-sm text-muted-foreground">

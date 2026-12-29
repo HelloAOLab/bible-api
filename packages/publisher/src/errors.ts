@@ -57,6 +57,8 @@ export type PublisherErrorInfo =
     | { code: 'private_target_required' }
     | { code: 'private_only' }
     | { code: 'live_revision_unknown' }
+    | { code: 'author_links'; target: PublishTarget; problems: string[] }
+    | { code: 'author_credited'; target: PublishTarget; texts: string[] }
     | { code: 'destination_busy' }
     | { code: 'destination_not_synced'; target: PublishTarget }
     | { code: 'update_in_progress' }
@@ -181,6 +183,10 @@ export function errorMessage(info: PublisherErrorInfo): string {
             return "This is not possible for something that is only for the private API, or whose move to the Free Use Bible API isn't approved yet. People outside of its group could read it.";
         case 'live_revision_unknown':
             return "The CLI has published what is there now, so it isn't known which revision that is. Publish one first.";
+        case 'author_links':
+            return `The author can't be in the ${TARGET_NAMES[info.target]} yet. ${info.problems.join(' ')}`;
+        case 'author_credited':
+            return `Texts of other authors in the ${TARGET_NAMES[info.target]} credit this one${info.texts.length > 0 ? ` (${info.texts.join(', ')})` : ''}. Ask their groups to change that first, or ask an admin.`;
         case 'destination_busy':
             return 'The lists of available resources are being rebuilt. Try again in a minute.';
         case 'destination_not_synced':
@@ -249,6 +255,8 @@ export const HTTP_STATUS = {
     private_target_required: 422,
     private_only: 409,
     live_revision_unknown: 409,
+    author_links: 409,
+    author_credited: 409,
     update_in_progress: 409,
     rate_limited: 429,
     internal: 500,

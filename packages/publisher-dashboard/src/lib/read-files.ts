@@ -25,10 +25,14 @@ const MB = 1024 * 1024;
 /** Gets the files to upload from what somebody chose. Zips are unpacked, and the same files are left out as on the server. */
 export async function readFiles(chosen: readonly File[]): Promise<NewFile[]> {
     const files = new Map<string, NewFile>();
-    for (const file of chosen) {
+    // Files of a folder that somebody chose say where they were in it.
+    const paths = withoutCommonFolder(
+        chosen.map((f) => f.webkitRelativePath || f.name)
+    );
+    for (const [i, file] of chosen.entries()) {
         const found = /\.zip$/i.test(file.name)
             ? await unzip(file)
-            : [{ path: file.name, content: file }];
+            : [{ path: paths[i] ?? file.name, content: file }];
         for (const { path, content } of found) {
             if (isClutter(path)) {
                 continue;

@@ -219,6 +219,6 @@ export function importContext(): ImportContext {
             env.STAGING_BUCKET
         ),
         processorVersion: 'test',
-        urls: listTargets(env).map((t) => t.url),
+        targets: listTargets(env),
     };
 }

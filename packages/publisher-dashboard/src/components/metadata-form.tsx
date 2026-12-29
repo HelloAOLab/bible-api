@@ -1,10 +1,10 @@
 import {
     checkMetadata,
-    COMMON_LICENSES,
     type TranslationMetadata,
 } from '@helloao/publisher/metadata-schema.js';
 import { useSelector } from '@tanstack/react-form';
 import { useEffect, useState } from 'react';
+import { findLicense } from '../lib/licenses.js';
 import { checkOnSubmit, useAppForm } from './form.js';
 import { ErrorNotice, Notice } from './page.js';
 
@@ -21,16 +21,7 @@ const TEXTS = [
 ] as const;
 type Values = Record<(typeof TEXTS)[number] | 'license', string>;
 
-/** The license of the file, if it isn't one of the common ones. */
-const KEEP = 'keep';
-const NOT_SAID = '';
-
-const isSame = (a: object, b: object) =>
-    JSON.stringify(Object.entries(a).sort()) ===
-    JSON.stringify(Object.entries(b).sort());
-
 function toValues(metadata: Fields): Values {
-    const { license } = metadata;
     const texts = Object.fromEntries(
         TEXTS.map((name) => {
             const value = metadata[name];
@@ -40,27 +31,19 @@ function toValues(metadata: Fields): Values {
     return {
         ...texts,
         direction: texts.direction || 'ltr',
-        license:
-            typeof license === 'object' && license !== null
-                ? (Object.entries(COMMON_LICENSES).find(([, common]) =>
-                      isSame(common, license)
-                  )?.[0] ?? KEEP)
-                : NOT_SAID,
+        license: findLicense(metadata.license).value,
     };
 }
 
 /** Makes the fields of metadata.json. Anything that isn't one of its fields is left out, because the API refuses it. */
 function toFields(values: Values, original: Fields, id: string): Fields {
     const { license, licenseNotice, ...rest } = values;
-    const terms =
-        license === KEEP
-            ? original.license
-            : COMMON_LICENSES[license as keyof typeof COMMON_LICENSES];
+    const terms = findLicense(original.license).choose(license);
     return {
         id,
         ...rest,
         ...(licenseNotice.trim() && { licenseNotice }),
-        ...(license !== NOT_SAID && { license: terms }),
+        ...(terms !== undefined && { license: terms }),
     };
 }
 
@@ -184,24 +167,7 @@ export function MetadataForm({
                     {(field) => (
                         <field.SelectField
                             label="License"
-                            options={[
-                                {
-                                    value: NOT_SAID,
-                                    label: 'Something else, or I’m not sure',
-                                },
-                                ...Object.keys(COMMON_LICENSES).map((name) => ({
-                                    value: name,
-                                    label: name,
-                                })),
-                                ...(toValues(initial).license === KEEP
-                                    ? [
-                                          {
-                                              value: KEEP,
-                                              label: 'As it is in the file now',
-                                          },
-                                      ]
-                                    : []),
-                            ]}
+                            options={findLicense(initial.license).options}
                         />
                     )}
                 </form.AppField>

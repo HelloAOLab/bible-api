@@ -1,4 +1,7 @@
-import type { DatasetTranslationBook } from '@helloao/tools/generation/dataset.js';
+import type {
+    DatasetAuthorText,
+    DatasetTranslationBook,
+} from '@helloao/tools/generation/dataset.js';
 import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
 import type { z } from 'zod';
 import type {
@@ -9,7 +12,7 @@ import type {
 import { revisions } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import type { RevisionId } from '../ids.js';
-import { loadBooks } from '../imports/parsed-files.js';
+import { loadBooks, loadParsedText } from '../imports/parsed-files.js';
 import type { ReportBook } from '../imports/report.js';
 import { authorizeFor } from '../policy.js';
 import type { BuildSource } from '../publishing/build.js';
@@ -18,6 +21,7 @@ import { mapConcurrently } from '../storage/streams.js';
 import { describeVerse, diffChapters, readersOf } from './chapter-diff.js';
 import type { ServiceContext } from './context.js';
 import { findRevision, type Revision } from './revisions.js';
+import { countDifferences, diffParts } from './text-diff.js';
 
 export type RevisionDiff = z.infer<typeof RevisionDiffSchema>;
 type BookDetails = z.infer<typeof BookDiffSchema>;
@@ -96,6 +100,18 @@ export async function diffRevisionBook(
     if (a.sha256 === b.sha256) {
         return { ...result, change: null };
     }
+    if (after.source.kind === 'author') {
+        const [old, current] = await Promise.all([
+            loadText(ctx.staging, before, bookId),
+            loadText(ctx.staging, after, bookId),
+        ]);
+        return {
+            ...result,
+            change: 'changed',
+            fields: diffFields(fieldsOfText(old), fieldsOfText(current)),
+            chapters: diffParts(old, current),
+        };
+    }
     const [old, current] = await Promise.all([
         loadBook(ctx.staging, before, bookId),
         loadBook(ctx.staging, after, bookId),
@@ -107,6 +123,13 @@ export async function diffRevisionBook(
         chapters: diffChapters(old, current),
     };
 }
+
+/** Its translations belong to others. */
+const fieldsOfText = (text: DatasetAuthorText) => ({
+    ...text,
+    parts: undefined,
+    translations: undefined,
+});
 
 /** What people can change about a book. The hash says no more than that something is different. */
 const fieldsOf = (book: DatasetTranslationBook) => ({
@@ -227,10 +250,15 @@ async function diffBooks(
                       id,
                       name,
                       change: 'changed',
-                      ...diffContents(
-                          await loadBook(staging, before, id),
-                          await loadBook(staging, after, id)
-                      ),
+                      ...(after.source.kind === 'author'
+                          ? countDifferences(
+                                await loadText(staging, before, id),
+                                await loadText(staging, after, id)
+                            )
+                          : diffContents(
+                                await loadBook(staging, before, id),
+                                await loadBook(staging, after, id)
+                            )),
                   }
                 : {
                       id,
@@ -275,6 +303,18 @@ async function loadBook(
         throw new Error(`There is no parsed ${id} of ${source.revisionId}`);
     }
     return book;
+}
+
+async function loadText(
+    staging: R2Bucket,
+    { source }: Side,
+    id: string
+): Promise<DatasetAuthorText> {
+    const key = source.parsedBooks.find((b) => b.bookId === id)?.key;
+    if (!key) {
+        throw new Error(`There is no parsed ${id} of ${source.revisionId}`);
+    }
+    return await loadParsedText(staging, key);
 }
 
 /** Compares two versions of a book. Headings, footnotes and audio only count as a change of their chapter. */

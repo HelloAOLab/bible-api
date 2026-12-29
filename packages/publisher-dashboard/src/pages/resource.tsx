@@ -386,6 +386,8 @@ function Versions({
     canChange: boolean;
 }) {
     const params = { path: { kind: resource.kind, id: resource.id } };
+    const canUpload =
+        resource.kind === 'translation' || resource.kind === 'author';
     const revisions = api.useQuery(
         'get',
         '/v1/resources/{kind}/{id}/revisions',
@@ -416,13 +418,13 @@ function Versions({
         >
             {(versions) => (
                 <>
-                    {canChange && resource.kind === 'translation' && (
+                    {canChange && canUpload && (
                         <NewVersion resource={resource} versions={versions} />
                     )}
-                    {resource.kind !== 'translation' && (
+                    {!canUpload && (
                         <Notice>
-                            Commentaries, datasets and authors can’t be uploaded
-                            here yet.
+                            Commentaries and datasets can’t be uploaded here
+                            yet.
                         </Notice>
                     )}
                     <Section title="Versions">

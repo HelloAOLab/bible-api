@@ -10,6 +10,7 @@ import {
 import { PublisherError } from '../errors.js';
 import type { ApprovalId, ResourceId } from '../ids.js';
 import { authorize, authorizeFor, readableGroups } from '../policy.js';
+import { assertLinksWork } from './author-checks.js';
 import { mutate, resourceTarget, type ServiceContext } from './context.js';
 import { lockActiveGroup } from './groups.js';
 import {
@@ -190,11 +191,12 @@ export async function approve(
         );
         assertNotDeleted(resource);
         await lockActiveGroup(tx, resource.groupId, 'share');
-        const { revision } = await lockPublishable(
+        const { revision, source } = await lockPublishable(
             ctx,
             tx,
             approval.revisionId
         );
+        await assertLinksWork(ctx, tx, resource, source, approval.targets);
         const job = await insertJob(tx, key, {
             type: 'publish',
             revisionId: approval.revisionId,

@@ -17,12 +17,14 @@ export const ERROR_CODES = [
     'no_source_files',
     'not_utf8',
     'parse_error',
+    'text_invalid',
     'timings_invalid',
     'too_many_files',
     'unknown_book',
 ] as const;
 export const WARNING_CODES = [
     'audio_unused',
+    'author_links',
     'duplicate_verse',
     'empty_chapter',
     'extra_chapters',
@@ -33,6 +35,7 @@ export const WARNING_CODES = [
     'peripheral_book',
     'timings_count',
     'timings_without_audio',
+    'untimed_words',
 ] as const;
 
 const locationShape = {

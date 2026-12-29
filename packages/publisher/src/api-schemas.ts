@@ -443,7 +443,7 @@ export const RevisionSchema = createSelectSchema(revisions, {
     submittedAt: timestamp.nullable(),
     finishedAt: timestamp.nullable(),
 })
-    .omit({ parsedBooks: true })
+    .omit({ parsedBooks: true, authorIndex: true })
     .openapi('Revision');
 
 /** Revisions in lists don't have their reports, which can be long. */
@@ -536,10 +536,10 @@ export const PreviewLinkSchema = z
     .object({
         booksUrl: z.url().openapi({
             description:
-                'The books.json of the preview. Its links lead to the other files, and none of them need a credential',
+                'The books.json of the preview, or the texts.json of an author. Its links lead to the other files, and none of them need a credential',
         }),
-        seedBibleUrl: z.url().openapi({
-            description: 'Opens the preview in Seed Bible',
+        seedBibleUrl: z.url().nullable().openapi({
+            description: 'Opens the preview in Seed Bible. Null for an author',
         }),
         expiresAt: timestamp,
     })
@@ -552,10 +552,10 @@ const fieldChanges = z.array(
     z.object({ field: z.string(), before: z.unknown(), after: z.unknown() })
 );
 
-export const BookIdSchema = z
-    .string()
-    .max(20)
-    .openapi({ description: 'The ID of a book', example: 'GEN' });
+export const BookIdSchema = z.string().max(64).openapi({
+    description: 'The ID of a book, or of a text of an author',
+    example: 'GEN',
+});
 
 export const DiffAgainstSchema = z
     .enum(['live', 'previous'])
@@ -715,7 +715,8 @@ export const RevisionDiffSchema = z
         ...comparison,
         liveRevisionId: RevisionIdSchema.nullable(),
         metadata: fieldChanges.openapi({
-            description: 'The fields of metadata.json that change',
+            description:
+                'The fields of metadata.json that change, or of author.json',
         }),
         books: z
             .array(
@@ -764,10 +765,11 @@ export const BookDiffSchema = z
                                         'formatting',
                                         'footnote',
                                         'audio',
+                                        'details',
                                     ])
                                     .openapi({
                                         description:
-                                            '"formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes. "audio" for the recording or the timings of a reader',
+                                            '"formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes. "audio" for the recording or the timings of a reader. "details" for the date, place and credits of a part of a text',
                                     }),
                                 verse: size.nullable().openapi({
                                     description:

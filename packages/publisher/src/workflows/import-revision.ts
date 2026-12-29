@@ -23,7 +23,14 @@ import {
     type SourceFile,
 } from '../imports/import.js';
 import { Issues } from '../imports/report.js';
-import { PROCESSOR_VERSION } from '../processor-version.js';
+import {
+    crashedText,
+    parseText,
+    summarizeAuthor,
+    validateAuthor,
+    type TextResult,
+} from '../imports/texts.js';
+import { PROCESSOR_VERSION, TEXTS_VERSION } from '../processor-version.js';
 import { listTargets } from '../publishing/destination.js';
 import { SourceRepository } from '../storage/source-repository.js';
 import { mapConcurrently } from '../storage/streams.js';
@@ -56,9 +63,13 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                     this.withContext((context) => storeUploads(context, jobId))
                 );
             }
-            await step.do('commit-sources', RELIABLE, () =>
+            const kind = await step.do('commit-sources', RELIABLE, () =>
                 this.withContext((context) => commitSources(context, jobId))
             );
+            if (kind === 'author') {
+                await this.importAuthor(step, jobId);
+                return;
+            }
             const manifest = await step.do('validate-manifest', RELIABLE, () =>
                 this.withContext((context) => validateManifest(context, jobId))
             );
@@ -103,6 +114,43 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
         }
     }
 
+    /** Checks an author and their texts. */
+    private async importAuthor(
+        step: WorkflowStep,
+        jobId: ImportParams['jobId']
+    ) {
+        const manifest = await step.do('validate-author', RELIABLE, () =>
+            this.withContext((context) => validateAuthor(context, jobId))
+        );
+        let done = 0;
+        const results = await mapConcurrently(
+            manifest.textIds,
+            4,
+            async (textId): Promise<TextResult> => {
+                const result = await step
+                    .do(`parse-text:${textId}`, PARSE, () =>
+                        this.withContext(
+                            (context) =>
+                                parseText(context, jobId, textId, done + 1),
+                            TEXTS_VERSION
+                        )
+                    )
+                    .catch((error: unknown) => {
+                        console.error('Could not parse', textId, error);
+                        return crashedText(textId);
+                    });
+                done += 1;
+                return result;
+            }
+        );
+        await step.do('summarize', RELIABLE, () =>
+            this.withContext(
+                (context) => summarizeAuthor(context, jobId, manifest, results),
+                TEXTS_VERSION
+            )
+        );
+    }
+
     /** Checks the audio, and adds it to the books. */
     private async readAudio(
         step: WorkflowStep,
@@ -139,7 +187,8 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
      * It has to be closed after the step. Otherwise they all stay open until the import ends, and there can be hundreds.
      */
     private async withContext<T>(
-        run: (context: ImportContext) => Promise<T>
+        run: (context: ImportContext) => Promise<T>,
+        processorVersion = PROCESSOR_VERSION
     ): Promise<T> {
         const { env } = this;
         const db = connect(env.HYPERDRIVE.connectionString);
@@ -152,8 +201,8 @@ export class ImportRevision extends WorkflowEntrypoint<Env, ImportParams> {
                     env.SOURCES_BUCKET,
                     env.STAGING_BUCKET
                 ),
-                processorVersion: PROCESSOR_VERSION,
-                urls: listTargets(env).map((t) => t.url),
+                processorVersion,
+                targets: listTargets(env),
             });
         } finally {
             await db.$client.end({ timeout: 5 });

@@ -3,9 +3,15 @@ import {
     isAudioPath,
     isRecording,
     parseAudioPath,
+    parseAudioPlace,
     recordingPath,
     timingsPath,
 } from '@helloao/publisher/audio-paths.js';
+import {
+    parseTextPath,
+    textRecordingPath,
+    textTimingsPath,
+} from '@helloao/publisher/text-paths.js';
 import {
     bookChapterCountMap,
     bookIdMap,
@@ -20,6 +26,88 @@ export interface AudioFiles {
     files: (NewFile & { name: string })[];
     /** The files whose names don't say which chapter they are. */
     unknown: string[];
+}
+
+interface Placed {
+    files: NewFile[];
+    /** The files that can't be placed. */
+    unknown: boolean;
+}
+
+/** Adds what somebody chose, once it's clear where each file belongs. */
+async function collect(
+    found: readonly NewFile[],
+    place: (file: NewFile) => Placed | Promise<Placed>,
+    describe: (path: string) => string
+): Promise<AudioFiles> {
+    const files = new Map<string, AudioFiles['files'][number]>();
+    const unknown: string[] = [];
+    for (const file of found) {
+        const { path: name } = file;
+        const placed = await place(file);
+        if (placed.unknown) {
+            unknown.push(name);
+        }
+        for (const part of placed.files) {
+            const other = files.get(part.path);
+            if (other) {
+                throw new Error(
+                    `${other.name} and ${name} would both be ${describe(part.path)}. Rename one of them.`
+                );
+            }
+            files.set(part.path, { ...part, name });
+        }
+    }
+    check([...files.values()]);
+    return { files: [...files.values()], unknown };
+}
+
+const UNKNOWN: Placed = { files: [], unknown: true };
+
+/** Finds out which part of a text each file is for. Their names only have to have its number. */
+export async function readTextAudioFiles(
+    chosen: readonly File[],
+    { textId, audio }: { textId: string; audio: string }
+): Promise<AudioFiles> {
+    const found: NewFile[] = [];
+    for (const file of chosen) {
+        found.push(
+            ...(/\.zip$/i.test(file.name)
+                ? await unzip(file)
+                : [{ path: file.name, content: file }])
+        );
+    }
+    return await collect(
+        found,
+        ({ path, content }) => {
+            if (parseAudioPlace('author', path)) {
+                return { files: [{ path, content }], unknown: false };
+            }
+            const toPath = isRecording(path)
+                ? textRecordingPath
+                : /\.json$/i.test(path)
+                  ? textTimingsPath
+                  : null;
+            const [, name = ''] =
+                /([^/]+?)(?:\.(?:timings|audioTimings))?\.[^./]+$/i.exec(
+                    path
+                ) ?? [];
+            // The name of the audio can have a number too.
+            const numbers = name.replaceAll(audio, '').match(/\d+/g);
+            // A text with a single part doesn't need numbers.
+            const part = numbers ? Number(numbers.at(-1)) : 1;
+            const placed = toPath?.({ textId, part, audio });
+            return placed && parseTextPath(placed)
+                ? { files: [{ path: placed, content }], unknown: false }
+                : UNKNOWN;
+        },
+        (path) => {
+            const at = parseAudioPlace('author', path);
+            return at
+                ? `the ${at.type} of part ${at.chapter} of ${at.bookId}`
+                : path;
+        }
+    );
 }
 
 /** Gets the audio out of what somebody chose, and finds out which chapter each file is for. */
@@ -49,30 +137,23 @@ export async function readAudioFiles(
             found.push({ path: file.name, content: file });
         }
     }
-    const files = new Map<string, AudioFiles['files'][number]>();
-    const unknown: string[] = [];
-    for (const { path: name, content } of found) {
-        const placed = await place(name, content, reader);
-        if (!placed) {
-            unknown.push(name);
-            continue;
-        }
-        const parts =
-            splitTimings && !parseAudioPath(placed.path)
-                ? await split(placed.content, name)
-                : [placed];
-        for (const part of parts) {
-            const other = files.get(part.path);
-            if (other) {
-                throw new Error(
-                    `${other.name} and ${name} would both be ${describe(part.path)}. Rename one of them.`
-                );
+    return await collect(
+        found,
+        async ({ path: name, content }) => {
+            const placed = await place(name, content, reader);
+            if (!placed) {
+                return UNKNOWN;
             }
-            files.set(part.path, { ...part, name });
-        }
-    }
-    check([...files.values()]);
-    return { files: [...files.values()], unknown };
+            return {
+                files:
+                    splitTimings && !parseAudioPath(placed.path)
+                        ? await split(placed.content, name)
+                        : [placed],
+                unknown: false,
+            };
+        },
+        describe
+    );
 }
 
 const describe = (path: string) => {

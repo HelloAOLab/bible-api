@@ -878,3 +878,155 @@ test('links only lead to pages of the dashboard after signing in', async ({
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
+
+test('the texts of an author are published, with their audio', async ({
+    page,
+    browser,
+    local,
+    site,
+}) => {
+    const id = newId().replace('eng_', 'ann-');
+    const mp3 = (name: string) => ({
+        name,
+        mimeType: 'audio/mpeg',
+        buffer: Buffer.from(`ID3 ${id} ${name}`),
+    });
+    await signIn(page, site);
+    await page.goto('/resources');
+    await page.getByRole('link', { name: 'New author' }).click();
+    await page.getByLabel('ID', { exact: true }).fill(id);
+    await page.getByLabel('Group').selectOption('Bethlehem Bibles');
+    await chooseApis(page);
+    await page.getByRole('button', { name: 'Create author' }).click();
+    await expect(
+        page.getByRole('heading', { name: `${id}, version 1` })
+    ).toBeVisible();
+
+    const author = page.getByRole('form', { name: 'Details of the author' });
+    await author.getByRole('button', { name: 'Save details' }).click();
+    await expect(author.getByLabel('Name', { exact: true })).toBeFocused();
+    await author.getByLabel('Name', { exact: true }).fill('Ann of Bethlehem');
+    await author.getByRole('button', { name: 'Save details' }).click();
+    await expect(author.getByText('Saved.')).toBeVisible();
+
+    await page.getByLabel('ID of a new text').fill('On prayer');
+    await page.getByRole('button', { name: 'Add text' }).click();
+    await expect(page.getByText('Use small letters')).toBeVisible();
+    await page.getByLabel('ID of a new text').fill('on-prayer');
+    await page.getByRole('button', { name: 'Add text' }).click();
+    await page
+        .getByLabel('Parts of on-prayer')
+        .setInputFiles([
+            file('1.txt', 'Pray always.\n\nNever give up.'),
+            file('2.txt', 'Give thanks.'),
+        ]);
+    await expect(page.getByText('2 parts were added.')).toBeVisible();
+    await expect(page.getByText('It has parts 1–2 now.')).toBeVisible();
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(
+        page.getByText('Fill in and save the details of on-prayer first.')
+    ).toBeVisible();
+    const text = page.getByRole('form', { name: 'Details of on-prayer' });
+    await text.getByLabel('Title').fill('On prayer');
+    await text.getByRole('combobox', { name: 'Language' }).fill('english');
+    await page
+        .getByRole('option', { name: 'English eng', exact: true })
+        .click();
+    await text
+        .getByLabel('Address of the license')
+        .fill('https://example.org/license');
+    // Everything is loaded again now, but what wasn't saved is still there.
+    await page
+        .getByLabel('Parts of on-prayer')
+        .setInputFiles(file('1.txt', 'Pray always.\n\nNever give up.'));
+    await expect(page.getByText('1 part was added.')).toBeVisible();
+    await expect(text.getByLabel('Title')).toHaveValue('On prayer');
+    await page.getByRole('button', { name: 'Check the files' }).click();
+    await expect(page.getByText('details first.')).toBeVisible();
+    await text.getByRole('button', { name: 'Save details' }).click();
+    await expect(text.getByText('Saved.')).toBeVisible();
+
+    // The only text doesn't have to be chosen.
+    await expect(page.getByLabel('Text of the audio')).toHaveValue('on-prayer');
+    await page.getByLabel('Name of the audio').fill('original');
+    await page
+        .getByLabel('Recordings and timings')
+        .setInputFiles([mp3('Part 1.mp3'), mp3('Part 2.mp3')]);
+    await page.getByRole('button', { name: 'Add 2 audio files' }).click();
+    await expect(
+        page.getByRole('row', { name: /^on-prayer, original 2 0/ })
+    ).toBeVisible();
+    await checkAccessibility(page);
+    await checkFiles(page);
+    await expect(
+        page.getByText('1 text, 2 parts and 3 paragraphs are ready.')
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Preview' }).click();
+    await expect(page.getByText('Never give up.')).toBeVisible();
+    await page.getByRole('button', { name: 'Listen to original' }).click();
+    await expect(page.getByLabel('original')).toHaveAttribute('src', /^blob:/);
+    await page.getByRole('button', { name: 'Next part' }).click();
+    await expect(page.getByText('Give thanks.')).toBeVisible();
+    await expect(page.getByLabel('List of texts')).toHaveValue(
+        new RegExp(`/api/t/${id}/texts\\.json$`)
+    );
+    await checkAccessibility(page);
+    await page.getByRole('link', { name: 'Version 1' }).click();
+    await page.getByRole('link', { name: 'Publish…' }).click();
+    await expect(page.getByText('3 paragraphs are added.')).toBeVisible();
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Publish' })
+        .click();
+    await expect(page.getByText('Version 1 is in the API now')).toBeVisible({
+        timeout: 60_000,
+    });
+    expect(local.published.has(`/api/t/${id}/on-prayer/2.json`)).toBe(true);
+
+    // A folder replaces the files that have the same names.
+    await page.goto(`/resources/author/${id}`);
+    await expect(
+        page.getByLabel('List of texts in the Free Use Bible API')
+    ).toHaveValue(`https://api.test/api/t/${id}/texts.json`);
+    await page.getByRole('button', { name: 'Start a new version' }).click();
+    await page.getByLabel('Add a zip').setInputFiles({
+        name: 'ann.zip',
+        mimeType: 'application/zip',
+        buffer: Buffer.from(
+            await zip('ann/on-prayer/2.txt', 'Give thanks to God.')
+        ),
+    });
+    await expect(page.getByText('1 file was added.')).toBeVisible();
+    await checkFiles(page);
+    await page.getByRole('link', { name: 'Changes' }).click();
+    await expect(
+        page.getByText('1 text; 1 part changed; 1 paragraph changed.')
+    ).toBeVisible();
+    await expect(page.getByText('Paragraph 1, changed')).toBeVisible();
+    await checkAccessibility(page);
+
+    // Somebody else reads it.
+    const context = await browser.newContext({ baseURL: site.url });
+    const other = await context.newPage();
+    await local.connect(other);
+    await signIn(other, await local.signUp(`reader-${id}@example.org`));
+    await other.goto(`/resources/author/${id}`);
+    await other.getByLabel('About the recording').fill('Read by Ruth, free');
+    await other.getByRole('button', { name: 'Choose the files' }).click();
+    await other.getByLabel('Text of the audio').fill('on-prayer');
+    await other.getByLabel('Name of the audio').fill('ruth');
+    await other
+        .getByLabel('Recordings and timings')
+        .setInputFiles(mp3('1.mp3'));
+    await other.getByRole('button', { name: 'Add 1 audio file' }).click();
+    await other.getByRole('button', { name: 'Send to the group' }).click();
+    await expect(other.getByText('Waiting for the group')).toBeVisible();
+    await context.close();
+    await page.goto(`/resources/author/${id}`);
+    await page.getByRole('link', { name: 'Listen and decide' }).click();
+    await expect(
+        page.getByRole('button', { name: 'Listen to on-prayer, part 1' })
+    ).toBeVisible();
+});

@@ -7,7 +7,7 @@ description: 'Publish your Bible translation in the Free Use Bible API from your
 You can add your own Bible translation to the Free Use Bible API, and keep it up to date, with the publisher. You don't need to write code. If you'd rather have Claude or another agent do it, see [Publish with an agent](./publishing-mcp.md).
 
 ::: warning The publisher is being tested
-It's at [free-use-bible-api.seedbible.io](https://free-use-bible-api.seedbible.io) for now. What you publish there goes to a test copy of the API, not to `bible.helloao.org`.
+It's at [free-use-bible-api.seedbible.io](https://free-use-bible-api.seedbible.io) for now. What you publish there is really published at `bible.helloao.org`.
 :::
 
 ## Before you start
@@ -105,11 +105,27 @@ Each chapter can have recordings by any number of readers, and timings that say 
 
 ## Propose audio for another translation
 
-You don't have to be in the group of a translation to record it. Open the translation, say who reads and that everybody may use and share the recording, and upload the files. Then choose **Send to the group**. The group can see your name and email address.
+You don't have to be in the group of a translation or an author to record it. Open its page, say who reads and that everybody may use and share the recording, and upload the files. Then choose **Send to the group**. The group can see your name and email address.
 
 The group listens to it and decides, and you get an email. If they accept it, it becomes a new version that they can publish. You can follow it at **Proposals**. If nobody decides within 60 days, the files are deleted, and you would have to propose it again.
 
 If someone proposes audio for your translation, your group gets an email, and there is a link on the page of the translation.
+
+## Publish the texts of an author
+
+Sermons, essays, talks and other texts that don't follow the books of the Bible belong to an **author**, who is a person or an organization. See [Texts](../reference/texts/README.md) for what apps get.
+
+Choose **New author** in your group, and an ID such as `charles-spurgeon`. It becomes part of the address: `/api/t/charles-spurgeon/texts.json`. Then:
+
+1. Fill in the name of the author, and save it.
+2. Add each text with an ID of its own, such as `on-prayer`. Fill in its title, its language, and the address of its license.
+3. Add its parts as plain text files (`.txt`, saved as UTF-8), with an empty line between paragraphs. A text with several parts needs `1.txt`, `2.txt` and so on.
+
+If you have many texts, make a folder for the author with an `author.json`, and in it a folder for each text with a `text.json` and its parts. Then upload it as a zip, or choose the folder. These are the same files that the [command line tools](../sdks/cli-and-tools.md) use, and they can also have the titles of parts, places, and more than one author.
+
+Checking, previewing, comparing, publishing and going back work as they do for a translation. Audio does too: say which text it belongs to, and give it a name such as `original`. Its timings say when each word is spoken.
+
+If a text credits another author, or is a translation of a text of another author, that author has to be in the API first. If they have no texts of their own, their name is enough. As long as other texts credit an author, only an admin can take that author out of the API.
 
 ## Go back to an earlier version
 
@@ -128,4 +144,4 @@ Apps that use the translation stop working with it, and copies that people have 
 
 ## What is not possible yet
 
-Commentaries, datasets and the texts of authors can't be uploaded with the publisher yet, and neither can audio for them.
+Commentaries and datasets can't be uploaded with the publisher yet, and neither can audio for them.

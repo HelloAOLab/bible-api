@@ -510,7 +510,19 @@ People who record a Bible are often not the ones who manage it. So anyone who is
 - **Files stay in staging** until the group accepts, so what strangers upload never gets into the source repository by itself, and garbage collection doesn't have to know about it. The price is that a proposal can only wait for 60 days.
 - **Who sees it.** Only its maker until it's sent. Then the group and admins too, with the name and the email address of the maker, who is told so. For everybody else it doesn't exist. The maker never sees the revision that it became.
 - **Abuse** is limited by 3 undecided proposals and 10 new ones a day for each person, 5 GB and 3,000 files each. Emails to the group don't contain anything that the maker wrote.
-- **Only translations.** Commentaries have no audio in the format of the API, and texts of authors have it but can't be uploaded here before phase 7. Translations that the CLI still publishes have to be adopted first.
+- **Translations and texts of authors.** Commentaries have no audio in the format of the API. What the CLI still publishes, such as translations that the CLI still publishes have to be adopted first.
+
+### 19. Texts of authors
+
+A resource of the kind `author` is one author with all of their texts, because the API has one `texts.json` for each author. The sources are the files of the CLI's `import-texts`, plus recordings next to the parts. In the tables, the reports and the comparison, a text takes the place of a book, a part of a chapter, and a paragraph of a verse, so nothing else needs to know the difference.
+
+- **The checks are the CLI's.** `generation/texts.ts` builds one text at a time and returns its problems as data. The CLI prints them, and the report lists them. A test checks that both publish the same bytes.
+- **Links between authors.** The files of an author have names, translations and contributions that come from other authors. Each revision keeps a short index of what it credits and translates (`revisions.author_index`). The links are computed from the indexes of what is live in an API, once for each API, so the free one can't mention an author who is only in the private one. The builds and `publications.links_sha256` have the hash of these links.
+- **Refresh.** After an author is published or taken out, and every 5 minutes in case that failed, a job of the type `refresh` publishes every other author again whose links have another hash than the one in the API. It doesn't change the resource or make a version. It belongs to the person who made that version, so nobody learns from it what someone else does in the private API. Files that others still link to are deleted after their refresh, or after 2 minutes.
+- **No dangling credits.** The API needs a name for every credited author. So an author can't be published before the ones that they credit, and can't be taken out while others credit them, except by an admin. Then the ID takes the place of the name.
+- **Previews** show the links to authors in the target API, without the ones in the private API that belong to other groups. Seed Bible can't show texts, so the dashboard has a small reader.
+
+_Considered:_ one resource for each text. Then two groups could write the same `texts.json`, and the author's own details wouldn't belong to anyone.
 
 ## Risks / Trade-offs
 

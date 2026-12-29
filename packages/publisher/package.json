@@ -14,6 +14,7 @@
         "./paths.js": "./src/imports/paths.ts",
         "./policy.js": "./src/policy.ts",
         "./targets.js": "./src/targets.ts",
+        "./text-paths.js": "./src/imports/text-paths.ts",
         "./upstreams.js": "./src/upstreams/types.ts"
     },
     "scripts": {

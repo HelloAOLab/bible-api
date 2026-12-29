@@ -32,10 +32,12 @@ export function isClutter(path: string): boolean {
     );
 }
 
-/** Removes the folder that contains all files, if there is one. Zipping a folder adds it. */
+/** Removes the folder that contains all files, if there is one. Zipping a folder adds it. The folder of a text of an author stays, because its name is the ID of the text. */
 export function withoutCommonFolder(paths: readonly string[]): string[] {
     const folder = /^[^/]+\//.exec(paths[0] ?? '')?.[0];
-    return folder && paths.every((p) => p.startsWith(folder))
+    return folder &&
+        paths.every((p) => p.startsWith(folder)) &&
+        !paths.includes(`${folder}text.json`)
         ? paths.map((p) => p.slice(folder.length))
         : [...paths];
 }

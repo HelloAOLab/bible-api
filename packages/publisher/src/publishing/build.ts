@@ -1,33 +1,15 @@
 import { createHash } from 'node:crypto';
-import {
-    bookChapterAudioApiLink,
-    generateApiForDataset,
-    generateFilesForApi,
-    type ApiOutput,
-} from '@helloao/tools/generation/api.js';
-import type {
-    TranslationBook,
-    TranslationBookChapter,
-} from '@helloao/tools/generation/common-types.js';
-import { simplifyChapter } from '@helloao/tools/generation/simple.js';
-import {
-    prepareDatasetForPublishing,
-    type PublishableTranslation,
-} from '@helloao/tools/publishing/dataset.js';
-import { splitMergableFiles } from '@helloao/tools/publishing/merge.js';
 import type { S3UploadFile } from '@helloao/tools/publishing/s3-fetch-uploader.js';
 import {
     getGeneratorVersion,
     hashJson,
     type CodeHashes,
 } from '@helloao/tools/publishing/versions.js';
-import { getEnglishName, getNativeName } from 'all-iso-language-codes';
-import type { RevisionId, Sha256 } from '../ids.js';
-import { parseReference } from '../imports/audio.js';
-import { hashBooks, toTranslation } from '../imports/content-hash.js';
+import type { AuthorIndex } from '../author-index.js';
+import type { ResourceId, RevisionId, Sha256 } from '../ids.js';
 import type { TranslationMetadata } from '../imports/metadata.js';
-import { loadBooks } from '../imports/parsed-files.js';
 import type { ParsedBook } from '../imports/report.js';
+import type { AuthorMetadata } from '../imports/texts.js';
 import { putStream } from '../storage/streams.js';
 import { deleteObjects } from '../storage/uploads.js';
 import { PUBLISH_OPTIONS } from './destination.js';
@@ -36,35 +18,13 @@ import { PUBLISH_OPTIONS } from './destination.js';
 // largest translations don't fit in the memory of a Worker. The files of a book are in one object, which is much
 // faster than storing thousands of them separately.
 
-/** What the files of one book depend on in the other books: the links to the next chapter, its audio and its words, and the totals. */
-interface OutlineChapter extends Pick<
-    TranslationBookChapter,
-    'thisChapterAudioLinks' | 'thisChapterAudioTimings'
-> {
-    number: number;
-    verses: number;
-    /** Whether it has a file with the words of its verses, and one for the simple text. */
-    hasWords: boolean;
-    hasSimpleWords: boolean;
-}
-interface OutlineBook {
-    info: TranslationBook;
-    /** The parsed file that it's in. */
-    key: string;
-    chapters: OutlineChapter[];
-}
-interface Outline {
-    translation: Omit<PublishableTranslation, 'books'>;
-    books: OutlineBook[];
-}
-
-interface BuiltFile {
+export interface BuiltFile {
     path: string;
     /** In base64, like S3 has it. */
     sha256: string;
     content: string;
 }
-interface BuiltBook {
+export interface BuiltBook {
     files: BuiltFile[];
     /** The book in each of the files that have the whole translation. */
     complete: string[];
@@ -78,7 +38,7 @@ export interface Recording {
     sha256: Sha256;
     size: number;
 }
-interface BuiltIndex {
+export interface BuiltIndex {
     /** The files that are about the whole translation, except for the complete ones. */
     files: BuiltFile[];
     /** What the translation adds to the merged files. */
@@ -93,14 +53,26 @@ export interface BuildManifest {
     merged: Record<string, unknown>;
 }
 
-/** What a revision is built from. */
-export interface BuildSource {
+interface BuildSourceBase {
     readonly revisionId: RevisionId;
     readonly contentSha256: Sha256;
     readonly parsedBooks: readonly ParsedBook[];
-    readonly readMetadata: () => Promise<TranslationMetadata>;
     readonly readBlob: (sha256: Sha256) => Promise<R2ObjectBody>;
 }
+export interface TranslationSource extends BuildSourceBase {
+    readonly kind: 'translation';
+    readonly readMetadata: () => Promise<TranslationMetadata>;
+}
+/** For authors, a book is a text. */
+export interface AuthorSource extends BuildSourceBase {
+    readonly kind: 'author';
+    readonly id: ResourceId;
+    readonly index: AuthorIndex;
+    readonly readMetadata: () => Promise<AuthorMetadata>;
+}
+
+/** What a revision is built from. */
+export type BuildSource = TranslationSource | AuthorSource;
 
 /** Whether recordings were uploaded for it. Then its files are different in each API, because they have its address. */
 export const hasRecordings = (books: readonly ParsedBook[]) =>
@@ -126,47 +98,18 @@ export const hashHex = (text: string) =>
 const hashBase64 = (text: string) =>
     createHash('sha256').update(text).digest('base64');
 
-/** Makes chapters that have only what matters about other books. */
-function toOutlineChapters(
-    chapters: OutlineBook['chapters']
-): TranslationBookChapter[] {
-    return chapters.map(
-        ({ number, verses, hasWords, hasSimpleWords, ...audio }) => ({
-            chapter: {
-                number,
-                content: Array.from({ length: verses }, (_, i) => ({
-                    type: 'verse' as const,
-                    number: i + 1,
-                    content: ['x'],
-                })),
-                footnotes: [],
-            },
-            ...audio,
-            ...(hasWords && {
-                thisChapterWords: hasSimpleWords
-                    ? { 1: [{ contentIndex: 0, start: 0, end: 1 }] }
-                    : {},
-            }),
-        })
-    );
-}
-
-const hasSimpleWords = ({
-    chapter,
-    thisChapterWords,
-}: TranslationBookChapter) =>
-    thisChapterWords !== undefined &&
-    Object.keys(simplifyChapter(chapter, thisChapterWords).words).length > 0;
-
-export class Build {
+/** The files of a revision. What kind of resource it's for decides how they are made. */
+export abstract class Build {
     readonly generatorVersion: string;
-    private readonly prefix: string;
-    private readonly pathPrefix: string;
-    private readonly origin: string;
+    /** The hash of what the files say because of other resources. Null if that's nothing. */
+    readonly linksSha256: string | null = null;
+    protected readonly prefix: string;
+    protected readonly pathPrefix: string;
+    protected readonly origin: string;
 
     constructor(
-        private readonly bucket: R2Bucket,
-        private readonly source: BuildSource,
+        protected readonly bucket: R2Bucket,
+        protected readonly source: BuildSourceBase,
         codeHashes: CodeHashes | null,
         { pathPrefix = '', origin = '' }: BuildOptions = {}
     ) {
@@ -184,7 +127,7 @@ export class Build {
 
     /** Gets the manifest, if the build is complete. */
     async manifest(): Promise<BuildManifest | null> {
-        return await this.load<BuildManifest>('manifest.json.gz');
+        return await this.load<BuildManifest>(this.nameOf('manifest.json.gz'));
     }
 
     get bookIds(): string[] {
@@ -192,53 +135,14 @@ export class Build {
     }
 
     /** Makes the files that aren't about a single book. They are needed for all others, so call it first. */
-    async buildIndex(): Promise<BuiltIndex> {
-        return await this.cached('index.json.gz', async () => {
-            const { api, files: all } = this.generate(await this.outline());
-            const { files, merged } = splitMergableFiles(all);
-            const completeFiles = completeOf(api);
-            const { translation } = completeFiles[0];
-            const paths = [
-                translation.completeTranslationApiLink,
-                translation.simpleCompleteTranslationApiLink,
-            ];
-            return {
-                files: files
-                    .filter((f) => f.path === translation.listOfBooksApiLink)
-                    .map((f) => toFile(f.path, f.content)),
-                merged,
-                complete: completeFiles.map((content, i) => {
-                    const json = JSON.stringify({ ...content, books: [] });
-                    if (!json.endsWith('"books":[]}')) {
-                        throw new Error('The books are not at the end');
-                    }
-                    return { path: paths[i] ?? '', start: json.slice(0, -2) };
-                }),
-            };
-        });
-    }
+    abstract buildIndex(): Promise<BuiltIndex>;
 
     /** Makes the files of one book. */
-    async buildBook(bookId: string): Promise<BuiltBook> {
-        return await this.cached(`books/${bookId}.json.gz`, async () => {
-            const outline = await this.outline();
-            const chapters = await this.loadChapters(outline, bookId);
-            const { api, files } = this.generate(outline, {
-                id: bookId,
-                chapters,
-            });
-            const recordings = this.findRecordings(outline, bookId, chapters);
-            const index = outline.books.findIndex((b) => b.info.id === bookId);
-            return {
-                files: files
-                    .filter((f) => belongsTo(f.content, bookId))
-                    .map((f) => toFile(f.path, f.content)),
-                complete: completeOf(api).map((c) =>
-                    JSON.stringify(c.books[index])
-                ),
-                ...(recordings.length > 0 && { recordings }),
-            };
-        });
+    abstract buildBook(bookId: string): Promise<BuiltBook>;
+
+    /** The name of what belongs to all books, which can be different when other resources change. */
+    protected nameOf(name: string): string {
+        return this.linksSha256 ? `${this.linksSha256}/${name}` : name;
     }
 
     /** Makes the files with the whole translation, without ever having them in memory. */
@@ -307,7 +211,7 @@ export class Build {
         }
         // The list of books comes last, so that it never leads to a chapter that isn't there yet.
         add(index.files);
-        await this.save('manifest.json.gz', {
+        await this.save(this.nameOf('manifest.json.gz'), {
             files,
             merged: index.merged,
         } satisfies BuildManifest);
@@ -390,180 +294,6 @@ export class Build {
         return files.find((f) => f.path === path)?.content ?? null;
     }
 
-    private recordingPath(
-        { translation }: Outline,
-        bookId: string,
-        chapter: number,
-        reader: string
-    ) {
-        return bookChapterAudioApiLink(
-            translation.id,
-            bookId,
-            chapter,
-            reader,
-            this.pathPrefix
-        );
-    }
-
-    private findRecordings(
-        outline: Outline,
-        bookId: string,
-        chapters: readonly TranslationBookChapter[]
-    ): Recording[] {
-        return chapters.flatMap(({ chapter, thisChapterAudioLinks }) =>
-            Object.entries(thisChapterAudioLinks).flatMap(([reader, link]) => {
-                const recording = parseReference(link);
-                const path = this.recordingPath(
-                    outline,
-                    bookId,
-                    chapter.number,
-                    reader
-                );
-                return recording ? [{ path, ...recording }] : [];
-            })
-        );
-    }
-
-    /** Replaces the references to recordings with where they will be. */
-    private withAudioLinks(
-        outline: Outline,
-        bookId: string,
-        chapters: TranslationBookChapter[]
-    ): TranslationBookChapter[] {
-        return chapters.map((chapter) => ({
-            ...chapter,
-            thisChapterAudioLinks: Object.fromEntries(
-                Object.entries(chapter.thisChapterAudioLinks).map(
-                    ([reader, link]) => [
-                        reader,
-                        parseReference(link)
-                            ? this.origin +
-                              this.recordingPath(
-                                  outline,
-                                  bookId,
-                                  chapter.chapter.number,
-                                  reader
-                              )
-                            : link,
-                    ]
-                )
-            ),
-        }));
-    }
-
-    /** Generates the files, with only the outline of all books except for one. */
-    private generate(
-        outline: Outline,
-        full?: { id: string; chapters: TranslationBookChapter[] }
-    ) {
-        const { translation, books } = outline;
-        const api = generateApiForDataset(
-            {
-                translations: [
-                    {
-                        ...translation,
-                        books: books.map(({ info, chapters }) => ({
-                            ...info,
-                            chapters: this.withAudioLinks(
-                                outline,
-                                info.id,
-                                info.id === full?.id
-                                    ? full.chapters
-                                    : toOutlineChapters(chapters)
-                            ),
-                        })),
-                    },
-                ],
-                commentaries: [],
-            },
-            {
-                ...PUBLISH_OPTIONS,
-                getEnglishName,
-                getNativeName,
-                pathPrefix: this.pathPrefix,
-            }
-        );
-        return { api, files: generateFilesForApi(api) };
-    }
-
-    private async outline(): Promise<Outline> {
-        const { contentSha256, parsedBooks, readMetadata, revisionId } =
-            this.source;
-        // The same for all builds of the revision.
-        const key = `${buildsPrefix(revisionId)}outline.json.gz`;
-        const existing = await loadJson<Outline>(this.bucket, key);
-        if (existing) {
-            return existing;
-        }
-        const translation = toTranslation(await readMetadata());
-        const books: (OutlineBook & { sha256: string })[] = [];
-        for (const parsed of parsedBooks) {
-            const book = await this.prepareBook(translation, parsed);
-            const { chapters, ...info } = book;
-            books.push({
-                info,
-                key: parsed.key,
-                chapters: chapters.map((c) => ({
-                    number: c.chapter.number,
-                    verses: c.chapter.content.filter((v) => v.type === 'verse')
-                        .length,
-                    hasWords: c.thisChapterWords !== undefined,
-                    hasSimpleWords: hasSimpleWords(c),
-                    thisChapterAudioLinks: c.thisChapterAudioLinks,
-                    thisChapterAudioTimings: c.thisChapterAudioTimings,
-                })),
-                sha256: info.sha256 ?? '',
-            });
-        }
-        const sha256 = hashBooks(
-            translation,
-            books.map((b) => b.sha256)
-        );
-        if (sha256 !== contentSha256) {
-            throw new Error('The parsed files are not the ones of the import');
-        }
-        const { books: none, ...rest } = translation;
-        const outline: Outline = {
-            translation: { ...rest, sha256 },
-            books: books.map(({ sha256, ...book }) => book),
-        };
-        await saveJson(this.bucket, key, outline);
-        return outline;
-    }
-
-    private async prepareBook(
-        translation: PublishableTranslation,
-        { bookId, key }: ParsedBook
-    ) {
-        const book = (await loadBooks(this.bucket, key)).find(
-            (b) => b.id === bookId
-        );
-        const [prepared] = prepareDatasetForPublishing(
-            {
-                translations: [{ ...translation, books: book ? [book] : [] }],
-                commentaries: [],
-            },
-            hashHex
-        ).translations;
-        const [result] = prepared?.books ?? [];
-        if (!result) {
-            throw new Error(`There is no ${bookId} in ${key}`);
-        }
-        return result;
-    }
-
-    private async loadChapters(outline: Outline, bookId: string) {
-        const parsed = this.source.parsedBooks.find((b) => b.bookId === bookId);
-        if (!parsed) {
-            throw new Error(`There is no book ${bookId}`);
-        }
-        const { chapters } = await this.prepareBook(
-            { ...outline.translation, books: [] },
-            parsed
-        );
-        return chapters;
-    }
-
     private fileKey(path: string) {
         return `${this.prefix}files${path}`;
     }
@@ -576,15 +306,15 @@ export class Build {
         return info;
     }
 
-    private async load<T>(name: string): Promise<T | null> {
+    protected async load<T>(name: string): Promise<T | null> {
         return await loadJson<T>(this.bucket, this.prefix + name);
     }
 
-    private async save(name: string, value: unknown) {
+    protected async save(name: string, value: unknown) {
         await saveJson(this.bucket, this.prefix + name, value);
     }
 
-    private async cached<T>(
+    protected async cached<T>(
         name: string,
         create: () => Promise<T>
     ): Promise<T> {
@@ -606,30 +336,7 @@ interface CompleteInfo {
 
 const infoName = (path: string) => `${path.split('/').at(-1)}.info.gz`;
 
-type Complete = ApiOutput['translationComplete'][number];
-
-function completeOf(api: ApiOutput) {
-    const [complete] = api.translationComplete;
-    const [simple] = api.simpleTranslationComplete;
-    if (!complete || !simple) {
-        throw new Error('There are no complete files');
-    }
-    return [complete, simple] as const satisfies [
-        Complete,
-        { books: unknown[] },
-    ];
-}
-
-/** Whether a generated file is about the book. */
-function belongsTo(content: unknown, bookId: string): boolean {
-    const { book, bookId: id } = content as {
-        book?: { id: string };
-        bookId?: string;
-    };
-    return (book?.id ?? id) === bookId;
-}
-
-function toFile(path: string, content: unknown): BuiltFile {
+export function toFile(path: string, content: unknown): BuiltFile {
     const json = JSON.stringify(content);
     return { path, content: json, sha256: hashBase64(json) };
 }
@@ -656,7 +363,10 @@ function withLength(
     return readable;
 }
 
-async function loadJson<T>(bucket: R2Bucket, key: string): Promise<T | null> {
+export async function loadJson<T>(
+    bucket: R2Bucket,
+    key: string
+): Promise<T | null> {
     const object = await bucket.get(key);
     if (!object) {
         return null;
@@ -670,7 +380,7 @@ async function loadJson<T>(bucket: R2Bucket, key: string): Promise<T | null> {
     ).json<T>();
 }
 
-async function saveJson(bucket: R2Bucket, key: string, value: unknown) {
+export async function saveJson(bucket: R2Bucket, key: string, value: unknown) {
     const compressed = new Response(JSON.stringify(value)).body?.pipeThrough(
         new CompressionStream('gzip')
     );

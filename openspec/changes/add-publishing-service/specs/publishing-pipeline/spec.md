@@ -151,9 +151,28 @@ A revision of a translation SHALL be able to have a recording of any chapter for
 - **WHEN** an automatic update changes the text of a translation that has audio
 - **THEN** the audio stays, and doesn't count as a change that was made here
 
+### Requirement: Texts of authors
+
+A member SHALL be able to publish an author with texts, from the files that the CLI's `import-texts` reads and recordings of the parts. The published files SHALL be the same as the CLI's. When an author changes in an API, the files of the other authors in that API that mention the author SHALL be updated without a new version of them. Nothing in the free API or in a preview SHALL mention an author who is only in the private API, except to the group of that author.
+
+#### Scenario: Translation of a text
+
+- **WHEN** an author is published whose text is a translation of a text of another author in the same API
+- **THEN** both texts link to each other, although nobody published the other author again
+
+#### Scenario: Credit to an unknown author
+
+- **WHEN** a member publishes a text that credits an author who isn't in one of its APIs
+- **THEN** publishing is rejected with `409`, and the response has the ID of that author
+
+#### Scenario: Take out a credited author
+
+- **WHEN** a member who isn't an admin takes out an author who is credited in a text of another author
+- **THEN** it is rejected with `409`, and nothing changes
+
 ### Requirement: Proposals
 
-Anyone who is signed in SHALL be able to propose audio for a translation that they can see, without getting access to its sources, revisions or group. Only members of its group and admins SHALL be able to accept or decline it. Accepting SHALL make a new revision that isn't published by itself. Until a proposal is accepted, its files SHALL NOT be in the source repository.
+Anyone who is signed in SHALL be able to propose audio for a translation or an author that they can see, without getting access to its sources, revisions or group. Only members of its group and admins SHALL be able to accept or decline it. Accepting SHALL make a new revision that isn't published by itself. Until a proposal is accepted, its files SHALL NOT be in the source repository.
 
 #### Scenario: Accept a proposal
 

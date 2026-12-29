@@ -21,6 +21,7 @@ import {
     type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { authUsers } from 'drizzle-orm/supabase';
+import type { AuthorIndex } from '../author-index.js';
 import type {
     ApprovalId,
     GroupId,
@@ -112,6 +113,8 @@ export const jobType = pgEnum('job_type', [
     'delete',
     /** Publishes the live revision to more targets, or takes it out of some. */
     'retarget',
+    /** Publishes an author again, because something changed that comes from other authors. */
+    'refresh',
 ]);
 export const approvalState = pgEnum('approval_state', [
     'pending',
@@ -340,6 +343,8 @@ export const revisions = pgTable(
         report: jsonb('report').$type<Report>(),
         /** Where the parsed books are in the staging bucket. */
         parsedBooks: jsonb('parsed_books').$type<ParsedBook[]>(),
+        /** What the files of other authors need to know. Only for authors. */
+        authorIndex: jsonb('author_index').$type<AuthorIndex>(),
         createdBy: uuid('created_by')
             .$type<UserId>()
             .notNull()
@@ -651,6 +656,8 @@ export const publications = pgTable(
             .references(() => revisions.id),
         sha256: text('sha256').notNull(),
         generatorVersion: text('generator_version').notNull(),
+        /** The hash of what its files say because of other authors (see author-links.ts). Only for authors. */
+        linksSha256: text('links_sha256'),
         /** The base64 SHA-256 of each file by path, or null if it isn't known. */
         files: json('files').$type<Record<string, string | null>>().notNull(),
         /**

@@ -1,4 +1,5 @@
 import type { Schemas } from '../api/client.js';
+import { capitalize, WORDS, type Words } from '../lib/words.js';
 import { count, formatNumber, Notice, Section } from './page.js';
 import { columnsFor, DataTable } from './table.js';
 
@@ -6,40 +7,56 @@ type Report = Schemas['Report'];
 type Problem = Report['errors'][number] | Report['warnings'][number];
 
 const helper = columnsFor<Report['books'][number]>();
-const COLUMNS = helper.columns([
-    helper.accessor('name', { header: 'Book' }),
-    helper.accessor('chapters', {
-        header: 'Chapters',
-        cell: ({ getValue }) => formatNumber(getValue()),
-    }),
-    helper.accessor('verses', {
-        header: 'Verses',
-        cell: ({ getValue }) => formatNumber(getValue()),
-    }),
-    helper.accessor('path', { header: 'File' }),
-]);
+const toColumns = ({ book, chapter, verse }: Words) =>
+    helper.columns([
+        helper.accessor('name', { header: capitalize(book) }),
+        helper.accessor('chapters', {
+            header: capitalize(`${chapter}s`),
+            cell: ({ getValue }) => formatNumber(getValue()),
+        }),
+        helper.accessor('verses', {
+            header: capitalize(`${verse}s`),
+            cell: ({ getValue }) => formatNumber(getValue()),
+        }),
+        helper.accessor('path', { header: 'File' }),
+    ]);
+const BIBLE_COLUMNS = toColumns(WORDS.translation);
+const TEXT_COLUMNS = toColumns(WORDS.author);
 
 const readers = columnsFor<NonNullable<Report['audio']>[number]>();
-const READER_COLUMNS = readers.columns([
-    readers.accessor('reader', { header: 'Reader' }),
-    readers.accessor('chapters', {
-        header: 'Chapters with audio',
-        cell: ({ getValue }) => formatNumber(getValue()),
-    }),
-    readers.accessor('timings', {
-        header: 'Chapters with timings',
-        cell: ({ getValue }) => formatNumber(getValue()),
-    }),
-]);
+const toReaderColumns = ({ chapter }: Words) =>
+    readers.columns([
+        readers.accessor('reader', {
+            header: chapter === 'part' ? 'Audio' : 'Reader',
+        }),
+        readers.accessor('chapters', {
+            header: capitalize(`${chapter}s with audio`),
+            cell: ({ getValue }) => formatNumber(getValue()),
+        }),
+        readers.accessor('timings', {
+            header: capitalize(`${chapter}s with timings`),
+            cell: ({ getValue }) => formatNumber(getValue()),
+        }),
+    ]);
+const BIBLE_READER_COLUMNS = toReaderColumns(WORDS.translation);
+const TEXT_READER_COLUMNS = toReaderColumns(WORDS.author);
 
 /** What was found when the files were checked. */
-export function ReportView({ report }: { report: Report }) {
+export function ReportView({
+    report,
+    kind,
+}: {
+    report: Report;
+    kind: Schemas['Resource']['kind'];
+}) {
+    const words = WORDS[kind];
+    const isAuthor = kind === 'author';
     return (
         <Section title="Report">
             <Notice tone={report.errorCount > 0 ? 'bad' : 'good'}>
                 {report.errorCount > 0
                     ? `${count(report.errorCount, 'error')} to fix before it can be published.`
-                    : `${count(report.books.length, 'book')}, ${count(report.chapterCount, 'chapter')} and ${count(report.verseCount, 'verse')} are ready.`}
+                    : `${count(report.books.length, words.book)}, ${count(report.chapterCount, words.chapter)} and ${count(report.verseCount, words.verse)} are ready.`}
             </Notice>
             <Problems
                 title="Errors"
@@ -57,7 +74,11 @@ export function ReportView({ report }: { report: Report }) {
                     <h3>Audio</h3>
                     <DataTable
                         caption="Audio"
-                        columns={READER_COLUMNS}
+                        columns={
+                            isAuthor
+                                ? TEXT_READER_COLUMNS
+                                : BIBLE_READER_COLUMNS
+                        }
                         data={report.audio}
                         empty=""
                     />
@@ -65,10 +86,10 @@ export function ReportView({ report }: { report: Report }) {
             )}
             {report.books.length > 0 && (
                 <>
-                    <h3>Books</h3>
+                    <h3>{capitalize(words.book)}s</h3>
                     <DataTable
-                        caption="Books"
-                        columns={COLUMNS}
+                        caption={`${capitalize(words.book)}s`}
+                        columns={isAuthor ? TEXT_COLUMNS : BIBLE_COLUMNS}
                         data={report.books}
                         empty=""
                     />

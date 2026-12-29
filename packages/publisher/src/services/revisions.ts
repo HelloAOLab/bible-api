@@ -155,6 +155,10 @@ export async function createRevision(
     });
 }
 
+/** The other kinds are only published by the CLI. */
+export const canUpload = (kind: ResourceKey['kind']) =>
+    kind === 'translation' || kind === 'author';
+
 /** Creates a revision as a part of a larger change, and locks its resource. */
 export async function insertRevision(
     ctx: ServiceContext,
@@ -166,7 +170,7 @@ export async function insertRevision(
     const resource = await lockResource(tx, key);
     authorizeFor(ctx.principal, 'resource.update', resource);
     assertNotDeleted(resource);
-    if (key.kind !== 'translation') {
+    if (!canUpload(key.kind)) {
         throw new PublisherError({
             code: 'unsupported_kind',
             kind: key.kind,

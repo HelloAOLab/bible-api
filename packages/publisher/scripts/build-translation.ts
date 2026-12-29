@@ -13,7 +13,7 @@ import { hashContent } from '../src/imports/content-hash.js';
 import { checkMetadata } from '../src/imports/metadata-schema.js';
 import { parseSource } from '../src/imports/parse-source.js';
 import { saveParsed } from '../src/imports/parsed-files.js';
-import { Build } from '../src/publishing/build.js';
+import { TranslationBuild } from '../src/publishing/translation-build.js';
 
 const order = (id: string) => bookOrderMap.get(id) ?? 0;
 
@@ -87,9 +87,10 @@ for (const name of readdirSync(folder)) {
 }
 books.sort((a, b) => order(a.id) - order(b.id));
 
-const build = new Build(
+const build = new TranslationBuild(
     bucket,
     {
+        kind: 'translation',
         revisionId: RevisionIdSchema.parse(crypto.randomUUID()),
         contentSha256: hashContent(metadata, books),
         parsedBooks: books.map(({ id, key }) => ({ bookId: id, key })),

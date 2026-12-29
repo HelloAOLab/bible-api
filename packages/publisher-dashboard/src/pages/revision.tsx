@@ -7,6 +7,7 @@ import {
     ProgressValue,
 } from '@/components/ui/progress';
 import { isAudioPath } from '@helloao/publisher/audio-paths.js';
+import { AUTHOR_PATH } from '@helloao/publisher/text-paths.js';
 import { importUrl, revisionMessage } from '@helloao/publisher/inputs.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
@@ -14,7 +15,7 @@ import {
     useIsMutating,
     useMutation,
 } from '@tanstack/react-query';
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { z } from 'zod';
 import {
     api,
@@ -26,6 +27,8 @@ import {
 import { putMetadata, UPLOAD, uploadFiles, useMetadata } from '../api/files.js';
 import { Button, ButtonLink, Buttons } from '../components/action.js';
 import { AudioEditor } from '../components/audio.js';
+import { AuthorForm, TextsEditor } from '../components/texts.js';
+import { listTexts } from '../lib/list-texts.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import { JobProgress } from '../components/job.js';
 import { MetadataForm } from '../components/metadata-form.js';
@@ -92,7 +95,13 @@ export function RevisionPage({ revisionId }: { revisionId: string }) {
     );
 }
 
-const METADATA = 'metadata.json';
+/** The file with the details of each kind that can be uploaded. */
+const METADATA = {
+    translation: 'metadata.json',
+    commentary: 'metadata.json',
+    dataset: 'metadata.json',
+    author: AUTHOR_PATH,
+} as const satisfies Record<Revision['kind'], string>;
 /** The keys of everything that changes the files. The API client uses the method and the path. */
 const FILE_CHANGES = [
     UPLOAD,
@@ -100,16 +109,41 @@ const FILE_CHANGES = [
     ['post', '/v1/revisions/{revisionId}/import-url'],
 ];
 const isSource = (path: string) =>
-    path !== METADATA &&
+    path !== METADATA.translation &&
     !isAudioPath(path) &&
     /\.(usfm|usx|codex|json)$/i.test(path);
 
 /** Changes a revision that wasn't submitted yet. */
 function Editor({ details: { revision, files } }: { details: Details }) {
-    const { id: revisionId, resourceId } = revision;
-    const [unsaved, setUnsaved] = useState(false);
-    // The form starts again if its file is replaced.
-    const [metadataUploads, setMetadataUploads] = useState(0);
+    const { id: revisionId, resourceId, kind } = revision;
+    const isAuthor = kind === 'author';
+    const metadataPath = METADATA[kind];
+    /** The files whose forms have changes that weren't saved. */
+    const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
+    const onUnsaved = useCallback((path: string, isUnsaved: boolean) => {
+        setUnsaved((paths) => {
+            if (paths.has(path) === isUnsaved) {
+                return paths;
+            }
+            const next = new Set(paths);
+            if (isUnsaved) {
+                next.add(path);
+            } else {
+                next.delete(path);
+            }
+            return next;
+        });
+    }, []);
+    const onUnsavedMetadata = useCallback(
+        (isUnsaved: boolean) => {
+            onUnsaved(metadataPath, isUnsaved);
+        },
+        [onUnsaved, metadataPath]
+    );
+    // A form starts again if its file is replaced.
+    const [uploads, setUploads] = useState<ReadonlyMap<string, number>>(
+        new Map()
+    );
     const [missing, setMissing] = useState<string | null>(null);
     /** What was typed since the note was saved. */
     const [note, setNote] = useState<string | null>(null);
@@ -120,7 +154,15 @@ function Editor({ details: { revision, files } }: { details: Details }) {
     });
     const submit = api.useMutation('post', '/v1/revisions/{revisionId}/submit');
     const params = { path: { revisionId } };
-    const hasMetadata = files.some((f) => f.path === METADATA);
+    const hasMetadata = files.some((f) => f.path === metadataPath);
+
+    const texts = isAuthor ? listTexts(files) : [];
+    // Something that was removed can't be saved any more.
+    const hasUnsaved = [...unsaved].some(
+        (path) =>
+            path === metadataPath ||
+            texts.some((t) => path.startsWith(`${t.id}/`))
+    );
 
     // It would be checked without the files that are still on their way.
     const isChanging =
@@ -132,13 +174,15 @@ function Editor({ details: { revision, files } }: { details: Details }) {
         }) > 0;
     const problem = isChanging
         ? 'Wait until the files have been added.'
-        : unsaved
+        : hasUnsaved
           ? 'Save the details first.'
           : !hasMetadata
             ? 'Fill in and save the details first.'
-            : !files.some((f) => isSource(f.path))
-              ? 'Add the files of the books first.'
-              : null;
+            : isAuthor
+              ? findMissingText(texts)
+              : !files.some((f) => isSource(f.path))
+                ? 'Add the files of the books first.'
+                : null;
 
     const check = () => {
         setMissing(problem);
@@ -160,40 +204,65 @@ function Editor({ details: { revision, files } }: { details: Details }) {
     };
     return (
         <>
-            <Section title="1. Files">
+            <Section title={isAuthor ? '1. Files (optional)' : '1. Files'}>
                 <Files
                     revisionId={revisionId}
+                    isAuthor={isAuthor}
                     files={files.filter((f) => !isAudioPath(f.path))}
                     onAdded={(paths) => {
-                        if (paths.includes(METADATA)) {
-                            setMetadataUploads((n) => n + 1);
-                        }
+                        setUploads(
+                            (before) =>
+                                new Map([
+                                    ...before,
+                                    ...paths.map(
+                                        (p) =>
+                                            [
+                                                p,
+                                                (before.get(p) ?? 0) + 1,
+                                            ] as const
+                                    ),
+                                ])
+                        );
                     }}
                 />
             </Section>
             <Section title="2. Details">
                 <Metadata
-                    key={metadataUploads}
+                    key={uploads.get(metadataPath) ?? 0}
                     revisionId={revisionId}
                     resourceId={resourceId}
+                    path={metadataPath}
                     exists={hasMetadata}
-                    onUnsaved={setUnsaved}
+                    onUnsaved={onUnsavedMetadata}
                 />
             </Section>
-            <Section title="3. Audio (optional)">
+            {isAuthor && (
+                <Section title="3. Texts">
+                    <TextsEditor
+                        revisionId={revisionId}
+                        files={files}
+                        uploads={uploads}
+                        onUnsaved={onUnsaved}
+                    />
+                </Section>
+            )}
+            <Section title={`${isAuthor ? 4 : 3}. Audio (optional)`}>
                 <AudioEditor
                     target={{ revisionId }}
+                    kind={kind}
+                    texts={texts.map((t) => t.id)}
                     files={files.filter((f) => isAudioPath(f.path))}
                 >
                     <p>
-                        Each chapter can have a recording by any number of
-                        readers, and timings that say when its verses start. New
-                        versions keep the audio of the version that they start
-                        from.
+                        {isAuthor
+                            ? 'Each part can have any number of recordings, and timings that say when its words are spoken.'
+                            : 'Each chapter can have a recording by any number of readers, and timings that say when its verses start.'}{' '}
+                        New versions keep the audio of the version that they
+                        start from.
                     </p>
                 </AudioEditor>
             </Section>
-            <Section title="4. Note">
+            <Section title={`${isAuthor ? 5 : 4}. Note`}>
                 <Note
                     value={note ?? revision.message}
                     onChange={setNote}
@@ -208,7 +277,7 @@ function Editor({ details: { revision, files } }: { details: Details }) {
                 />
                 <ErrorNotice error={saveNote.error} />
             </Section>
-            <Section title="5. Check">
+            <Section title={`${isAuthor ? 6 : 5}. Check`}>
                 <p>
                     The files are checked, and you can look at the result before
                     anything is published. The files and the note can’t be
@@ -229,6 +298,16 @@ function Editor({ details: { revision, files } }: { details: Details }) {
             </Section>
         </>
     );
+}
+
+/** What an author still needs before it can be checked. */
+function findMissingText(
+    texts: readonly { id: string; hasMetadata: boolean }[]
+): string | null {
+    const unnamed = texts.find((t) => !t.hasMetadata);
+    return unnamed
+        ? `Fill in and save the details of ${unnamed.id} first.`
+        : null;
 }
 
 function Note({
@@ -279,36 +358,46 @@ function Note({
 function Metadata({
     revisionId,
     resourceId,
+    path,
     exists,
     onUnsaved,
 }: {
     revisionId: string;
     resourceId: string;
+    path: string;
     exists: boolean;
     onUnsaved: (unsaved: boolean) => void;
 }) {
     // Saving makes the file, but the form is already there then.
     const [existed] = useState(exists);
-    const query = useMetadata(revisionId, existed);
+    const save = async (changed: object) => {
+        await putMetadata(revisionId, path, changed);
+        await queryClient.invalidateQueries();
+    };
+    const query = useMetadata(revisionId, path, existed);
     return (
         <Loaded query={query}>
             {(metadata) => (
                 <>
                     {existed && metadata === null && (
                         <Notice tone="warning">
-                            The metadata.json can’t be read. Saving this
-                            replaces it.
+                            The {path} can’t be read. Saving this replaces it.
                         </Notice>
                     )}
-                    <MetadataForm
-                        resourceId={resourceId}
-                        metadata={metadata ?? {}}
-                        onUnsaved={onUnsaved}
-                        onSave={async (changed) => {
-                            await putMetadata(revisionId, changed);
-                            await queryClient.invalidateQueries();
-                        }}
-                    />
+                    {path === AUTHOR_PATH ? (
+                        <AuthorForm
+                            metadata={metadata ?? {}}
+                            onUnsaved={onUnsaved}
+                            onSave={save}
+                        />
+                    ) : (
+                        <MetadataForm
+                            resourceId={resourceId}
+                            metadata={metadata ?? {}}
+                            onUnsaved={onUnsaved}
+                            onSave={save}
+                        />
+                    )}
                 </>
             )}
         </Loaded>
@@ -319,10 +408,12 @@ const fileColumns = columnsFor<Schemas['RevisionFile']>();
 
 function Files({
     revisionId,
+    isAuthor,
     files,
     onAdded,
 }: {
     revisionId: string;
+    isAuthor: boolean;
     files: Schemas['RevisionFile'][];
     onAdded: (paths: string[]) => void;
 }) {
@@ -335,8 +426,13 @@ function Files({
         mutationKey: UPLOAD,
         mutationFn: async (chosen: File[]) => {
             // It's only loaded when it's needed, because unpacking zips takes a lot of code.
-            const { readFiles } = await import('../lib/read-files.js');
-            const added = await readFiles(chosen);
+            const added = isAuthor
+                ? await (
+                      await import('../lib/text-files.js')
+                  ).readAuthorFiles(chosen)
+                : await (
+                      await import('../lib/read-files.js')
+                  ).readFiles(chosen);
             const total = added.reduce((sum, f) => sum + f.content.size, 0);
             setProgress({ sent: 0, total });
             await uploadFiles({ revisionId }, added, (sent) => {
@@ -393,14 +489,18 @@ function Files({
                 }}
             >
                 <FieldLabel htmlFor={id}>
-                    Add files, or drop them here
+                    {isAuthor
+                        ? 'Add a zip, or drop it here'
+                        : 'Add files, or drop them here'}
                 </FieldLabel>
                 <Input
                     id={id}
                     className="bg-background"
                     type="file"
                     multiple
-                    accept=".usfm,.sfm,.usx,.codex,.json,.zip"
+                    accept={
+                        isAuthor ? '.zip' : '.usfm,.sfm,.usx,.codex,.json,.zip'
+                    }
                     aria-describedby={`${id}-hint`}
                     onChange={(e) => {
                         add(e.target.files);
@@ -409,9 +509,27 @@ function Files({
                     }}
                 />
                 <FieldDescription id={`${id}-hint`}>
-                    USFM, USX or Codex files, or a zip of them. Files with the
-                    same name are replaced.
+                    {isAuthor
+                        ? 'If you have many texts, you can add them all at once: an author.json, and a folder for each text with a text.json, “1.txt”, “2.txt” and so on. Otherwise, go on below. Files with the same name are replaced.'
+                        : 'USFM, USX or Codex files, or a zip of them. Files with the same name are replaced.'}
                 </FieldDescription>
+                {isAuthor && (
+                    <>
+                        <FieldLabel htmlFor={`${id}-folder`}>
+                            Or choose the folder
+                        </FieldLabel>
+                        <Input
+                            id={`${id}-folder`}
+                            className="bg-background"
+                            type="file"
+                            {...{ webkitdirectory: '' }}
+                            onChange={(e) => {
+                                add(e.target.files);
+                                e.target.value = '';
+                            }}
+                        />
+                    </>
+                )}
             </div>
             {upload.isPending && (
                 <div role="status">
@@ -584,7 +702,7 @@ function Result({ revision }: { revision: Revision }) {
                 </Buttons>
             )}
             <ErrorNotice error={again.error} />
-            {report && <ReportView report={report} />}
+            {report && <ReportView report={report} kind={kind} />}
         </>
     );
 }

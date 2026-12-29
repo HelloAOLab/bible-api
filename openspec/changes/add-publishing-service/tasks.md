@@ -203,11 +203,13 @@ There is only one environment for now: the Worker that was set up as staging pub
 
 -   [x] 6.9 Audio (design decision 17): recordings of chapters for each reader, and their timings, as files of a version, through import, preview, comparison, publish, automatic updates and `import-sources`
 -   [x] 6.10 Proposals (design decision 18): audio from people outside of the group, which the group accepts as a new version or declines, in the API, the dashboard and MCP, with emails
+-   [x] 6.11 Texts of authors (design decision 19): authors with their texts, recordings and word timings through import, preview, comparison, publish and proposals, in the API, the dashboard and MCP. Links between authors are kept up to date in each API
 
 **Acceptance criteria**
 
 -   [x] AC6.9 A version with recordings and timings is published with links to them in every API that it is in, and none of the files of the free API mention the private one. A new version only uploads the recordings that changed, and removes those of a reader who was removed (`test/audio.spec.ts`). Automatic updates keep the audio (`test/upstreams.spec.ts`), and the import from the CLI keeps the timings that the API has (`import-sources.spec.ts`).
 -   [x] AC6.10 Someone outside of the group can propose audio, and can't see or change anything else because of it. The group can listen to it, accept it as a new version that isn't published by itself, or decline it with a reason. Everybody else can't see that it exists, and undecided proposals end after 60 days (`test/proposals.spec.ts`, `e2e/screens.spec.ts`).
+-   [x] AC6.11 The publisher and the CLI make the same bytes from the same authors. Publishing or taking out an author updates the authors that it links to, an author can't credit someone who isn't in the API, and the free API and its previews never mention what is only in the private one (`test/authors.spec.ts`, `e2e/screens.spec.ts`).
 -   [x] AC6.0 A translation that is only for the private API never gets into the free one, its lists or its cache, and nobody outside of its group can read it, its sources or its preview (`test/targets.spec.ts`).
 -   [x] AC6.8 A changed translation at a source is published by itself in the mode `publish`. It waits if chapters are missing, the license is different, a file was changed here, or an approval is needed. Nothing that was changed here is lost without someone looking at it (`test/upstreams.spec.ts`, `test/upstream-merge.spec.ts`).
 -   [ ] AC6.1 With the production IAM credentials, a write or delete outside `ao-bible-api/api/*` and `ao-bible-api/preview/*` is denied.

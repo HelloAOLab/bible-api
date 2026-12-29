@@ -1,4 +1,5 @@
 import { diffWords } from '../lib/word-diff.js';
+import { capitalize, WORDS, type Words } from '../lib/words.js';
 import type { Schemas } from '../api/client.js';
 import { count } from './page.js';
 import { columnsFor, DataTable } from './table.js';
@@ -23,22 +24,42 @@ export const CHANGES = {
 } as const satisfies Record<Diff['books'][number]['change'], string>;
 
 const books = columnsFor<Diff['books'][number]>();
-/** What changes in each book. */
-export const BOOK_COLUMNS = books.columns([
-    books.accessor('name', { header: 'Book' }),
-    books.accessor((b) => CHANGES[b.change], {
-        id: 'change',
-        header: 'Change',
-    }),
-    books.accessor((b) => describe(b.chapters, 'chapter'), {
-        id: 'chapters',
-        header: 'Chapters',
-    }),
-    books.accessor((b) => describe(b.verses, 'verse'), {
-        id: 'verses',
-        header: 'Verses',
-    }),
-]);
+const toBookColumns = ({ book, chapter, verse }: Words) =>
+    books.columns([
+        books.accessor('name', { header: capitalize(book) }),
+        books.accessor((b) => CHANGES[b.change], {
+            id: 'change',
+            header: 'Change',
+        }),
+        books.accessor((b) => describe(b.chapters, chapter), {
+            id: 'chapters',
+            header: capitalize(`${chapter}s`),
+        }),
+        books.accessor((b) => describe(b.verses, verse), {
+            id: 'verses',
+            header: capitalize(`${verse}s`),
+        }),
+    ]);
+const BIBLE_COLUMNS = toBookColumns(WORDS.translation);
+const TEXT_COLUMNS = toBookColumns(WORDS.author);
+
+/** What changes in each book, or in each text of an author. */
+export function BookTable({
+    kind,
+    books,
+}: {
+    kind: Schemas['Resource']['kind'];
+    books: Diff['books'];
+}) {
+    return (
+        <DataTable
+            caption={`${capitalize(WORDS[kind].book)}s that change`}
+            columns={kind === 'author' ? TEXT_COLUMNS : BIBLE_COLUMNS}
+            data={books}
+            empty=""
+        />
+    );
+}
 
 const toText = (value: unknown) =>
     value === undefined || value === null

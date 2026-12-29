@@ -895,7 +895,7 @@ describe('previews', () => {
         const { booksUrl, seedBibleUrl } = await expectOk(
             api<z.infer<typeof PreviewLinkSchema>>(t.editor, 'POST', path)
         );
-        const seedBible = new URL(seedBibleUrl);
+        const seedBible = new URL(seedBibleUrl ?? '');
         expect(seedBible.origin).toBe('https://seedbible.org');
         expect(Object.fromEntries(seedBible.searchParams)).toEqual({
             translation: booksUrl,

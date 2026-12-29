@@ -4,12 +4,12 @@ description: 'Let Claude or another MCP client upload, check, and publish Bible 
 
 # Publish with an agent
 
-The publisher has an MCP server, so Claude and other agents can do what you can do in the [dashboard](./publishing.md): create a translation, upload its files, explain the report, publish it, and go back to an earlier version.
+The publisher has an MCP server, so Claude and other agents can do what you can do in the [dashboard](./publishing.md): create a translation or an author with texts, upload its files, explain the report, publish it, and go back to an earlier version.
 
 This is a different server from the [Seed Bible MCP server](../sdks/mcp.md), which is for reading the Bible.
 
 ::: warning The publisher is being tested
-What you publish goes to a test copy of the API for now, not to `bible.helloao.org`. The address below will change.
+What you publish is really published at `bible.helloao.org`. The address below will change.
 :::
 
 ## Before you start

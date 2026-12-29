@@ -19,7 +19,8 @@ interface Item {
     /** What isn't in the text, such as which words are poetry. */
     format: string;
 }
-type TextType = Exclude<DifferenceType, 'audio'>;
+/** The details are only for texts of authors (see text-diff.ts). */
+type TextType = Exclude<DifferenceType, 'audio' | 'details'>;
 type Items = Record<TextType, Item[]>;
 
 /** Finds what is different in each chapter of a book. */

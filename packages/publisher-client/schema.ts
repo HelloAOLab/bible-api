@@ -1318,7 +1318,7 @@ export interface components {
                     /** @enum {string} */
                     change: 'added' | 'changed' | 'removed';
                     /**
-                     * @description "formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes. "audio" for the recording or the timings of a reader
+                     * @description "formatting" if the words are the same, but not the paragraphs, poetry, words of Jesus or places of footnotes. "audio" for the recording or the timings of a reader. "details" for the date, place and credits of a part of a text
                      * @enum {string}
                      */
                     type:
@@ -1327,7 +1327,8 @@ export interface components {
                         | 'verse'
                         | 'formatting'
                         | 'footnote'
-                        | 'audio';
+                        | 'audio'
+                        | 'details';
                     /** @description The verse that it is in, or in front of */
                     verse: number | null;
                 }[];
@@ -1566,6 +1567,8 @@ export interface components {
                     | 'private_target_required'
                     | 'private_only'
                     | 'live_revision_unknown'
+                    | 'author_links'
+                    | 'author_credited'
                     | 'update_in_progress'
                     | 'rate_limited'
                     | 'internal'
@@ -1600,6 +1603,7 @@ export interface components {
                     | 'proposals_waiting'
                     | 'proposals_per_day'
                     | 'source_file_count'
+                    | 'text_count'
                     | 'download_size'
                     | 'expanded_size'
                     | 'upstream_size';
@@ -1690,7 +1694,13 @@ export interface components {
             stepsDone: number;
             stepsTotal: number | null;
             /** @enum {string} */
-            type: 'import' | 'publish' | 'unpublish' | 'delete' | 'retarget';
+            type:
+                | 'import'
+                | 'publish'
+                | 'unpublish'
+                | 'delete'
+                | 'retarget'
+                | 'refresh';
         };
         Me: {
             displayName: string | null;
@@ -1727,16 +1737,16 @@ export interface components {
         PreviewLink: {
             /**
              * Format: uri
-             * @description The books.json of the preview. Its links lead to the other files, and none of them need a credential
+             * @description The books.json of the preview, or the texts.json of an author. Its links lead to the other files, and none of them need a credential
              */
             booksUrl: string;
             /** Format: date-time */
             expiresAt: string;
             /**
              * Format: uri
-             * @description Opens the preview in Seed Bible
+             * @description Opens the preview in Seed Bible. Null for an author
              */
-            seedBibleUrl: string;
+            seedBibleUrl: string | null;
         };
         Proposal: {
             /** Format: date-time */
@@ -1862,6 +1872,7 @@ export interface components {
                 | 'no_source_files'
                 | 'not_utf8'
                 | 'parse_error'
+                | 'text_invalid'
                 | 'timings_invalid'
                 | 'too_many_files'
                 | 'unknown_book';
@@ -1883,6 +1894,7 @@ export interface components {
             /** @enum {string} */
             code:
                 | 'audio_unused'
+                | 'author_links'
                 | 'duplicate_verse'
                 | 'empty_chapter'
                 | 'extra_chapters'
@@ -1892,7 +1904,8 @@ export interface components {
                 | 'parse_warning'
                 | 'peripheral_book'
                 | 'timings_count'
-                | 'timings_without_audio';
+                | 'timings_without_audio'
+                | 'untimed_words';
             column?: number;
             line?: number;
             message: string;
@@ -2036,7 +2049,7 @@ export interface components {
                 'live_revision' | 'previous_revision' | 'nothing' | 'unknown';
             /** Format: uuid */
             liveRevisionId: string | null;
-            /** @description The fields of metadata.json that change */
+            /** @description The fields of metadata.json that change, or of author.json */
             metadata: {
                 after?: unknown;
                 before?: unknown;
@@ -6912,7 +6925,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The ID of a book */
+                /** @description The ID of a book, or of a text of an author */
                 bookId: string;
                 revisionId: string;
             };

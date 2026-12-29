@@ -1,6 +1,7 @@
 import { isValid } from 'all-iso-language-codes';
 import type { ResourceKind } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
+import { isTextId } from '../imports/text-paths.js';
 import { ResourceIdSchema, type ResourceId } from '../ids.js';
 
 /**
@@ -15,6 +16,11 @@ export function parseResourceId(kind: ResourceKind, id: string): ResourceId {
 }
 
 function invalidReason(kind: ResourceKind, id: string): string | null {
+    if (kind === 'author') {
+        return isTextId(id)
+            ? null
+            : 'Use at most 64 lowercase letters, digits, dashes and underscores, and start with a letter or digit, such as "charles-spurgeon".';
+    }
     if (kind !== 'translation') {
         return /^[a-z0-9][a-z0-9-]{1,63}$/.test(id)
             ? null

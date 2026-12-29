@@ -1,7 +1,8 @@
 import { LIMITS } from '@helloao/publisher/limits.js';
 import { useQuery } from '@tanstack/react-query';
+import { getAccessToken } from '../auth/session.js';
 import { client } from './client.js';
-import { errorCode, unwrap } from './errors.js';
+import { errorCode, RequestError, unwrap } from './errors.js';
 
 // Requests that aren't JSON, or aren't in the OpenAPI document.
 
@@ -159,6 +160,21 @@ function putToBucket(
     });
 }
 
+/** Removes a file, or a folder if the path ends with a slash. */
+export async function removeFile(target: UploadTarget, path: string) {
+    const { error } =
+        'revisionId' in target
+            ? await client.DELETE('/v1/revisions/{revisionId}/files/{path}', {
+                  params: { path: { ...target, path } },
+              })
+            : await client.DELETE('/v1/proposals/{proposalId}/files/{path}', {
+                  params: { path: { ...target, path } },
+              });
+    if (error) {
+        throw new RequestError(error);
+    }
+}
+
 async function putThroughApi(target: UploadTarget, { path, content }: NewFile) {
     if (content.size > LIMITS.inline_file_size) {
         throw new Error(`${path} is too large.`);
@@ -181,6 +197,17 @@ async function putThroughApi(target: UploadTarget, { path, content }: NewFile) {
     );
 }
 
+/** Reads a file of the API as it will be once a revision is published. Its path starts with a slash. */
+export async function readPreview(path: string): Promise<Response> {
+    const response = await fetch(path, {
+        headers: { Authorization: `Bearer ${await getAccessToken()}` },
+    });
+    if (!response.ok) {
+        throw new RequestError(await response.json().catch(() => null));
+    }
+    return response;
+}
+
 /** Gets a recording that was proposed, to listen to it. */
 export async function getProposedRecording(
     proposalId: string,
@@ -195,23 +222,25 @@ export async function getProposedRecording(
     return new Blob([blob], { type: 'audio/mpeg' });
 }
 
-const METADATA = 'metadata.json';
-
-/** Saves the metadata.json of an open revision. */
-export async function putMetadata(revisionId: string, metadata: object) {
+/** Saves a file with details of an open revision, such as its metadata.json. */
+export async function putMetadata(
+    revisionId: string,
+    path: string,
+    metadata: object
+) {
     await putThroughApi(
         { revisionId },
         {
-            path: METADATA,
+            path,
             content: new Blob([JSON.stringify(metadata, null, 2)]),
         }
     );
 }
 
-/** Reads the metadata.json of an open revision. Null if there is none, or it isn't a JSON object. */
-export function useMetadata(revisionId: string, exists: boolean) {
+/** Reads a file with details of an open revision. Null if there is none, or it isn't a JSON object. */
+export function useMetadata(revisionId: string, path: string, exists: boolean) {
     return useQuery({
-        queryKey: ['metadata', revisionId, exists],
+        queryKey: ['metadata', revisionId, path, exists],
         queryFn: async () => {
             if (!exists) {
                 return null;
@@ -219,7 +248,7 @@ export function useMetadata(revisionId: string, exists: boolean) {
             const result = await client.GET(
                 '/v1/revisions/{revisionId}/files/{path}',
                 {
-                    params: { path: { revisionId, path: METADATA } },
+                    params: { path: { revisionId, path } },
                     parseAs: 'text',
                 }
             );

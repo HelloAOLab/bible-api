@@ -1,4 +1,7 @@
-import { isRecording, parseAudioPath } from '@helloao/publisher/audio-paths.js';
+import {
+    isRecording,
+    parseAudioPlace,
+} from '@helloao/publisher/audio-paths.js';
 import { proposalMessage } from '@helloao/publisher/inputs.js';
 import { UPLOAD_LIFETIME_DAYS } from '@helloao/publisher/limits.js';
 import { useIsMutating, useQuery } from '@tanstack/react-query';
@@ -27,6 +30,7 @@ import {
 import { ReasonButton } from '../components/reason.js';
 import { Nav, NavLink, useMe } from '../components/shell.js';
 import { columnsFor, DataTable } from '../components/table.js';
+import { capitalize, WORDS } from '../lib/words.js';
 import { nameOf } from './group.js';
 
 type Proposal = Schemas['Proposal'];
@@ -102,9 +106,9 @@ export function ProposalsPage({ show }: { show: Tab }) {
         <>
             <PageHeading title="Proposals" />
             <p>
-                Anyone can propose audio for a translation, from the page of the{' '}
-                <Link to="/resources">translation</Link>. The group that manages
-                it listens to it, and decides.
+                Anyone can propose audio for a{' '}
+                <Link to="/resources">translation or an author</Link>, from its
+                page. The group that manages it listens to it, and decides.
             </p>
             <Nav label="Proposals">
                 {(Object.keys(TABS) as Tab[]).map((tab) => (
@@ -161,7 +165,7 @@ export function WaitingProposals({
     ));
 }
 
-/** For people who aren't in the group of a translation. */
+/** For people who aren't in the group that something belongs to. */
 export function ProposeAudio({ resource }: { resource: Schemas['Resource'] }) {
     const { kind, id, origin } = resource;
     const navigate = useNavigate();
@@ -186,15 +190,16 @@ export function ProposeAudio({ resource }: { resource: Schemas['Resource'] }) {
                 .catch(() => undefined);
         },
     });
-    if (kind !== 'translation' || origin === 'cli') {
+    if ((kind !== 'translation' && kind !== 'author') || origin === 'cli') {
         return null;
     }
     return (
         <Section title="Propose audio">
             <p>
-                Have you recorded {id}? You can upload it here, with a file for
-                each chapter. The group that manages it listens to it, and
-                decides whether it’s added. They can see your name and your
+                Have you recorded {kind === 'author' ? 'a text of ' : ''}
+                {id}? You can upload it here, with a file for each{' '}
+                {WORDS[kind].chapter}. The group that manages it listens to it,
+                and decides whether it’s added. They can see your name and your
                 email address.
             </p>
             <form.AppForm>
@@ -337,10 +342,18 @@ function Editor({ details: { proposal, files } }: { details: Details }) {
     return (
         <>
             <Section title="Audio">
-                <AudioEditor target={{ proposalId }} files={files}>
+                <AudioEditor
+                    target={{ proposalId }}
+                    kind={proposal.kind}
+                    files={files}
+                >
                     <p>
-                        Add the recordings, and timings that say when the verses
-                        start if you have them. You can leave out chapters.
+                        Add the recordings, and timings that say when the{' '}
+                        {proposal.kind === 'author'
+                            ? 'words are spoken'
+                            : 'verses start'}{' '}
+                        if you have them. You can leave out{' '}
+                        {WORDS[proposal.kind].chapter}s.
                     </p>
                 </AudioEditor>
             </Section>
@@ -456,23 +469,30 @@ function Decision({ details: { proposal, effect } }: { details: Details }) {
 }
 
 const fileHelper = columnsFor<ProposalFile>();
-const placeOf = (path: string) => {
-    const at = parseAudioPath(path);
-    return at ? `${at.bookId} ${at.chapter}` : path;
+const placeOf = (kind: Proposal['kind'], path: string) => {
+    const at = parseAudioPlace(kind, path);
+    return at
+        ? kind === 'author'
+            ? `${at.bookId}, part ${at.chapter}`
+            : `${at.bookId} ${at.chapter}`
+        : path;
 };
 
 function Files({ details: { proposal, files } }: { details: Details }) {
-    const proposalId = proposal.id;
+    const { id: proposalId, kind } = proposal;
     const columns = useMemo(
         () =>
             fileHelper.columns([
-                fileHelper.accessor((f) => parseAudioPath(f.path)?.reader, {
-                    id: 'reader',
-                    header: 'Reader',
-                }),
-                fileHelper.accessor((f) => placeOf(f.path), {
+                fileHelper.accessor(
+                    (f) => parseAudioPlace(kind, f.path)?.reader,
+                    {
+                        id: 'reader',
+                        header: kind === 'author' ? 'Audio' : 'Reader',
+                    }
+                ),
+                fileHelper.accessor((f) => placeOf(kind, f.path), {
                     id: 'chapter',
-                    header: 'Chapter',
+                    header: capitalize(WORDS[kind].chapter),
                 }),
                 fileHelper.accessor('size', {
                     header: 'Size',
@@ -486,13 +506,14 @@ function Files({ details: { proposal, files } }: { details: Details }) {
                             <Listen
                                 proposalId={proposalId}
                                 path={original.path}
+                                place={placeOf(kind, original.path)}
                             />
                         ) : (
                             'Timings'
                         ),
                 }),
             ]),
-        [proposalId]
+        [kind, proposalId]
     );
     return (
         <Section title="Files">
@@ -507,7 +528,15 @@ function Files({ details: { proposal, files } }: { details: Details }) {
 }
 
 /** Loads a recording once somebody wants to listen to it. */
-function Listen({ proposalId, path }: { proposalId: string; path: string }) {
+function Listen({
+    proposalId,
+    path,
+    place,
+}: {
+    proposalId: string;
+    path: string;
+    place: string;
+}) {
     const [isWanted, setIsWanted] = useState(false);
     const recording = useQuery({
         queryKey: ['proposed recording', proposalId, path],
@@ -517,7 +546,6 @@ function Listen({ proposalId, path }: { proposalId: string; path: string }) {
         staleTime: Infinity,
         gcTime: 0,
     });
-    const place = placeOf(path);
     if (recording.data) {
         return <Player recording={recording.data} label={place} />;
     }
@@ -540,7 +568,13 @@ function Listen({ proposalId, path }: { proposalId: string; path: string }) {
     );
 }
 
-function Player({ recording, label }: { recording: Blob; label: string }) {
+export function Player({
+    recording,
+    label,
+}: {
+    recording: Blob;
+    label: string;
+}) {
     const [url, setUrl] = useState<string>();
     useEffect(() => {
         const created = URL.createObjectURL(recording);

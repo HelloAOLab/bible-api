@@ -2,9 +2,10 @@ import { isRestricted } from '@helloao/publisher/targets.js';
 import { Link } from '@tanstack/react-router';
 import { api, useRevision, type Schemas } from '../api/client.js';
 import { CopyField } from '../components/action.js';
+import { AuthorPreview } from './author-preview.js';
 import { Loaded, Notice, PageHeading, Time } from '../components/page.js';
 
-/** Shows a revision in Seed Bible, with the files that would be published. */
+/** Shows a revision with the files that would be published. Translations are shown in Seed Bible. */
 export function PreviewPage({ revisionId }: { revisionId: string }) {
     const query = useRevision(revisionId);
     return (
@@ -43,7 +44,13 @@ function Preview({
     return (
         <Loaded query={query}>
             {(resource) =>
-                isRestricted(resource) ? (
+                kind === 'author' ? (
+                    <AuthorPreview
+                        revisionId={revisionId}
+                        id={id}
+                        canShare={!isRestricted(resource)}
+                    />
+                ) : isRestricted(resource) ? (
                     <Notice>
                         <p>
                             Seed Bible needs a link that everyone can open. That
@@ -76,39 +83,43 @@ function SeedBible({ revisionId }: { revisionId: string }) {
     );
     return (
         <Loaded query={query}>
-            {(link) => (
-                <>
-                    <iframe
-                        title="The preview in Seed Bible"
-                        className="h-[75vh] min-h-96 w-full rounded-lg border"
-                        src={embedded(link)}
-                        allow="fullscreen; clipboard-write"
-                    />
-                    <p>
-                        <a
-                            href={link.seedBibleUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            Open in Seed Bible
-                        </a>
-                    </p>
-                    <CopyField
-                        label="Link for others who check it"
-                        value={link.seedBibleUrl}
-                    />
-                    <p>
-                        Everyone who has this link can read this version until{' '}
-                        <Time value={link.expiresAt} />, without signing in.
-                    </p>
-                </>
-            )}
+            {({ seedBibleUrl, expiresAt }) =>
+                // Only authors have none.
+                seedBibleUrl && (
+                    <>
+                        <iframe
+                            title="The preview in Seed Bible"
+                            className="h-[75vh] min-h-96 w-full rounded-lg border"
+                            src={embedded(seedBibleUrl)}
+                            allow="fullscreen; clipboard-write"
+                        />
+                        <p>
+                            <a
+                                href={seedBibleUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                Open in Seed Bible
+                            </a>
+                        </p>
+                        <CopyField
+                            label="Link for others who check it"
+                            value={seedBibleUrl}
+                        />
+                        <p>
+                            Everyone who has this link can read this version
+                            until <Time value={expiresAt} />, without signing
+                            in.
+                        </p>
+                    </>
+                )
+            }
         </Loaded>
     );
 }
 
 /** The layout of Seed Bible that is made for other websites. */
-function embedded({ seedBibleUrl }: Schemas['PreviewLink']): string {
+function embedded(seedBibleUrl: string): string {
     const url = new URL(seedBibleUrl);
     url.searchParams.set('embed', 'minimal');
     url.searchParams.set('app.themeId', 'system');

@@ -13,3 +13,6 @@ const IMPORT_VERSION = 1;
 
 /** Changes whenever the parsers do, which makes everything that was parsed before out of date. */
 export const PROCESSOR_VERSION = `${CODE_HASHES?.dataset.slice(0, 16) ?? 'dev'}-${IMPORT_VERSION}`;
+
+/** The same for the texts of authors. */
+export const TEXTS_VERSION = `texts-${CODE_HASHES?.texts?.slice(0, 16) ?? 'dev'}-${IMPORT_VERSION}`;

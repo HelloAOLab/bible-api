@@ -4,7 +4,7 @@ import { GUIDE_NAMES, GUIDES, guideUri } from './guides.js';
 import { registerTool } from './tool.js';
 import { TOOLS } from './tools/index.js';
 
-const INSTRUCTIONS = `Manages translations in the Free Use Bible API ("free"), which anyone can use without a key, and in a private API ("private"), which also has translations that can't be redistributed. Never tell anyone outside of its group what is only in the private one.
+const INSTRUCTIONS = `Manages translations and authors with their texts in the Free Use Bible API ("free"), which anyone can use without a key, and in a private API ("private"), which also has translations that can't be redistributed. Never tell anyone outside of its group what is only in the private one.
 
 A resource (such as the translation "eng_kjv") belongs to a group. It has revisions, and one of them can be live.
 
@@ -15,6 +15,8 @@ To publish a new translation:
 4. submit_revision, then get_job until it's over, then get_revision to read the report. Fix errors in a new revision.
 5. get_preview for "books.json" and a chapter, and diff_revision.
 6. Show the user what changes. Once they agree, publish_revision with confirm: true, then get_job until it's over.
+
+For an author (kind "author"), get_guide "texts" instead. Its preview starts at "texts.json".
 
 To update one, start at step 3 with fromVersion, and only send the files that change.
 

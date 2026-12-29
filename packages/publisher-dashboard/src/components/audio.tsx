@@ -3,8 +3,10 @@ import {
     isReader,
     isRecording,
     parseAudioPath,
+    parseAudioPlace,
 } from '@helloao/publisher/audio-paths.js';
 import { LIMITS } from '@helloao/publisher/limits.js';
+import { isTextId } from '@helloao/publisher/text-paths.js';
 import { useMutation } from '@tanstack/react-query';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -19,8 +21,13 @@ import {
     ProgressLabel,
     ProgressValue,
 } from '@/components/ui/progress';
-import { api, queryClient, type Schemas } from '../api/client.js';
-import { UPLOAD, uploadFiles, type UploadTarget } from '../api/files.js';
+import { queryClient, type Schemas } from '../api/client.js';
+import {
+    removeFile,
+    UPLOAD,
+    uploadFiles,
+    type UploadTarget,
+} from '../api/files.js';
 import type { AudioFiles } from '../lib/audio-files.js';
 import { Button, Buttons, ConfirmButton } from './action.js';
 import {
@@ -38,10 +45,31 @@ type RevisionFile = Schemas['RevisionFile'];
 interface Part {
     name: string;
     /** What to remove. A folder ends with a slash. */
-    path: string;
+    paths: string[];
     recordings: number;
     timings: number | null;
     size: number;
+}
+
+/** The audio of a text is next to its parts, so it isn't in a folder. */
+function toTextParts(files: readonly RevisionFile[]): Part[] {
+    const parts = new Map<string, Part & { timings: number }>();
+    for (const { path, size } of files) {
+        const at = parseAudioPlace('author', path);
+        const name = at ? `${at.bookId}, ${at.reader}` : path;
+        const part = parts.get(name) ?? {
+            name,
+            paths: [],
+            recordings: 0,
+            timings: 0,
+            size: 0,
+        };
+        part.paths.push(path);
+        part.size += size;
+        part[isRecording(path) ? 'recordings' : 'timings'] += 1;
+        parts.set(name, part);
+    }
+    return [...parts.values()];
 }
 
 function toParts(files: readonly RevisionFile[]): Part[] {
@@ -51,7 +79,7 @@ function toParts(files: readonly RevisionFile[]): Part[] {
         const key = at ? `${AUDIO_FOLDER}${at.reader}/` : path;
         const part = parts.get(key) ?? {
             name: at ? at.reader : path,
-            path: key,
+            paths: [key],
             recordings: 0,
             timings: at ? 0 : null,
             size: 0,
@@ -72,22 +100,30 @@ const helper = columnsFor<Part>();
 /** Adds and removes the audio of a version or a proposal that wasn't submitted yet. */
 export function AudioEditor({
     target,
+    kind,
     files,
+    texts = [],
     children,
 }: {
     target: UploadTarget;
+    kind: Schemas['Resource']['kind'];
     files: RevisionFile[];
+    /** The IDs of the texts that are known, for an author. */
+    texts?: readonly string[];
     /** What to say about it. */
     children: ReactNode;
 }) {
-    const parts = toParts(files);
+    const isAuthor = kind === 'author';
+    const parts = isAuthor ? toTextParts(files) : toParts(files);
     const targetId =
         'revisionId' in target ? target.revisionId : target.proposalId;
     const isProposal = 'proposalId' in target;
     const columns = useMemo(
         () =>
             helper.columns([
-                helper.accessor('name', { header: 'Reader' }),
+                helper.accessor('name', {
+                    header: isAuthor ? 'Text and audio' : 'Reader',
+                }),
                 helper.accessor('recordings', { header: 'Recordings' }),
                 helper.accessor(({ timings }) => timings ?? 'Many chapters', {
                     id: 'timings',
@@ -112,7 +148,7 @@ export function AudioEditor({
                     ),
                 }),
             ]),
-        [isProposal, targetId]
+        [isAuthor, isProposal, targetId]
     );
     return (
         <>
@@ -127,27 +163,32 @@ export function AudioEditor({
             )}
             <AddAudio
                 target={target}
+                isAuthor={isAuthor}
+                texts={texts}
                 size={files.reduce((sum, f) => sum + f.size, 0)}
                 count={files.length}
-                readers={parts.flatMap((p) =>
-                    p.timings === null ? [] : p.name
-                )}
+                readers={[
+                    ...new Set(
+                        files.flatMap(
+                            (f) => parseAudioPlace(kind, f.path)?.reader ?? []
+                        )
+                    ),
+                ]}
             />
         </>
     );
 }
 
 function RemovePart({ target, part }: { target: UploadTarget; part: Part }) {
-    const { path } = part;
-    const fromRevision = api.useMutation(
-        'delete',
-        '/v1/revisions/{revisionId}/files/{path}'
-    );
-    const fromProposal = api.useMutation(
-        'delete',
-        '/v1/proposals/{proposalId}/files/{path}'
-    );
-    const remove = 'revisionId' in target ? fromRevision : fromProposal;
+    const remove = useMutation({
+        // Nothing can be checked until it's over.
+        mutationKey: UPLOAD,
+        mutationFn: async () => {
+            for (const path of part.paths) {
+                await removeFile(target, path);
+            }
+        },
+    });
     return (
         <ConfirmButton
             look="link"
@@ -160,17 +201,7 @@ function RemovePart({ target, part }: { target: UploadTarget; part: Part }) {
             title={`Remove ${part.name}?`}
             action={remove}
             onConfirm={(close) => {
-                if ('revisionId' in target) {
-                    fromRevision.mutate(
-                        { params: { path: { ...target, path } } },
-                        { onSuccess: close }
-                    );
-                } else {
-                    fromProposal.mutate(
-                        { params: { path: { ...target, path } } },
-                        { onSuccess: close }
-                    );
-                }
+                remove.mutate(undefined, { onSuccess: close });
             }}
         >
             <p>
@@ -206,9 +237,13 @@ const PLAN_COLUMNS = planned.columns([
     planned.accessor('name', { header: 'File' }),
     planned.accessor(
         ({ path }) => {
+            const text = parseAudioPlace('author', path);
+            if (text) {
+                return `${text.bookId}, part ${text.chapter}: ${text.type} (${text.reader})`;
+            }
             const at = parseAudioPath(path);
             return at
-                ? `${at.bookId} ${at.chapter}, ${at.type === 'recording' ? 'recording' : 'timings'} of ${at.reader}`
+                ? `${at.bookId} ${at.chapter}, ${at.type} of ${at.reader}`
                 : 'Timings of many chapters';
         },
         { id: 'place', header: 'Used for' }
@@ -217,11 +252,15 @@ const PLAN_COLUMNS = planned.columns([
 
 function AddAudio({
     target,
+    isAuthor,
+    texts,
     size,
     count: fileCount,
     readers,
 }: {
     target: UploadTarget;
+    isAuthor: boolean;
+    texts: readonly string[];
     /** What is there already. */
     size: number;
     count: number;
@@ -231,6 +270,10 @@ function AddAudio({
     const id = useId();
     const [reader, setReader] = useState('');
     const [readerError, setReaderError] = useState<string | null>(null);
+    const [typedText, setTypedText] = useState<string | null>(null);
+    const [textError, setTextError] = useState<string | null>(null);
+    // There's nothing to choose if there is only one.
+    const textId = typedText ?? (texts.length === 1 ? texts[0] : '') ?? '';
     const [plan, setPlan] = useState<AudioFiles | null>(null);
     const [progress, setProgress] = useState<{
         sent: number;
@@ -239,10 +282,13 @@ function AddAudio({
     const read = useMutation({
         mutationFn: async (chosen: File[]) => {
             // It's only loaded when it's needed, like the other code that reads files.
-            const { readAudioFiles } = await import('../lib/audio-files.js');
-            const plan = await readAudioFiles(chosen, reader, {
-                splitTimings: isProposal,
-            });
+            const { readAudioFiles, readTextAudioFiles } =
+                await import('../lib/audio-files.js');
+            const plan = isAuthor
+                ? await readTextAudioFiles(chosen, { textId, audio: reader })
+                : await readAudioFiles(chosen, reader, {
+                      splitTimings: isProposal,
+                  });
             if (isProposal) {
                 checkProposalSize(plan, size, fileCount);
             }
@@ -275,9 +321,14 @@ function AddAudio({
         }
         upload.reset();
         setPlan(null);
-        if (!isReader(reader)) {
+        if (isAuthor && !isTextId(textId)) {
+            setTextError('Say which text it is first, with its ID.');
+            document.getElementById(`${id}-text`)?.focus();
+            return;
+        }
+        if (isAuthor ? !isTextId(reader) : !isReader(reader)) {
             setReaderError(
-                'Say who the reader is first. Use small letters, digits, - and _.'
+                `${isAuthor ? 'Name the audio' : 'Say who the reader is'} first. Use small letters, digits, - and _.`
             );
             document.getElementById(`${id}-reader`)?.focus();
             return;
@@ -286,8 +337,43 @@ function AddAudio({
     };
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-dashed border-input bg-muted/50 p-4">
+            {isAuthor && (
+                <Field data-invalid={textError !== null}>
+                    <FieldLabel htmlFor={`${id}-text`}>
+                        Text of the audio
+                    </FieldLabel>
+                    <Input
+                        id={`${id}-text`}
+                        className="bg-background"
+                        list={`${id}-texts`}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={textError !== null}
+                        aria-describedby={`${id}-text-hint`}
+                        value={textId}
+                        disabled={plan !== null || read.isPending}
+                        onChange={(e) => {
+                            setTypedText(e.target.value.trim());
+                            setTextError(null);
+                        }}
+                    />
+                    <datalist id={`${id}-texts`}>
+                        {texts.map((t) => (
+                            <option key={t} value={t} />
+                        ))}
+                    </datalist>
+                    <FieldDescription id={`${id}-text-hint`}>
+                        The ID of the text, such as “on-prayer”. It’s part of
+                        its address in the API.
+                    </FieldDescription>
+                    {textError && <FieldError>{textError}</FieldError>}
+                </Field>
+            )}
             <Field data-invalid={readerError !== null}>
-                <FieldLabel htmlFor={`${id}-reader`}>Reader</FieldLabel>
+                <FieldLabel htmlFor={`${id}-reader`}>
+                    {isAuthor ? 'Name of the audio' : 'Reader'}
+                </FieldLabel>
                 <Input
                     id={`${id}-reader`}
                     className="bg-background"
@@ -310,8 +396,9 @@ function AddAudio({
                     ))}
                 </datalist>
                 <FieldDescription id={`${id}-reader-hint`}>
-                    An ID such as “hays”. Apps show it, and remember which one
-                    people chose, so don’t change it later.
+                    {isAuthor
+                        ? 'An ID such as “original” for the recording that the text was written down from, or the name of who reads it.'
+                        : 'An ID such as “hays”. Apps show it, and remember which one people chose, so don’t change it later.'}
                 </FieldDescription>
                 {readerError && <FieldError>{readerError}</FieldError>}
             </Field>
@@ -334,10 +421,9 @@ function AddAudio({
                     }}
                 />
                 <FieldDescription id={`${id}-files-hint`}>
-                    MP3 files with one chapter each, or a zip of them. Their
-                    names have to say the book and the chapter, such as “GEN
-                    1.mp3” or “1 John 3.mp3”. Timings are JSON files like the
-                    ones of the API, for one chapter or a list of many.
+                    {isAuthor
+                        ? 'MP3 files with one part each, or a zip of them. If the text has more than one part, their names have to have its number, such as “2.mp3”. Timings are JSON files that say when each word is spoken.'
+                        : 'MP3 files with one chapter each, or a zip of them. Their names have to say the book and the chapter, such as “GEN 1.mp3” or “1 John 3.mp3”. Timings are JSON files like the ones of the API, for one chapter or a list of many.'}
                 </FieldDescription>
             </Field>
             {read.isPending && <p role="status">Reading the files…</p>}
@@ -396,7 +482,7 @@ function Plan({
                 <Notice tone="warning">
                     <p>
                         {count(unknown.length, 'file')} will be left out,
-                        because the name doesn’t say which chapter it is:{' '}
+                        because the name doesn’t say what it belongs to:{' '}
                         {unknown.slice(0, 10).join(', ')}
                         {unknown.length > 10 && ' and more'}
                     </p>

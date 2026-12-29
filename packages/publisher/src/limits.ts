@@ -28,6 +28,8 @@ export const LIMITS = {
     proposals_per_day: 10,
     /** The number of files of a revision that have to be parsed. */
     source_file_count: 400,
+    /** The number of texts of an author. Each one is a few steps of a workflow. */
+    text_count: 800,
     /** What an import from a URL downloads. */
     download_size: 200 * MB,
     /** What an archive expands to. */

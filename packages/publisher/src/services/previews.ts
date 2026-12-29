@@ -1,10 +1,17 @@
 import { z } from '@hono/zod-openapi';
 import type { ApiTranslationBooks } from '@helloao/tools/generation/api.js';
-import { folderOf } from '../api-paths.js';
+import { folderOf, indexOf } from '../api-paths.js';
 import { PublisherError } from '../errors.js';
 import { RevisionIdSchema, type RevisionId } from '../ids.js';
 import { authorizeFor } from '../policy.js';
-import { Build } from '../publishing/build.js';
+import {
+    linkAuthor,
+    loadAuthorIndexes,
+    visibleTo,
+    type AuthorLinks,
+} from '../publishing/author-links.js';
+import type { Build, BuildSource } from '../publishing/build.js';
+import { openBuild } from '../publishing/open-build.js';
 import { getBuildSource } from '../publishing/publish.js';
 import { replaceText } from '../storage/streams.js';
 import { isRestricted } from '../targets.js';
@@ -13,7 +20,7 @@ import { createLinkToken, type LinkType } from './links.js';
 import type { Resource } from './resources.js';
 import { findRevision } from './revisions.js';
 
-async function openBuild(
+async function openPreview(
     ctx: ServiceContext,
     revisionId: RevisionId
 ): Promise<Build> {
@@ -23,10 +30,29 @@ async function openBuild(
     if (!source) {
         throw new PublisherError({ code: 'not_publishable' });
     }
-    return new Build(ctx.staging, source, ctx.codeHashes, {
+    return openBuild(source, {
+        staging: ctx.staging,
+        codeHashes: ctx.codeHashes,
+        links: await loadPreviewLinks(ctx, resource, source),
         pathPrefix: `/preview/${revisionId}`,
         origin: ctx.publisherUrl,
     });
+}
+
+/** Shows an author as they would be in the free API, or in the private one if they are only for that. */
+async function loadPreviewLinks(
+    ctx: ServiceContext,
+    { targets, groupId }: Resource,
+    source: BuildSource
+): Promise<AuthorLinks | null> {
+    if (source.kind !== 'author') {
+        return null;
+    }
+    const target = targets.includes('free') ? 'free' : 'private';
+    const { url = '' } = ctx.targets.find((t) => t.target === target) ?? {};
+    const others = await loadAuthorIndexes(ctx.db, url);
+    // The group mustn't learn here what others have in the private API.
+    return linkAuthor(source.id, source.index, visibleTo(groupId, others));
 }
 
 /**
@@ -39,7 +65,7 @@ export async function readPreview(
     /** Starts with `/preview/{revision}/api/`. */
     path: string
 ): Promise<string | ReadableStream<Uint8Array>> {
-    const file = await (await openBuild(ctx, revisionId)).readFile(path);
+    const file = await (await openPreview(ctx, revisionId)).readFile(path);
     if (file === null) {
         throw new PublisherError({ code: 'not_found', what: 'file' });
     }
@@ -60,7 +86,7 @@ export async function readPreviewRecording(
     path: string,
     rangeHeader: string | undefined
 ): Promise<PreviewRecording> {
-    const build = await openBuild(ctx, revisionId);
+    const build = await openPreview(ctx, revisionId);
     const recording = await build.findRecording(path);
     if (!recording) {
         throw new PublisherError({ code: 'not_found', what: 'file' });
@@ -110,26 +136,31 @@ const SEED_BIBLE_URL = 'https://seedbible.org/';
 export async function createPreviewLink(
     ctx: ServiceContext,
     revisionId: RevisionId
-): Promise<{ booksUrl: string; seedBibleUrl: string; expiresAt: Date }> {
+): Promise<{
+    booksUrl: string;
+    /** Null for authors, because Seed Bible only shows translations. */
+    seedBibleUrl: string | null;
+    expiresAt: Date;
+}> {
     const { revision, resource } = await findRevision(ctx.db, revisionId);
     assertShareable(resource);
-    const folder = folderOf(resource.kind, resource.id);
+    const index = indexOf(resource.kind, resource.id);
     const read = async (path: string) =>
         await new Response(
-            await readPreview(
-                ctx,
-                revisionId,
-                `/preview/${revisionId}${folder}${path}`
-            )
+            await readPreview(ctx, revisionId, `/preview/${revisionId}${path}`)
         ).text();
-    const { books } = JSON.parse(
-        await read('books.json')
-    ) as ApiTranslationBooks;
-    const [first] = books;
-    const chapter = first?.firstChapterNumber ?? 1;
-    if (first) {
-        // Makes the files now, because Seed Bible only waits a few seconds for them.
-        await read(`${first.id}/${chapter}.json`);
+    const list = await read(index);
+    let place: { book: string; chapter: number } | null = null;
+    if (resource.kind === 'translation') {
+        const { books } = JSON.parse(list) as ApiTranslationBooks;
+        const [first] = books;
+        if (first) {
+            place = { book: first.id, chapter: first.firstChapterNumber };
+            // Makes the files now, because Seed Bible only waits a few seconds for them.
+            await read(
+                `${folderOf(resource.kind, resource.id)}${place.book}/${place.chapter}.json`
+            );
+        }
     }
     const { token, expiresAt } = await mutate(ctx, async () => ({
         result: await createLinkToken(ctx, PREVIEW_LINK, { revisionId }),
@@ -140,13 +171,16 @@ export async function createPreviewLink(
             details: { revisionId, number: revision.number },
         },
     }));
-    const booksUrl = `${ctx.publisherUrl}/preview/${token}${folder}books.json`;
+    const booksUrl = `${ctx.publisherUrl}/preview/${token}${index}`;
+    if (resource.kind !== 'translation') {
+        return { booksUrl, seedBibleUrl: null, expiresAt };
+    }
     const seedBibleUrl = new URL(SEED_BIBLE_URL);
     // It takes the address of an API instead of the ID of a translation.
     seedBibleUrl.searchParams.set('translation', booksUrl);
-    if (first) {
-        seedBibleUrl.searchParams.set('book', first.id);
-        seedBibleUrl.searchParams.set('chapter', String(chapter));
+    if (place) {
+        seedBibleUrl.searchParams.set('book', place.book);
+        seedBibleUrl.searchParams.set('chapter', String(place.chapter));
     }
     return { booksUrl, seedBibleUrl: seedBibleUrl.href, expiresAt };
 }

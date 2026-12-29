@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { api, client, queryClient, type Schemas } from '../api/client.js';
 import { unwrap } from '../api/errors.js';
-import { ButtonLink } from '../components/action.js';
+import { ButtonLink, Buttons } from '../components/action.js';
 import { checkOnSubmit, useAppForm } from '../components/form.js';
 import {
     Badge,
@@ -120,13 +120,7 @@ export function ResourcesPage({ search }: { search: ResourceSearch }) {
         <>
             <PageHeading
                 title="Translations"
-                actions={
-                    me.groups.length > 0 && (
-                        <ButtonLink look="main" to="/resources/new">
-                            New translation
-                        </ButtonLink>
-                    )
-                }
+                actions={me.groups.length > 0 && <NewResourceLinks />}
             />
             <form.AppForm>
                 <form.Form label="Search" inline>
@@ -203,12 +197,34 @@ export function withoutUndefined<T extends object>(
     ) as { [K in keyof T]: Exclude<T[K], undefined> };
 }
 
+/** What people can make here. */
+export type NewKind = 'translation' | 'author';
+
+export function NewResourceLinks({ group }: { group?: string }) {
+    const search = group === undefined ? {} : { group };
+    return (
+        <Buttons>
+            <ButtonLink look="main" to="/resources/new" search={search}>
+                New translation
+            </ButtonLink>
+            <ButtonLink
+                to="/resources/new"
+                search={{ ...search, kind: 'author' }}
+            >
+                New author
+            </ButtonLink>
+        </Buttons>
+    );
+}
+
 export function NewResourcePage({
+    kind,
     group,
     id,
     source,
     available,
 }: {
+    kind: NewKind;
     group: string | undefined;
     id: string | undefined;
     /** Where it comes from. Then nobody has to upload anything. */
@@ -242,7 +258,7 @@ export function NewResourcePage({
                 const resource = unwrap(
                     await client.POST('/v1/resources', {
                         body: {
-                            kind: 'translation',
+                            kind,
                             id: id.trim(),
                             groupId,
                             targets: targets,
@@ -283,14 +299,22 @@ export function NewResourcePage({
     });
     return (
         <>
-            <PageHeading title="New translation">
+            <PageHeading title={`New ${kind}`}>
                 <Link to="/">Groups</Link>
             </PageHeading>
             <Notice>
                 <p>
                     Everything in the Free Use Bible API can be used by anyone.
-                    Only add translations that you are allowed to publish.
+                    Only add {kind === 'author' ? 'texts' : 'translations'} that
+                    you are allowed to publish.
                 </p>
+                {kind === 'author' && (
+                    <p>
+                        An author is a person or a group with texts that don’t
+                        follow the books of the Bible, such as sermons and
+                        essays.
+                    </p>
+                )}
                 {source && (
                     <p>
                         It is downloaded from {PROVIDER_NAMES[source.provider]}{' '}
@@ -308,7 +332,7 @@ export function NewResourcePage({
                                     {(field) => (
                                         <field.TextField
                                             label="ID"
-                                            hint="It becomes part of the address in the API, and can’t be changed after publishing. Use the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”."
+                                            hint={`It becomes part of the address in the API, and can’t be changed after publishing. Use ${kind === 'author' ? 'the name of the author, such as “charles-spurgeon”' : 'the three-letter code of the language, an underscore, and a short name, such as “eng_kjv”'}.`}
                                         />
                                     )}
                                 </form.AppField>
@@ -348,7 +372,7 @@ export function NewResourcePage({
                                 )}
                                 <ErrorNotice error={error} />
                                 <form.SubmitButton>
-                                    Create translation
+                                    Create {kind}
                                 </form.SubmitButton>
                             </form.Form>
                         </form.AppForm>

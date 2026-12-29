@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod';
 import {
     apocryphaBooks,
     bookChapterCountMap,
@@ -6,10 +7,12 @@ import {
     LicenseSchema,
     type License,
 } from '@helloao/tools/generation/common-types.js';
+import { AuthorTextSourceSchema } from '@helloao/tools/generation/texts.js';
 import {
     COMMON_LICENSES,
     TranslationMetadataSchema,
 } from '../imports/metadata-schema.js';
+import { AUTHOR_PATH, TEXT_METADATA } from '../imports/text-paths.js';
 import { LIMITS, UPLOAD_LIFETIME_DAYS } from '../limits.js';
 import { toCompactJson } from './tool.js';
 
@@ -77,6 +80,8 @@ Warnings don't stop it. They say what may be wrong, such as missing chapters or 
 
 const AUDIO = `# Audio
 
+This is about translations. For authors, see the guide "texts".
+
 A translation can have recordings of its chapters by any number of readers, and timings that say when each verse starts. They are files of a revision, like the text:
 
 | Path | What it is |
@@ -126,6 +131,35 @@ And this for many of them:
 Never make up timings. The report has a warning if a chapter has another number of verses, which often means that the timings belong to another translation. After the text changes, timings and recordings may no longer fit, so tell the user.
 
 Timings also work for a reader that the translation has already in the API, without uploading the recordings.
+`;
+
+const TEXTS = `# Authors and their texts
+
+The API also has other texts than the Bible, such as sermons, letters and books. They belong to an author, which is a resource of the kind "author" with an ID such as "charles-spurgeon". A revision has the author and all of their texts:
+
+| Path | What it is |
+| --- | --- |
+| \`${AUTHOR_PATH}\` | Required. \`{ "name": "Charles Spurgeon" }\`, and maybe \`website\`, \`description\` and \`imageUrl\` |
+| \`{text}/${TEXT_METADATA}\` | What the text is. Its schema is below |
+| \`{text}/{part}.txt\` | The plain text of a part, such as \`all-of-grace/1.txt\`. An empty line starts a new paragraph |
+| \`{text}/{part}.{audio}.mp3\` | A recording of a part |
+| \`{text}/{part}.{audio}.timings.json\` | When each word is spoken: \`{ "words": [{ "text": "In", "start": 0.2, "end": 0.4 }] }\` |
+
+- IDs have small letters, digits, \`-\` and \`_\`. They are in the links of the API, so choose them with the user.
+- Parts are numbered from 1 without gaps, such as the chapters of a book. A short text has only part 1. Each part needs text or audio.
+- Without \`authors\`, a text is by the author that it belongs to. Everyone who is credited has to be an author in the same API. For someone without own texts, an ${AUTHOR_PATH} is enough.
+- \`translationOf\` leads from a translation to the original, which needs another language and as many parts. The original gets a link back.
+- An uploaded recording doesn't have to be in \`audio\`. That is for recordings on other websites, and for details.
+- \`licenseUrl\` is required, as for translations (see the guide "licenses"). Never guess it, or who has written something.
+- In reports and diffs, a text is a book, its parts are chapters, and its paragraphs are verses.
+
+When an author is published, others that link to them are updated by themselves.
+
+## The schema of ${TEXT_METADATA}
+
+\`\`\`json
+${JSON.stringify(toCompactJson(AuthorTextSourceSchema as unknown as ZodType, 'input'), null, 2)}
+\`\`\`
 `;
 
 const LICENSE_FIELDS = Object.keys(LicenseSchema.shape) as (keyof License)[];
@@ -197,6 +231,12 @@ export const GUIDES = {
         description: 'How to add recordings and timings of the verses',
         mimeType: 'text/markdown',
         text: () => AUDIO,
+    },
+    texts: {
+        title: 'Authors and their texts',
+        description: 'Which files an author has, for sermons, books and so on',
+        mimeType: 'text/markdown',
+        text: () => TEXTS,
     },
     'book-ids': {
         title: 'Book IDs',

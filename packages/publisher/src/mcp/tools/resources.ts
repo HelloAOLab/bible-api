@@ -105,7 +105,7 @@ export const resourceTools = [
         name: 'create_resource',
         title: 'Create a resource',
         description:
-            'Create a draft in a group. The ID is what people use in the public API, so choose it with the user. It can\'t be changed after the first publish. Ask the user which APIs it is for: `targets` is ["free", "private"] if everyone may use it, and ["private"] if it can\'t be redistributed. Only translations can have revisions so far.',
+            'Create a draft in a group. The ID is what people use in the public API, so choose it with the user. It can\'t be changed after the first publish. Ask the user which APIs it is for: `targets` is ["free", "private"] if everyone may use it, and ["private"] if it can\'t be redistributed. Only translations and authors can have revisions.',
         kind: 'write',
         operations: ['createResource'],
         input: CreateResourceSchema,

@@ -30,20 +30,13 @@ export const proposalTools = [
     defineTool({
         name: 'propose_audio',
         title: 'Propose audio',
-        description:
-            'Offer recordings for a translation of any group. Then get_proposal_upload_urls and submit_proposal. See the guide "audio".',
+        description: 'Offer recordings to any group. See the guide "audio".',
         kind: 'write',
         operations: ['createProposal'],
-        input: CreateProposalSchema.extend({ id: resourceKey.id }),
+        input: CreateProposalSchema.extend(resourceKey),
         output: ProposalSchema,
-        run: async (service, { message, id }) =>
-            toJson(
-                await createProposal(
-                    service,
-                    { kind: 'translation', id },
-                    { message }
-                )
-            ),
+        run: async (service, { message, ...key }) =>
+            toJson(await createProposal(service, key, { message })),
     }),
     defineTool({
         name: 'get_proposal_upload_urls',

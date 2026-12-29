@@ -13,8 +13,8 @@ import {
     Section,
     VersionNote,
 } from '../components/page.js';
-import { DataTable } from '../components/table.js';
-import { BOOK_COLUMNS, describe, FieldChanges } from '../components/diff.js';
+import { capitalize, WORDS, type Words } from '../lib/words.js';
+import { BookTable, describe, FieldChanges } from '../components/diff.js';
 import {
     needsPublish,
     publishability,
@@ -99,7 +99,7 @@ function Publish({
                 <Notice tone="good">This version is in the API now.</Notice>
             ) : publishability(revision) ? (
                 <>
-                    <Changes revisionId={revisionId} />
+                    <Changes revisionId={revisionId} kind={kind} />
                     <ConfirmButton
                         look="main"
                         label={label}
@@ -143,7 +143,11 @@ function Publish({
     );
 }
 
-function Changes({ revisionId }: { revisionId: string }) {
+function Changes({
+    revisionId,
+    kind,
+}: Pick<Schemas['Revision'], 'kind'> & { revisionId: string }) {
+    const words = WORDS[kind];
     const query = api.useQuery('get', '/v1/revisions/{revisionId}/diff', {
         params: { path: { revisionId } },
     });
@@ -151,7 +155,7 @@ function Changes({ revisionId }: { revisionId: string }) {
         <Loaded query={query}>
             {(diff) => (
                 <Section title="What changes">
-                    <p>{summarize(diff)}</p>
+                    <p>{summarize(diff, words)}</p>
                     {diff.comparedWith === 'live_revision' && (
                         <>
                             {diff.metadata.length > 0 && (
@@ -162,13 +166,8 @@ function Changes({ revisionId }: { revisionId: string }) {
                             )}
                             {diff.books.length > 0 && (
                                 <>
-                                    <h3>Books</h3>
-                                    <DataTable
-                                        caption="Books that change"
-                                        columns={BOOK_COLUMNS}
-                                        data={diff.books}
-                                        empty=""
-                                    />
+                                    <h3>{capitalize(words.book)}s</h3>
+                                    <BookTable kind={kind} books={diff.books} />
                                 </>
                             )}
                             {diff.changedVerses.length > 0 && (
@@ -176,8 +175,8 @@ function Changes({ revisionId }: { revisionId: string }) {
                                     <summary className="font-medium">
                                         {diff.changedVerses.length <
                                         diff.verses.changed
-                                            ? 'The first verses that change'
-                                            : 'The verses that change'}
+                                            ? `The first ${words.verse}s that change`
+                                            : `The ${words.verse}s that change`}
                                     </summary>
                                     <p className="mt-2">
                                         {diff.changedVerses.join(', ')}
@@ -203,15 +202,18 @@ function Changes({ revisionId }: { revisionId: string }) {
     );
 }
 
-function summarize({ comparedWith, verses, metadata }: Diff): string {
+function summarize(
+    { comparedWith, verses, metadata }: Diff,
+    { verse }: Words
+): string {
     switch (comparedWith) {
         case 'nothing':
-            return `It isn’t in the API yet. ${count(verses.added, 'verse')} are added.`;
+            return `It isn’t in the API yet. ${count(verses.added, verse)} are added.`;
         case 'unknown':
             return 'AO Lab’s tools published what is in the API now, so it can’t be compared. All of it is replaced.';
         case 'previous_revision':
         case 'live_revision': {
-            const text = describe(verses, 'verse');
+            const text = describe(verses, verse);
             return text
                 ? `Compared to what is in the API now: ${text}.`
                 : metadata.length > 0

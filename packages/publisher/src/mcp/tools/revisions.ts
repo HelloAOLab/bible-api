@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import { folderOf, indexOf } from '../../api-paths.js';
 import {
     CreateRevisionSchema,
     CreateUploadUrlsSchema,
@@ -230,7 +231,7 @@ export const revisionTools = [
         name: 'get_preview',
         title: 'Preview a file',
         description:
-            'Get a file of the public API as it will be once the revision is published. Look at "books.json" and a few chapters, such as "GEN/1.json", before you publish.',
+            'Get a file of the API as it will be. Before publishing, look at "books.json" and a few, such as "GEN/1.json".',
         kind: 'read',
         operations: [],
         input: z.object({
@@ -238,12 +239,15 @@ export const revisionTools = [
             path: z
                 .string()
                 .max(200)
-                .default('books.json')
-                .describe('Without the ID of the translation'),
+                .optional()
+                .describe('Without the ID. "texts.json" for authors'),
         }),
         output: z.object({ path: z.string(), content: z.unknown() }),
-        run: async (service, { revisionId, path }) => {
+        run: async (service, { revisionId, path: input }) => {
             const { resource } = await findRevision(service.db, revisionId);
+            const { kind, id } = resource;
+            const path =
+                input ?? indexOf(kind, id).slice(folderOf(kind, id).length);
             authorizeFor(service.principal, 'resource.read_draft', resource);
             if (isRecording(path)) {
                 throw new PublisherError({
@@ -260,7 +264,7 @@ export const revisionTools = [
             const file = await readPreview(
                 service,
                 revisionId,
-                `/preview/${revisionId}/api/${resource.id}/${path}`
+                `/preview/${revisionId}${folderOf(kind, id)}${path}`
             );
             // The files with the whole translation can be larger. Nobody can read that much.
             const stream =
@@ -290,7 +294,7 @@ export const revisionTools = [
         name: 'diff_revision',
         title: 'Compare a revision',
         description:
-            'Get what publishing a revision would change in the public API: the metadata, books, and how many chapters and verses. With `against: "previous"`, get what is different from the version before it instead. The revision has to be ready.',
+            'Get what publishing a revision would change: the metadata, books, and how many chapters and verses. Or what is different from the version before it, with `against: "previous"`. The revision has to be ready.',
         kind: 'read',
         operations: ['diffRevision'],
         input: z.object({ ...revisionKey, against: DiffAgainstSchema }),
@@ -302,7 +306,7 @@ export const revisionTools = [
         name: 'diff_revision_book',
         title: 'Compare a book',
         description:
-            'Get every difference in one book of a revision, with the text before and after: verses, headings, subtitles, footnotes, formatting and audio. Use diff_revision first, to know which books change. Pass a `chapter` if there are many differences.',
+            'Get every difference in one book of a revision, with the text before and after. Use diff_revision first, to know which books change. Pass a `chapter` if there are many differences.',
         kind: 'read',
         operations: ['diffRevisionBook'],
         input: z.object({

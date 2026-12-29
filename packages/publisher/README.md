@@ -3,7 +3,7 @@
 The self-service publishing service for the Free Use Bible API. It runs on Cloudflare Workers, with Supabase for sign-in and the database.
 The design is in [`openspec/changes/add-publishing-service`](../../openspec/changes/add-publishing-service/design.md).
 
-It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Commentaries and datasets can't be uploaded yet.
+It's being built in phases. Phase 1 is the control plane: users, groups, invites, tokens, resources and the audit log. Phase 2 is the source repository: members upload the files of a translation, which are stored for good and checked. Phase 3 is publishing: previews, approvals, rollback, and sharing a bucket with the CLI. Phase 4 is the MCP server, which lets an agent do all of this. Phase 5 is the dashboard, for doing it in a browser. Translations and the texts of authors can be uploaded. Commentaries and datasets can't yet.
 
 ## Layout
 
@@ -55,6 +55,22 @@ A translation can have recordings of its chapters by any number of readers, and 
 - The zip of a version leaves the recordings out. Each one can be downloaded.
 
 Anyone who can see a translation can also propose audio for it, without being in its group (`/v1/resources/{kind}/{id}/proposals`, `/v1/proposals`). The files stay in the staging bucket, away from the sources, until the group accepts or rejects the proposal. Accepting adds them to the newest version that was checked without errors, which makes an ordinary revision that has to be published like any other. A person can have 3 proposals waiting, with 5 GB each. Undecided ones expire after 60 days, because the lifecycle rule of the staging bucket deletes their files then. If you change the days of that rule, change `UPLOAD_LIFETIME_DAYS` too.
+
+### Texts of authors
+
+A resource of the kind `author` has all texts of one author (`/api/t/{id}/`). Its files are the ones that the CLI's `import-texts` reads, and recordings:
+
+| Path                                 | What it is                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------- |
+| `author.json`                        | The name of the author, and a description, a website and a picture     |
+| `{text}/text.json`                   | The title, the language, the license and so on. The CLI has its schema |
+| `{text}/{part}.txt`                  | The plain text of a part, such as `on-prayer/1.txt`                    |
+| `{text}/{part}.{audio}.mp3`          | A recording of it, such as `on-prayer/1.original.mp3`                  |
+| `{text}/{part}.{audio}.timings.json` | When its words are spoken                                              |
+
+Everything else works as it does for a translation. In the API of the publisher, a text is a `book`, a part is a `chapter` and a paragraph is a `verse`.
+
+The files of an author also have what others say about them: the names of credited authors, the translations of a text, and the texts that credit the author. So when an author is published or taken out, a job of the type `refresh` publishes the others that this changes again, without making a new version. It can't be published before the authors that it credits and the originals of its translations are in the same API (`author_links`), and only an admin can take out an author who is credited by others (`author_credited`).
 
 ## Publishing a translation
 

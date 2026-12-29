@@ -286,7 +286,7 @@ describe('proposing audio', () => {
         const { groupId, editor } = await createTestGroup();
         const cases = [
             [{ kind: 'commentary' }, 'unsupported_kind'],
-            [{ kind: 'author' }, 'unsupported_kind'],
+            [{ kind: 'dataset' }, 'unsupported_kind'],
             [{ origin: 'cli' }, 'cli_managed'],
         ] as const;
         for (const [values, code] of cases) {

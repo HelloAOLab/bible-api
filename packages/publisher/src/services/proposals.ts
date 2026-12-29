@@ -23,10 +23,15 @@ import {
     sourceVersions,
     type ProposalState,
     type ProposalSummary,
+    type ResourceKind,
 } from '../db/schema.js';
 import { PublisherError } from '../errors.js';
 import type { ProposalId, UserId } from '../ids.js';
-import { findExceededLimit, parseAudioPath } from '../imports/audio-paths.js';
+import {
+    audioPathsOf,
+    findExceededLimit,
+    parseAudioPlace,
+} from '../imports/audio-paths.js';
 import { parseFilePath } from '../imports/paths.js';
 import { LIMITS } from '../limits.js';
 import { authorize, authorizeFor, can, readableGroups } from '../policy.js';
@@ -53,6 +58,7 @@ import {
     type ResourceKey,
 } from './resources.js';
 import {
+    canUpload,
     insertRevision,
     queueRevision,
     readInlineFile,
@@ -262,7 +268,7 @@ async function countReplaced(
     return row?.files ?? 0;
 }
 
-/** Starts a proposal, for a translation that the principal can see. */
+/** Starts a proposal, for something that the principal can see. */
 export async function createProposal(
     ctx: ServiceContext,
     key: ResourceKey,
@@ -271,7 +277,7 @@ export async function createProposal(
     authorize(ctx.principal, 'proposal.create');
     const resource = await getResource(ctx, key);
     assertNotDeleted(resource);
-    if (key.kind !== 'translation') {
+    if (!canUpload(key.kind)) {
         throw new PublisherError({ code: 'unsupported_kind', kind: key.kind });
     }
     if (resource.origin === 'cli') {
@@ -395,12 +401,12 @@ async function lockProposal(
     return proposal;
 }
 
-function assertAudio(path: string) {
-    if (!parseAudioPath(path)) {
+function assertAudio(kind: ResourceKind, path: string) {
+    if (!parseAudioPlace(kind, path)) {
         throw new PublisherError({
             code: 'invalid_path',
             path,
-            reason: 'a proposal can only have "audio/{reader}/{book}/{chapter}.mp3" and "audio/{reader}/{book}/{chapter}.audioTimings.json"',
+            reason: `a proposal can only have ${audioPathsOf(kind)}`,
         });
     }
 }
@@ -466,8 +472,8 @@ export async function putProposalFile(
     body: ReadableStream<Uint8Array> | null
 ): Promise<RevisionFile> {
     const path = parseFilePath(inputPath);
-    assertAudio(path);
-    await assertOpen(ctx, proposalId);
+    const { proposal } = await assertOpen(ctx, proposalId);
+    assertAudio(proposal.kind, path);
     const bytes = await readInlineFile(body);
     const file = { path, size: bytes.byteLength };
     const uploadKey = newUploadKey(proposalId);
@@ -486,10 +492,10 @@ export async function createProposalUploadUrls(
     input: readonly RevisionFile[]
 ): Promise<{ uploads: UploadUrl[]; expiresAt: Date }> {
     const files = toUploads(proposalId, input);
+    const { proposal } = await assertOpen(ctx, proposalId);
     files.forEach(({ path }) => {
-        assertAudio(path);
+        assertAudio(proposal.kind, path);
     });
-    await assertOpen(ctx, proposalId);
     const urls = await signUploads(ctx, files);
     await addFiles(ctx, proposalId, files);
     return urls;
@@ -570,10 +576,13 @@ async function assertUploaded(
     }
 }
 
-function summarize(files: readonly RevisionFile[]): ProposalSummary {
+function summarize(
+    kind: ResourceKind,
+    files: readonly RevisionFile[]
+): ProposalSummary {
     const readers = new Map<string, ProposalSummary['readers'][number]>();
     for (const { path } of files) {
-        const at = parseAudioPath(path);
+        const at = parseAudioPlace(kind, path);
         if (at) {
             const reader = readers.get(at.reader) ?? {
                 reader: at.reader,
@@ -602,7 +611,7 @@ export async function submitProposal(
                 throw new PublisherError({ code: 'no_files' });
             }
             await assertUploaded(ctx, proposalId, files);
-            const summary = summarize(files);
+            const summary = summarize(resource.kind, files);
             await tx
                 .update(proposals)
                 .set({ state: 'submitted', submittedAt: new Date(), summary })
