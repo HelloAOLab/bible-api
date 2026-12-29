@@ -156,15 +156,15 @@ describe('checking an author', () => {
             ...authorFile('A. Uthor', { website: 'javascript:alert(1)' }),
             ...textFiles('broken', ['x'], { language: 'xx' }),
             ...textFiles('gap', ['x']),
-            'gap/3.txt': encode('Three'),
+            'gap/3.txt': encode(unique('Three')),
             ...textFiles('linked', ['x'], { licenseUrl: 'ftp://example.com' }),
             ...textFiles('timed', ['One two']),
-            'timed/1.reader.timings.json': encode('{'),
+            'timed/1.reader.timings.json': encode(unique('{')),
             ...textFiles('spoken', ['One two']),
-            'spoken/1.reader.mp3': encode('not an mp3'),
+            'spoken/1.reader.mp3': encode(unique('not an mp3')),
             'Upper/1.reader.mp3': mp3(),
-            'notes.md': encode('hello'),
-            'missing/1.txt': encode('Without text.json'),
+            'notes.md': encode(unique('hello')),
+            'missing/1.txt': encode(unique('Without text.json')),
         });
         expect(revision.state).toBe('failed');
         const { errors = [], warnings } = revision.report ?? {};
