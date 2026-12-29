@@ -134,6 +134,12 @@ jobs:
 
     swift-macos:
         name: Swift SDK (macOS)
+        # GitHub has few of these runners, and cancels jobs that wait for 15
+        # minutes. The push has tested a branch of this repository already, so
+        # only pull requests from forks need another one.
+        if: >-
+            github.event_name != 'pull_request' ||
+            github.event.pull_request.head.repo.full_name != github.repository
         runs-on: macOS-latest
         defaults:
             run:
