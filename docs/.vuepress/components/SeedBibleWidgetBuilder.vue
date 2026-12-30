@@ -179,7 +179,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/0491aa4ca1c7f3012bf88607320161de5b9c5fc6/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/b754ea2d80226ac5c10a3a95335711a933b95696/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -265,7 +265,7 @@ onBeforeUnmount(() => clearTimeout(reset));
             {{
                 kind === 'html'
                     ? 'An ordinary link. It runs no script, and search engines can follow it.'
-                    : 'Can sit in a corner of the window, be dismissed, and follow the visitor’s dark mode. Search engines may not see its link.'
+                    : 'Can sit in a corner of the window, and follow the visitor’s dark mode. Search engines may not see its link.'
             }}
         </p>
 

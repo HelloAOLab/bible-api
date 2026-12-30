@@ -58,7 +58,7 @@ Add an **Open in Seed Bible** badge, card or link to your website. Choose how it
 | ---------------------------------------------- | --------------------------------- | -------------------------------------- |
 | **Runs our JavaScript on your page**           | No                                | Yes                                    |
 | **Search engines can follow the link**         | Yes                               | Not reliably                           |
-| **Can float in a corner of the window**        | No                                | Yes, and visitors can dismiss it       |
+| **Can float in a corner of the window**        | No                                | Yes, and visitors can dismiss the card |
 | **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language         |
 | **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count |
 
