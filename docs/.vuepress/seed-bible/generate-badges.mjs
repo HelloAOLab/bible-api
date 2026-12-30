@@ -46,6 +46,10 @@ const KEYS = {
     description: 'widget-description',
     addOurExtension: 'widget-add-our-extension',
     dismiss: 'widget-dismiss',
+    playlist: 'playlist-page-meta-description',
+    readingPlan: 'reading-plan-page-meta-description',
+    addFriend: 'friend-link-social-title',
+    friendDescription: 'friend-link-meta-description',
 };
 const RIGHT_TO_LEFT = new Set(['ar', 'fa', 'he', 'ps', 'ug', 'ur']);
 /** Second files for a language that has another: "iw" is "he". */

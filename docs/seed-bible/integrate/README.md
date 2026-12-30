@@ -48,21 +48,37 @@ Use three-letter book codes (`GEN`, `PSA`, `MAT`, `JHN`). Leave out `translation
 
 ## Add a badge or widget to your website
 
-Add an **Open in Seed Bible** badge, card or link to your website. Choose how it looks and what it opens, then copy the code into your page.
+Add an **Open in Seed Bible** badge, card or link to your website. Paste a link from Seed Bible or choose a passage, pick how it looks, then copy the code into your page.
 
 <SeedBibleWidgetBuilder />
 
+### What you can link to
+
+Copy a link from Seed Bible's share button, or from your browser's address bar, and paste it into the builder. It looks up what the link opens and fills in the words:
+
+| Link                  | What the card says                                                               |
+| --------------------- | -------------------------------------------------------------------------------- |
+| **A passage**         | "Read 1 Kings 10". It keeps the verses and translation in the link.              |
+| **A playlist**        | The playlist's title and description                                             |
+| **A reading plan**    | The plan's title and description                                                 |
+| **A Custom Branding** | The branding's name and description. It also works with a branding's own domain. |
+| **A friend link**     | "Add Ruth as a friend"                                                           |
+
+You can write your own heading and message instead. The words are copied into your code, so if you rename a playlist later, paste its link again and replace the code. The link itself keeps working.
+
+A friend link is public once it's on your website: anyone who sees it can send you a friend request.
+
 ### Plain HTML or script?
 
-|                                                | Plain HTML                        | Script                                 |
-| ---------------------------------------------- | --------------------------------- | -------------------------------------- |
-| **Runs our JavaScript on your page**           | No                                | Yes                                    |
-| **Search engines can follow the link**         | Yes                               | Not reliably                           |
-| **Can float in a corner of the window**        | Yes                               | Yes                                    |
-| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                |
-| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                         |
-| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language         |
-| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view           |
+|                                                | Plain HTML                        | Script                                                                                             |
+| ---------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Runs our JavaScript on your page**           | No                                | Yes                                                                                                |
+| **Search engines can follow the link**         | Yes                               | Not reliably                                                                                       |
+| **Can float in a corner of the window**        | Yes                               | Yes                                                                                                |
+| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                                                                            |
+| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                                                                                     |
+| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language                                                                     |
+| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view                                                                       |
 | **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name |
 
 If you're not sure, use plain HTML. The script is the better choice for a corner card on every page of your site, or to show your extension's own name and icon.
@@ -108,11 +124,11 @@ Add `embed=minimal` to a passage link and put it in an `<iframe>`. Visitors read
 
 ```html
 <iframe
-  src="https://seedbible.org/?book=PSA&chapter=23&embed=minimal&app.themeId=light"
-  title="Psalm 23 on Seed Bible"
-  width="100%"
-  height="600"
-  style="border: 0"
+    src="https://seedbible.org/?book=PSA&chapter=23&embed=minimal&app.themeId=light"
+    title="Psalm 23 on Seed Bible"
+    width="100%"
+    height="600"
+    style="border: 0"
 ></iframe>
 ```
 

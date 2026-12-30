@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { LinkedContent } from './seedBibleLink';
 import {
     areVerses,
     BADGES_URL,
@@ -29,6 +30,10 @@ const SPANISH: EmbedWords = {
     description: 'Una herramienta gratuita.',
     addOurExtension: 'Añade nuestra extensión a Seed Bible',
     dismiss: 'Cerrar',
+    playlist: 'Una lista de lectura de la Biblia en Seed Bible.',
+    readingPlan: 'Un plan de lectura de la Biblia en Seed Bible.',
+    addFriend: 'Agregar a {{name}} como amigo',
+    friendDescription: '{{name}} quiere ser tu amigo en {{brand}}',
     rightToLeft: false,
     badges: { folder: 'es/', openWidth: 200, addWidth: 210 },
 };
@@ -36,6 +41,8 @@ const SPANISH: EmbedWords = {
 const html = (options: Partial<HtmlOptions> = {}) =>
     buildHtml({
         passage: ROMANS_8,
+        translation: '',
+        linked: null,
         extension: null,
         heading: '',
         message: '',
@@ -51,12 +58,15 @@ const html = (options: Partial<HtmlOptions> = {}) =>
 const script = (options: Partial<ScriptOptions> = {}) =>
     buildScript({
         passage: ROMANS_8,
+        translation: '',
+        linked: null,
         extension: null,
         heading: '',
         message: '',
         layout: 'widget',
         theme: '',
         lang: '',
+        words: ENGLISH,
         animated: false,
         ...options,
     });
@@ -385,5 +395,154 @@ describe('checking what was typed', () => {
         expect(
             isExtensionComplete({ ...EXTENSION, set: 'http://example.org/s' })
         ).toBe(false);
+    });
+});
+
+describe('what a pasted link opens', () => {
+    const PLAYLIST: LinkedContent = {
+        origin: 'https://seedbible.org',
+        page: {
+            kind: 'playlist',
+            locator: 'user.playlist_1',
+            slug: 'the-romans-road',
+            lang: 'en',
+        },
+        name: 'The "Romans" Road',
+        description: 'Key verses in Romans.',
+        branding: null,
+    };
+    const FRIEND: LinkedContent = {
+        ...PLAYLIST,
+        page: { kind: 'friend', userId: 'abc' },
+        name: 'Ruth $& Boaz',
+        description: null,
+    };
+    const BRANDING: LinkedContent = {
+        ...PLAYLIST,
+        page: null,
+        name: null,
+        description: null,
+        branding: {
+            locator: 'studio.customization_1',
+            name: 'Grace Church',
+            description: 'A church in Ohio.',
+        },
+    };
+    const linkTo = (linked: LinkedContent, options = {}) => ({
+        passage: null,
+        linked,
+        ...options,
+    });
+
+    it('titles the card after a playlist, and links to its page', () => {
+        const code = html(linkTo(PLAYLIST, { layout: 'card' }));
+
+        expect(linkOf(code).href).toBe(
+            'https://seedbible.org/en/playlist/user.playlist_1/the-romans-road'
+        );
+        expect(code).toContain('>The &quot;Romans&quot; Road</a>');
+        expect(code).toContain('>Key verses in Romans.</div>');
+    });
+
+    it('opens it in the page’s language', () => {
+        const code = html(linkTo(PLAYLIST, { lang: 'es', words: SPANISH }));
+
+        expect(linkOf(code).pathname).toMatch(/^\/es\/playlist\//);
+        expect(linkOf(code).search).toBe('');
+    });
+
+    it('says what a playlist or plan is when it has no description', () => {
+        const linked: LinkedContent = {
+            ...PLAYLIST,
+            page: {
+                kind: 'readingPlan',
+                locator: 'user.plan_1',
+                slug: '',
+                lang: null,
+            },
+            description: null,
+        };
+        const code = html(linkTo(linked, { layout: 'card', words: SPANISH }));
+
+        expect(code).toContain('Un plan de lectura de la Biblia');
+        expect(linkOf(code).pathname).toBe('/en/reading-plan/user.plan_1');
+    });
+
+    it('shortens long titles and descriptions at a word', () => {
+        const linked = { ...PLAYLIST, name: 'word '.repeat(40).trim() };
+        const text = html(linkTo(linked, { layout: 'text' }));
+
+        expect(text).toMatch(/>(word )+word…<\/a>/);
+        expect(/>(.*)</.exec(text)![1].length).toBeLessThanOrEqual(60);
+    });
+
+    it('invites visitors to add a friend by name', () => {
+        const code = html(linkTo(FRIEND, { layout: 'card' }));
+
+        expect(linkOf(code).searchParams.get('addFriend')).toBe('abc');
+        expect(code).toContain('>Add Ruth $&amp; Boaz as a friend</a>');
+        expect(code).toContain(
+            'Ruth $&amp; Boaz wants to be your friend on Seed Bible'
+        );
+    });
+
+    it('opens a passage in a branding, naming both', () => {
+        const code = html({
+            linked: BRANDING,
+            layout: 'card',
+            translation: 'BSB',
+        });
+
+        expect(Object.fromEntries(linkOf(code).searchParams)).toEqual({
+            book: 'ROM',
+            chapter: '8',
+            translation: 'BSB',
+            lang: 'en',
+            customization: 'studio.customization_1',
+        });
+        expect(code).toContain('>Read Romans 8</a>');
+        expect(code).toContain('>Grace Church</div>');
+    });
+
+    it('stays on a branding’s own domain', () => {
+        const linked: LinkedContent = {
+            ...BRANDING,
+            origin: 'https://bible.grace.org',
+            branding: { ...BRANDING.branding!, locator: null },
+        };
+
+        expect(linkOf(html(linkTo(linked))).href).toBe(
+            'https://bible.grace.org/?lang=en'
+        );
+    });
+
+    it('gives the script the link and its words', () => {
+        const code = script(linkTo(PLAYLIST));
+
+        expect(code).toContain(
+            'data-link="https://seedbible.org/en/playlist/user.playlist_1/the-romans-road"'
+        );
+        expect(code).toContain('data-heading="The &quot;Romans&quot; Road"');
+        expect(code).toContain('data-message="Key verses in Romans."');
+        expect(code).not.toContain('data-passage');
+        expect(script(linkTo(PLAYLIST, { layout: 'inline' }))).not.toContain(
+            'data-heading'
+        );
+    });
+
+    it('lets the site’s own words win', () => {
+        const options = linkTo(PLAYLIST, { heading: 'Our series' });
+
+        expect(script(options)).toContain('data-heading="Our series"');
+        expect(html({ ...options, layout: 'card' })).toContain('>Our series<');
+    });
+
+    it('leaves a passage’s title to the script, in the visitor’s language', () => {
+        const code = script({ translation: 'BSB' });
+
+        expect(code).toContain(
+            'data-link="https://seedbible.org/?book=ROM&amp;chapter=8&amp;translation=BSB"'
+        );
+        expect(code).not.toContain('data-heading');
     });
 });

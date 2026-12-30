@@ -3,6 +3,8 @@
 // attributes are documented in seed-bible's docs/website-widget.md, and the
 // link's parameters in its docs/integration-reference.md.
 
+import type { LinkedContent } from './seedBibleLink';
+
 export type Colour = 'black' | 'white' | 'both';
 
 export interface Passage {
@@ -22,6 +24,10 @@ export interface Extension {
 
 interface Target {
     passage: Passage | null;
+    /** The translation's ID, or empty for the visitor's own. */
+    translation: string;
+    /** What a pasted link opens, if it's more than a passage. */
+    linked: LinkedContent | null;
     extension: Extension | null;
     /** Whether it grows from the icon, or is simply there. */
     animated: boolean;
@@ -58,9 +64,11 @@ export interface ScriptOptions extends Target {
     theme: '' | 'light' | 'dark';
     /** The language to use, or empty to match the page it's on. */
     lang: string;
+    /** The usual words, in that language or English. */
+    words: EmbedWords;
 }
 
-const SEED_BIBLE = 'https://seedbible.org/';
+export const SEED_BIBLE = 'https://seedbible.org/';
 /** Where this site serves the badges. Other sites embed them from here. */
 export const BADGES_URL = 'https://bible.helloao.org/docs/badges/';
 
@@ -158,6 +166,11 @@ export interface EmbedWords {
     description: string;
     addOurExtension: string;
     dismiss: string;
+    playlist: string;
+    readingPlan: string;
+    /** `{{name}}` is the person here, and `{{brand}}` is Seed Bible. */
+    addFriend: string;
+    friendDescription: string;
     rightToLeft: boolean;
     /** Where this language's badges are, in `BADGES_URL`. */
     badges: { folder: string; openWidth: number; addWidth: number };
@@ -182,6 +195,10 @@ export const ENGLISH: EmbedWords = {
         'Seed Bible is a free, open-source Bible reader and study tool.',
     addOurExtension: 'Add our extension to Seed Bible',
     dismiss: 'Dismiss',
+    playlist: 'A Bible reading playlist on Seed Bible.',
+    readingPlan: 'A Bible reading plan on Seed Bible.',
+    addFriend: 'Add {{name}} as a friend',
+    friendDescription: '{{name}} wants to be your friend on {{brand}}',
     rightToLeft: false,
     badges: { folder: '', openWidth: 194, addWidth: 194 },
 };
@@ -276,15 +293,94 @@ export function passageName(
 
 const withName = (phrase: string) => phrase.replace('{{name}}', 'Seed Bible');
 
+/** How long the script lets its card's words be, so both cards look alike. */
+export const MAX_HEADING_LENGTH = 60;
+export const MAX_MESSAGE_LENGTH = 140;
+
+function shorten(text: string, maxLength: number): string {
+    const characters = [...text];
+    if (characters.length <= maxLength) {
+        return text;
+    }
+    // Room for the "…", and back to the last whole word.
+    const cut = characters.slice(0, maxLength - 1).join('');
+    const lastSpace = cut.lastIndexOf(' ');
+    return `${lastSpace > 0 ? cut.slice(0, lastSpace) : cut}…`;
+}
+
+/**
+ * The words for what a pasted link opens. Null where it has none of its own,
+ * so the usual ones do.
+ */
+function linkedWords(
+    { linked, passage }: Pick<Target, 'linked' | 'passage'>,
+    words: EmbedWords
+): { heading: string | null; message: string | null } {
+    const { page, name, description, branding } = linked ?? {};
+    let heading: string | null = null;
+    let message: string | null = null;
+    if (page?.kind === 'friend') {
+        if (name) {
+            const brand = branding?.name ?? 'Seed Bible';
+            heading = words.addFriend.replace('{{name}}', () => name);
+            message = words.friendDescription.replace(
+                /{{(name|brand)}}/g,
+                (_, key) => (key === 'name' ? name : brand)
+            );
+        }
+    } else if (page) {
+        heading = name ?? null;
+        message = description ?? words[page.kind];
+    } else if (branding) {
+        // The heading is the passage's, if there is one.
+        heading = passage ? null : branding.name;
+        message = passage ? branding.name : branding.description;
+    }
+    return {
+        heading: heading && shorten(heading, MAX_HEADING_LENGTH),
+        message: message && shorten(message, MAX_MESSAGE_LENGTH),
+    };
+}
+
+/** What the card says, unless the site writes its own. */
+export function defaultCardWords(
+    options: Pick<
+        HtmlOptions,
+        'passage' | 'linked' | 'extension' | 'words' | 'bookName'
+    >
+): { heading: string; message: string } {
+    const { passage, extension, words, bookName } = options;
+    if (extension) {
+        return { heading: words.addOurExtension, message: words.description };
+    }
+    const { heading, message } = linkedWords(options, words);
+    return {
+        heading:
+            heading ??
+            (passage
+                ? passageHeading(passage, words, bookName)
+                : words.readBible),
+        message: message ?? words.description,
+    };
+}
+
 /** The words of a text link, unless the site writes its own. */
 export function defaultLinkText({
     passage,
+    linked,
     extension,
     words,
     bookName,
-}: Pick<HtmlOptions, 'passage' | 'extension' | 'words' | 'bookName'>): string {
+}: Pick<
+    HtmlOptions,
+    'passage' | 'linked' | 'extension' | 'words' | 'bookName'
+>): string {
     if (extension) {
         return words.addOurExtension;
+    }
+    const { heading } = linkedWords({ linked, passage }, words);
+    if (heading) {
+        return heading;
     }
     const name = passage && passageName(passage, bookName);
     return name
@@ -292,9 +388,34 @@ export function defaultLinkText({
         : withName(words.open);
 }
 
-function buildLink({ passage, extension, lang }: HtmlOptions): string {
-    const url = new URL(SEED_BIBLE);
+function buildLink({
+    passage,
+    translation,
+    linked,
+    extension,
+    lang,
+}: Pick<
+    HtmlOptions,
+    'passage' | 'translation' | 'linked' | 'extension' | 'lang'
+>): string {
+    const url = new URL(linked?.origin ?? SEED_BIBLE);
     const params = url.searchParams;
+    const page = linked?.page;
+    if (page?.kind === 'friend') {
+        params.set('addFriend', page.userId);
+    } else if (page) {
+        // Its own address, which has the language in it.
+        const segment = page.kind === 'playlist' ? 'playlist' : 'reading-plan';
+        url.pathname = [
+            lang || page.lang || 'en',
+            segment,
+            page.locator,
+            page.slug,
+        ]
+            .filter(Boolean)
+            .map(encodeURIComponent)
+            .join('/');
+    }
     if (passage) {
         params.set('book', passage.book);
         params.set('chapter', String(passage.chapter));
@@ -302,10 +423,16 @@ function buildLink({ passage, extension, lang }: HtmlOptions): string {
         if (verses) {
             params.set('verse', verses);
         }
+        if (translation.trim()) {
+            params.set('translation', translation.trim());
+        }
     }
     // The front page is in English anyway.
-    if (lang && (passage || lang !== 'en')) {
+    if (lang && url.pathname === '/' && (passage || linked || lang !== 'en')) {
         params.set('lang', lang);
+    }
+    if (linked?.branding?.locator) {
+        params.set('customization', linked.branding.locator);
     }
     if (extension) {
         const id = extension.id.trim();
@@ -350,7 +477,7 @@ const SLIM_BAR = `@media (max-width: 600px) {
   .seed-bible-card[open] { display: flex; align-items: center }
   .seed-bible-top { flex: 1; align-items: center; min-width: 0; padding: 10px 12px !important }
   .seed-bible-top img { width: 36px !important; height: 36px !important }
-  .seed-bible-top a { display: block; font-size: 14px !important }
+  .seed-bible-top a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px !important }
   .seed-bible-message, .seed-bible-mark, .seed-bible-arrow { display: none !important }
   .seed-bible-bar { flex: none; min-height: 44px; box-sizing: border-box; padding: 4px 14px !important; border-radius: 10px !important }
   .seed-bible-name { font-size: 14px !important }
@@ -376,21 +503,16 @@ const CORNER =
 
 /** The script's card, in plain HTML with its styles inline. */
 function buildCard(options: HtmlOptions, href: string): string {
-    const { passage, extension, words, animated } = options;
+    const { extension, words, animated } = options;
     const inCorner = options.layout === 'corner-card';
     // A white badge is for a dark page, so its card is dark too.
     const isDark = options.colour === 'white';
     const [background, text, muted, border, bar, barText] = isDark
         ? ['#1b1b1b', '#f4f4f4', '#bdbdbd', '#3f3f3f', '#ffffff', '#111111']
         : ['#ffffff', '#161616', '#575757', '#dadada', '#0b0b0b', '#ffffff'];
-    const heading =
-        options.heading.trim() ||
-        (extension
-            ? words.addOurExtension
-            : passage
-              ? passageHeading(passage, words, options.bookName)
-              : words.readBible);
-    const message = options.message.trim() || words.description;
+    const usual = defaultCardWords(options);
+    const heading = options.heading.trim() || usual.heading;
+    const message = options.message.trim() || usual.message;
     const named = (name: string) =>
         animated || inCorner ? ` class="seed-bible-${name}"` : '';
     // The words go above the name or below it, wherever the language does.
@@ -494,7 +616,9 @@ export function buildHtml(options: HtmlOptions): string {
               : extension
                 ? { file: folder + BADGES.add, width: addWidth, height: 64 }
                 : { file: folder + BADGES.open, width: openWidth, height: 64 };
-    const name = passage && passageName(passage, options.bookName);
+    const name =
+        linkedWords(options, words).heading ??
+        (passage && passageName(passage, options.bookName));
     // Search engines read this as the link's words. It starts with the
     // badge's own, so people who use their voice to click can say those.
     const alt = extension
@@ -541,13 +665,24 @@ export function buildHtml(options: HtmlOptions): string {
 
 /** The `<script>` tag for Seed Bible's `widget.js`. */
 export function buildScript(options: ScriptOptions): string {
-    const { passage, extension, layout, theme } = options;
+    const { passage, linked, extension, layout, theme } = options;
     const isCard = layout === 'widget';
+    const needsLink =
+        linked !== null || (passage && options.translation.trim());
+    // The script only knows the words for a passage. With an extension, the
+    // card is about that.
+    const { heading, message } = extension
+        ? { heading: null, message: null }
+        : linkedWords(options, options.words);
     const attributes: [name: string, value: string | false | undefined][] = [
         ['src', `${SEED_BIBLE}widget.js`],
         [
+            'data-link',
+            needsLink ? buildLink({ ...options, extension: null }) : undefined,
+        ],
+        [
             'data-passage',
-            passage
+            passage && !needsLink
                 ? [
                       passage.book,
                       passage.chapter,
@@ -560,8 +695,8 @@ export function buildScript(options: ScriptOptions): string {
         ['data-extension-set', extension?.set.trim()],
         ['data-extension-id', extension?.id.trim()],
         ['data-state', extension?.state],
-        ['data-heading', isCard && options.heading.trim()],
-        ['data-message', isCard && options.message.trim()],
+        ['data-heading', isCard && (options.heading.trim() || heading || '')],
+        ['data-message', isCard && (options.message.trim() || message || '')],
         ['data-layout', !isCard && layout],
         ['data-animate', options.animated && 'true'],
         ['data-theme', theme],

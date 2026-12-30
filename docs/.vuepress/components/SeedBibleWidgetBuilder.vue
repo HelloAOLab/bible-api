@@ -8,14 +8,24 @@ import {
     buildHtml,
     buildScript,
     DEFAULT_BIBLES,
+    defaultCardWords,
     defaultLinkText,
     ENGLISH,
     isExtensionComplete,
+    SEED_BIBLE,
+    MAX_HEADING_LENGTH,
+    MAX_MESSAGE_LENGTH,
     type Colour,
     type EmbedLanguage,
     type HtmlOptions,
     type ScriptOptions,
 } from '../seedBibleEmbed';
+import {
+    LinkProblem,
+    lookUpLink,
+    parseSeedBibleLink,
+    type LinkedContent,
+} from '../seedBibleLink';
 // Written by ../seed-bible/generate-badges.mjs before each build.
 import embedLanguages from '../seed-bible/embed-languages.json';
 
@@ -33,6 +43,7 @@ const theme = ref<ScriptOptions['theme']>('');
 const book = ref('');
 const chapter = ref(1);
 const verses = ref('');
+const translation = ref('');
 const lang = ref('en');
 /** The script's language, or empty to match the page it's on. */
 const scriptLang = ref('');
@@ -63,7 +74,108 @@ const SCRIPT_LAYOUTS: [ScriptOptions['layout'], string][] = [
 const chapters = computed(
     () => BOOKS.find(({ id }) => id === book.value)?.chapters ?? 0
 );
-watch(book, () => (chapter.value = 1));
+
+const pastedLink = ref('');
+/** What the pasted link opens, if it's more than a passage. */
+const linked = ref<LinkedContent | null>(null);
+const isLookingUp = ref(false);
+const linkProblem = ref('');
+/** Whether the link works but its title couldn't be found. */
+const isMissingWords = ref(false);
+const isPassageLink = ref(false);
+let lookUps = 0;
+let typing: ReturnType<typeof setTimeout> | undefined;
+watch(pastedLink, (text) => {
+    clearTimeout(typing);
+    lookUps++;
+    linked.value = null;
+    linkProblem.value = '';
+    isMissingWords.value = false;
+    isPassageLink.value = false;
+    isLookingUp.value = text.trim() !== '';
+    if (isLookingUp.value) {
+        typing = setTimeout(() => readLink(text), 300);
+    }
+});
+onBeforeUnmount(() => clearTimeout(typing));
+
+async function readLink(text: string) {
+    const lookUp = ++lookUps;
+    const link = parseSeedBibleLink(text);
+    if (!link) {
+        isLookingUp.value = false;
+        linkProblem.value =
+            'That link doesn’t open a passage, playlist, reading plan, Custom Branding or friend invitation.';
+        return;
+    }
+    let content: LinkedContent | null = null;
+    let problem = '';
+    let isMissing = false;
+    try {
+        content = await lookUpLink(link);
+    } catch (error) {
+        if (error instanceof LinkProblem) {
+            problem = error.message;
+        } else if (link.origin !== new URL(SEED_BIBLE).origin) {
+            problem =
+                'We couldn’t check that link just now. Check your connection and paste it again.';
+        } else {
+            isMissing = true;
+            content = {
+                origin: link.origin,
+                page: link.page,
+                name: null,
+                description: null,
+                branding: link.branding
+                    ? { locator: link.branding, name: null, description: null }
+                    : null,
+            };
+        }
+    }
+    // Another link was pasted meanwhile.
+    if (lookUp !== lookUps) {
+        return;
+    }
+    isLookingUp.value = false;
+    linkProblem.value = problem;
+    isMissingWords.value = isMissing;
+    if (problem) {
+        return;
+    }
+    linked.value = content;
+    isPassageLink.value = !content;
+    book.value = link.passage?.book ?? '';
+    chapter.value = link.passage?.chapter ?? 1;
+    verses.value = link.passage?.verses ?? '';
+    translation.value = link.translation;
+    if (LANGUAGES.some(({ id }) => id === link.lang)) {
+        lang.value = link.lang!;
+    }
+}
+
+const linkSummary = computed(() => {
+    if (isLookingUp.value) {
+        return 'Looking up the link…';
+    }
+    if (isMissingWords.value) {
+        return 'The link works, but we couldn’t look up its title just now. Paste it again, or write your own heading below.';
+    }
+    if (isPassageLink.value) {
+        return 'Found the passage. You can change it below.';
+    }
+    const { page, name, branding } = linked.value ?? {};
+    const inBranding = branding?.name ? `, in ${branding.name}` : '';
+    if (page?.kind === 'friend') {
+        return `Found an invitation to add ${name} as a friend${inBranding}. Anyone who sees your page can use it to send them a friend request.`;
+    }
+    if (page) {
+        const kind = page.kind === 'playlist' ? 'playlist' : 'reading plan';
+        return `Found the ${kind} “${name ?? 'Untitled'}”${inBranding}.`;
+    }
+    return branding
+        ? `Found the Custom Branding “${branding.name}”. You can also choose a passage to open in it.`
+        : '';
+});
 
 const isCard = computed(() =>
     kind.value === 'html'
@@ -85,6 +197,11 @@ const passage = computed(() =>
         ? { book: book.value, chapter: chapter.value, verses: verses.value }
         : null
 );
+const translationProblem = computed(() =>
+    book.value && /[^\w-]/.test(translation.value.trim())
+        ? 'A translation’s ID has only letters, numbers and underscores, like BSB or spa_onbv.'
+        : ''
+);
 const extension = computed(() =>
     offersExtension.value
         ? {
@@ -104,6 +221,7 @@ const chosenLanguage = computed(() =>
         ? language.value
         : LANGUAGES.find(({ id }) => id === scriptLang.value)
 );
+const chosenWords = computed(() => chosenLanguage.value?.words ?? ENGLISH);
 const isUntranslated = computed(
     () =>
         chosenLanguage.value !== undefined &&
@@ -143,6 +261,21 @@ const bookName = computed(() =>
         : (bookNames.value[lang.value]?.[book.value] ?? null)
 );
 
+const usualCardWords = computed(() =>
+    defaultCardWords({
+        passage: passage.value,
+        linked: linked.value,
+        extension: extension.value,
+        words: chosenWords.value,
+        bookName:
+            kind.value === 'html'
+                ? bookName.value
+                : chosenWords.value === ENGLISH
+                  ? undefined
+                  : null,
+    })
+);
+
 const versesProblem = computed(() =>
     book.value && verses.value.trim() && !areVerses(verses.value)
         ? 'Verses should look like 16, 1-4 or 1-4,9.'
@@ -155,11 +288,19 @@ const extensionProblem = computed(() =>
 );
 
 const code = computed(() => {
-    if (versesProblem.value || extensionProblem.value) {
+    if (
+        isLookingUp.value ||
+        linkProblem.value ||
+        versesProblem.value ||
+        translationProblem.value ||
+        extensionProblem.value
+    ) {
         return '';
     }
     const target = {
         passage: passage.value,
+        translation: translation.value,
+        linked: linked.value,
         extension: extension.value,
         animated: canAnimate.value && animated.value,
         heading: heading.value,
@@ -180,6 +321,7 @@ const code = computed(() => {
               layout: scriptLayout.value,
               theme: theme.value,
               lang: scriptLang.value,
+              words: chosenWords.value,
           });
 });
 
@@ -187,7 +329,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/74c3fe440bc3efea493f786ba80d1cceb14d05ca/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/e3b6ee1dd374f7b8cfbaf093b2af9a6da9f36699/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -267,6 +409,30 @@ onBeforeUnmount(() => clearTimeout(reset));
 
 <template>
     <section class="widget-builder" aria-label="Widget builder">
+        <label class="link">
+            Paste a link from Seed Bible (optional)
+            <input
+                v-model="pastedLink"
+                type="url"
+                placeholder="https://seedbible.org/…"
+                autocomplete="off"
+                aria-describedby="widget-builder-link-hint"
+                :aria-invalid="linkProblem !== ''"
+            />
+        </label>
+        <p
+            id="widget-builder-link-hint"
+            class="hint"
+            :class="{ problem: linkProblem !== '' }"
+            role="status"
+        >
+            {{
+                linkProblem ||
+                linkSummary ||
+                'A passage, playlist, reading plan, Custom Branding or friend link. We’ll fill in the rest.'
+            }}
+        </p>
+
         <fieldset>
             <legend>Kind of code</legend>
             <label class="choice">
@@ -322,9 +488,9 @@ onBeforeUnmount(() => clearTimeout(reset));
         </p>
 
         <div class="fields">
-            <label>
+            <label v-if="!linked?.page">
                 Book
-                <select v-model="book">
+                <select v-model="book" @change="chapter = 1">
                     <option value="">No passage</option>
                     <option v-for="b in BOOKS" :key="b.id" :value="b.id">
                         {{ b.name }}
@@ -346,6 +512,15 @@ onBeforeUnmount(() => clearTimeout(reset));
                     placeholder="1-4"
                     autocomplete="off"
                     :aria-invalid="versesProblem !== ''"
+                />
+            </label>
+            <label v-if="book">
+                Translation (optional)
+                <input
+                    v-model="translation"
+                    placeholder="Each visitor’s own"
+                    autocomplete="off"
+                    :aria-invalid="translationProblem !== ''"
                 />
             </label>
             <label>
@@ -392,7 +567,8 @@ onBeforeUnmount(() => clearTimeout(reset));
                     Heading (optional)
                     <input
                         v-model="heading"
-                        maxlength="60"
+                        :maxlength="MAX_HEADING_LENGTH"
+                        :placeholder="usualCardWords.heading"
                         autocomplete="off"
                     />
                 </label>
@@ -400,7 +576,8 @@ onBeforeUnmount(() => clearTimeout(reset));
                     Message (optional)
                     <input
                         v-model="message"
-                        maxlength="140"
+                        :maxlength="MAX_MESSAGE_LENGTH"
+                        :placeholder="usualCardWords.message"
                         autocomplete="off"
                     />
                 </label>
@@ -410,7 +587,13 @@ onBeforeUnmount(() => clearTimeout(reset));
                 <input
                     v-model="linkText"
                     :placeholder="
-                        defaultLinkText({ passage, extension, words, bookName })
+                        defaultLinkText({
+                            passage,
+                            linked,
+                            extension,
+                            words,
+                            bookName,
+                        })
                     "
                     autocomplete="off"
                 />
@@ -454,7 +637,7 @@ onBeforeUnmount(() => clearTimeout(reset));
             </label>
         </div>
         <p class="problem" role="status">
-            {{ versesProblem || extensionProblem }}
+            {{ versesProblem || translationProblem || extensionProblem }}
         </p>
 
         <iframe
@@ -549,10 +732,16 @@ onBeforeUnmount(() => clearTimeout(reset));
         gap: 12px;
         margin-bottom: 0.75rem;
     }
+    .link {
+        display: block;
+        margin-bottom: 6px;
+    }
+    .link,
     .fields label {
         font-size: 15px;
         font-weight: 600;
     }
+    .link input,
     .fields input,
     .fields select {
         box-sizing: border-box;
@@ -656,6 +845,7 @@ onBeforeUnmount(() => clearTimeout(reset));
     }
 
     .choice input:focus-visible + span,
+    .link input:focus-visible,
     .fields input:focus-visible,
     .fields select:focus-visible,
     .check input:focus-visible,
