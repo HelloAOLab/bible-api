@@ -31,7 +31,8 @@ interface Target {
 }
 
 export interface HtmlOptions extends Target {
-    layout: 'badge' | 'card' | 'icon' | 'text';
+    /** The `corner` ones float in the bottom-right corner of the window. */
+    layout: 'badge' | 'card' | 'icon' | 'text' | 'corner-card' | 'corner-icon';
     /**
      * The badge's colour. "both" follows the visitor's light/dark setting,
      * except on a card, whose inline styles can't.
@@ -67,6 +68,7 @@ const BADGES = {
     open: 'open-in-seed-bible',
     add: 'add-to-seed-bible',
     icon: 'seed-bible-icon',
+    roundIcon: 'seed-bible-icon-round',
     mark: 'seed-bible-mark',
     arrow: 'arrow',
 };
@@ -155,6 +157,7 @@ export interface EmbedWords {
     readNamedPassage: string;
     description: string;
     addOurExtension: string;
+    dismiss: string;
     rightToLeft: boolean;
     /** Where this language's badges are, in `BADGES_URL`. */
     badges: { folder: string; openWidth: number; addWidth: number };
@@ -178,6 +181,7 @@ export const ENGLISH: EmbedWords = {
     description:
         'Seed Bible is a free, open-source Bible reader and study tool.',
     addOurExtension: 'Add our extension to Seed Bible',
+    dismiss: 'Dismiss',
     rightToLeft: false,
     badges: { folder: '', openWidth: 194, addWidth: 194 },
 };
@@ -323,8 +327,9 @@ const STILL = '(prefers-reduced-motion: reduce)';
  * else about the card is inline, so a website editor that removes this leaves
  * the finished card.
  */
-const cardAnimation = (rightToLeft: boolean) => `<style>
-@media (prefers-reduced-motion: no-preference) {
+const cardAnimation = (
+    rightToLeft: boolean
+) => `@media (prefers-reduced-motion: no-preference) {
   .seed-bible-card { animation: seed-bible-fade .15s ease-out backwards, seed-bible-open 1s 1.05s backwards }
   .seed-bible-mark { position: relative; animation: seed-bible-slide .55s cubic-bezier(.65,0,.2,1) 1.05s backwards }
   .seed-bible-words, .seed-bible-arrow { animation: seed-bible-fade .35s ease-out 1.45s backwards }
@@ -335,12 +340,44 @@ const cardAnimation = (rightToLeft: boolean) => `<style>
   0% { clip-path: inset(calc(100% - 60px) 0 0 calc(100% - 64px) round 13px); animation-timing-function: cubic-bezier(.65,0,.2,1) }
   55% { clip-path: inset(calc(100% - 60px) 0 0 0 round 13px); animation-timing-function: cubic-bezier(.2,.8,.2,1) }
   100% { clip-path: inset(-40px round 13px) }
+}`;
+
+/**
+ * On a phone the corner card is a slim bar, like the script's, so it covers
+ * less of the page. `!important` is what beats the inline styles.
+ */
+const SLIM_BAR = `@media (max-width: 600px) {
+  .seed-bible-card[open] { display: flex; align-items: center }
+  .seed-bible-top { flex: 1; align-items: center; min-width: 0; padding: 10px 12px !important }
+  .seed-bible-top img { width: 36px !important; height: 36px !important }
+  .seed-bible-top a { display: block; font-size: 14px !important }
+  .seed-bible-message, .seed-bible-mark, .seed-bible-arrow { display: none !important }
+  .seed-bible-bar { flex: none; min-height: 44px; box-sizing: border-box; padding: 4px 14px !important; border-radius: 10px !important }
+  .seed-bible-name { font-size: 14px !important }
+  .seed-bible-close { position: static !important }
+}`;
+
+/** The bar widens from its icon instead. */
+const slimBarAnimation = (rightToLeft: boolean) =>
+    `@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+  .seed-bible-card { animation-name: seed-bible-fade, seed-bible-widen; animation-duration: .15s, .55s; animation-timing-function: ease-out, cubic-bezier(.65,0,.2,1) }
 }
-</style>`;
+@keyframes seed-bible-widen {
+  from { clip-path: inset(calc(50% - 18px) ${rightToLeft ? '13px' : 'calc(100% - 49px)'} calc(50% - 18px) ${rightToLeft ? 'calc(100% - 49px)' : '13px'} round 8px) }
+  to { clip-path: inset(-40px round 13px) }
+}`;
+
+/**
+ * For a link or card that floats in the corner. If a website editor removes
+ * it, the card or icon shows where it was pasted.
+ */
+const CORNER =
+    'position: fixed; inset: auto 16px 16px auto; z-index: 2147483000';
 
 /** The script's card, in plain HTML with its styles inline. */
 function buildCard(options: HtmlOptions, href: string): string {
     const { passage, extension, words, animated } = options;
+    const inCorner = options.layout === 'corner-card';
     // A white badge is for a dark page, so its card is dark too.
     const isDark = options.colour === 'white';
     const [background, text, muted, border, bar, barText] = isDark
@@ -354,6 +391,8 @@ function buildCard(options: HtmlOptions, href: string): string {
               ? passageHeading(passage, words, options.bookName)
               : words.readBible);
     const message = options.message.trim() || words.description;
+    const named = (name: string) =>
+        animated || inCorner ? ` class="seed-bible-${name}"` : '';
     // The words go above the name or below it, wherever the language does.
     const [above = '', below = ''] = (extension ? words.add : words.open)
         .split('{{name}}')
@@ -362,43 +401,74 @@ function buildCard(options: HtmlOptions, href: string): string {
         part && `<span style="font-size: 12px">${escapeHtml(part)}</span>`;
     const lines = [
         small(above),
-        '<span style="font-size: 19px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em">Seed Bible</span>',
+        `<span${named('name')} style="font-size: 19px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em">Seed Bible</span>`,
         small(below),
     ].filter(Boolean);
 
-    const image = (name: string, width: number, height: number, style = '') =>
-        `<img src="${BADGES_URL}${name}.svg" alt="" width="${width}" height="${height}" style="display: block; flex: none; width: ${width}px; height: ${height}px; margin: 0${style}">`;
+    const image = (
+        name: string,
+        width: number,
+        height: number,
+        style = '',
+        part = ''
+    ) =>
+        `<img${part && named(part)} src="${BADGES_URL}${name}.svg" alt="" width="${width}" height="${height}" style="display: block; flex: none; width: ${width}px; height: ${height}px; margin: 0${style}">`;
     // On the bar, so the other way round from the card.
     const ink = isDark ? 'black' : 'white';
     const mark = `${BADGES.mark}-${ink}`;
-    const named = (name: string) =>
-        animated ? ` class="seed-bible-${name}"` : '';
+    /** One that grows when animated, except for those who want less motion. */
+    const growing = (name: string, width: number, height: number) =>
+        animated
+            ? [
+                  `<picture${name === mark ? named('mark') : ''} style="flex: none">`,
+                  `  <source media="${STILL}" srcset="${BADGES_URL}${name}.svg">`,
+                  `  ${image(`${name}-animated`, width, height)}`,
+                  '</picture>',
+              ]
+            : [image(name, width, height, '', name === mark ? 'mark' : '')];
+    const icon = `${BADGES.icon}-${isDark ? 'white' : 'black'}`;
+    const css = [
+        animated && cardAnimation(words.rightToLeft),
+        inCorner && SLIM_BAR,
+        inCorner && animated && slimBarAnimation(words.rightToLeft),
+    ].filter(Boolean);
+    // A dialog can be closed without a script. This one is open from the
+    // start, and leaves the rest of the page usable.
+    const tag = inCorner
+        ? `dialog open aria-label="${escapeHtml(heading)}"`
+        : 'div';
+    const placement = inCorner
+        ? `${CORNER}; width: calc(100% - 32px); height: auto; margin: 0; padding: 0; `
+        : '';
     return [
-        ...(animated ? [cardAnimation(words.rightToLeft)] : []),
-        `<div${named('card')}${words.rightToLeft ? ' dir="rtl"' : ''} style="box-sizing: border-box; max-width: 360px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: start; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18)">`,
-        '  <div style="display: flex; gap: 12px; padding: 16px">',
-        `    ${image(`${BADGES.icon}-${isDark ? 'white' : 'black'}`, 44, 44)}`,
+        ...(css.length ? ['<style>', ...css, '</style>'] : []),
+        `<${tag}${named('card')}${words.rightToLeft ? ' dir="rtl"' : ''} style="${placement}box-sizing: border-box; max-width: 360px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: start; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18)">`,
+        `  <div${named('top')} style="display: flex; gap: 12px; padding: 16px${inCorner ? '; padding-inline-end: 44px' : ''}">`,
+        // Only the slim bar starts from this one.
+        ...(inCorner ? growing(icon, 44, 44) : [image(icon, 44, 44)]).map(
+            (line) => `    ${line}`
+        ),
         '    <div style="min-width: 0; overflow-wrap: anywhere">',
         // A link too, because search engines go by a link's own words.
         `      <a href="${href}" style="color: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; text-decoration: none">${escapeHtml(heading)}</a>`,
-        `      <div style="margin-top: 4px; color: ${muted}">${escapeHtml(message)}</div>`,
+        `      <div${named('message')} style="margin-top: 4px; color: ${muted}">${escapeHtml(message)}</div>`,
         '    </div>',
         '  </div>',
-        `  <a href="${href}" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 0 0 13px 13px; background: ${bar}; color: ${barText}; text-decoration: none">`,
-        ...(animated
-            ? [
-                  '    <picture class="seed-bible-mark" style="flex: none">',
-                  `      <source media="${STILL}" srcset="${BADGES_URL}${mark}.svg">`,
-                  `      ${image(`${mark}-animated`, 47, 25)}`,
-                  '    </picture>',
-              ]
-            : [`    ${image(mark, 47, 25)}`]),
+        `  <a${named('bar')} href="${href}" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 0 0 13px 13px; background: ${bar}; color: ${barText}; text-decoration: none">`,
+        ...growing(mark, 47, 25).map((line) => `    ${line}`),
         `    <span${named('words')} style="display: flex; flex-direction: column; gap: 1px; line-height: 1.2">`,
         ...lines.map((line) => `      ${line}`),
         '    </span>',
         `    <span${named('arrow')} style="flex: none; margin-inline-start: auto">${image(`${BADGES.arrow}-${ink}`, 18, 18, words.rightToLeft ? '; transform: scaleX(-1)' : '')}</span>`,
         '  </a>',
-        '</div>',
+        ...(inCorner
+            ? [
+                  `  <form${named('close')} method="dialog" style="position: absolute; top: 4px; inset-inline-end: 4px; margin: 0">`,
+                  `    <button aria-label="${escapeHtml(words.dismiss)}" style="width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: ${muted}; font: 20px/1 system-ui, sans-serif; cursor: pointer">×</button>`,
+                  '  </form>',
+              ]
+            : []),
+        `</${inCorner ? 'dialog' : 'div'}>`,
     ].join('\n');
 }
 
@@ -411,7 +481,7 @@ export function buildHtml(options: HtmlOptions): string {
         return `<a href="${href}">${escapeHtml(text)}</a>`;
     }
 
-    if (layout === 'card') {
+    if (layout === 'card' || layout === 'corner-card') {
         return buildCard(options, href);
     }
 
@@ -419,9 +489,11 @@ export function buildHtml(options: HtmlOptions): string {
     const badge =
         layout === 'icon'
             ? { file: BADGES.icon, width: 48, height: 48 }
-            : extension
-              ? { file: folder + BADGES.add, width: addWidth, height: 64 }
-              : { file: folder + BADGES.open, width: openWidth, height: 64 };
+            : layout === 'corner-icon'
+              ? { file: BADGES.roundIcon, width: 56, height: 56 }
+              : extension
+                ? { file: folder + BADGES.add, width: addWidth, height: 64 }
+                : { file: folder + BADGES.open, width: openWidth, height: 64 };
     const name = passage && passageName(passage, options.bookName);
     // Search engines read this as the link's words. It starts with the
     // badge's own, so people who use their voice to click can say those.
@@ -431,7 +503,11 @@ export function buildHtml(options: HtmlOptions): string {
     const src = (ink: 'black' | 'white', animated = options.animated) =>
         `${BADGES_URL}${badge.file}-${ink}${animated ? '-animated' : ''}.svg`;
     const ink = colour === 'white' ? 'white' : 'black';
-    const image = `<img src="${src(ink)}" alt="${escapeHtml(alt)}" width="${badge.width}" height="${badge.height}">`;
+    const isCornerIcon = layout === 'corner-icon';
+    const shadow = isCornerIcon
+        ? ' style="display: block; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.18))"'
+        : '';
+    const image = `<img src="${src(ink)}" alt="${escapeHtml(alt)}" width="${badge.width}" height="${badge.height}"${shadow}>`;
     const dark = '(prefers-color-scheme: dark)';
     // Browsers don't reliably tell an image that the visitor wants less
     // motion, so the page picks the still one. The first match is used.
@@ -446,7 +522,8 @@ export function buildHtml(options: HtmlOptions): string {
         sources.push([dark, src('white')]);
     }
     return [
-        `<a href="${href}">`,
+        // The icon has no words, so the tooltip says what it does.
+        `<a href="${href}"${isCornerIcon ? ` title="${escapeHtml(withName(extension ? words.add : words.open))}" style="${CORNER}"` : ''}>`,
         ...(sources.length
             ? [
                   '  <picture>',

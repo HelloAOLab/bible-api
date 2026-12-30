@@ -49,6 +49,8 @@ const HTML_LAYOUTS: [HtmlOptions['layout'], string][] = [
     ['badge', 'Badge'],
     ['card', 'Card'],
     ['icon', 'Icon'],
+    ['corner-card', 'Corner card'],
+    ['corner-icon', 'Corner icon'],
     ['text', 'Text link'],
 ];
 const SCRIPT_LAYOUTS: [ScriptOptions['layout'], string][] = [
@@ -65,7 +67,7 @@ watch(book, () => (chapter.value = 1));
 
 const isCard = computed(() =>
     kind.value === 'html'
-        ? htmlLayout.value === 'card'
+        ? htmlLayout.value === 'card' || htmlLayout.value === 'corner-card'
         : scriptLayout.value === 'widget'
 );
 // The card's colours are inline styles, which can't follow the visitor's
@@ -280,7 +282,7 @@ onBeforeUnmount(() => clearTimeout(reset));
             {{
                 kind === 'html'
                     ? 'An ordinary link. It runs no script, and search engines can follow it.'
-                    : 'Can sit in a corner of the window, and follow the visitor’s dark mode. Search engines may not see its link.'
+                    : 'Follows the page’s language and the visitor’s dark mode, and remembers when they close the card. Search engines may not see its link.'
             }}
         </p>
 
@@ -312,6 +314,12 @@ onBeforeUnmount(() => clearTimeout(reset));
                 <span>{{ name }}</span>
             </label>
         </fieldset>
+
+        <p v-if="kind === 'html' && htmlLayout === 'corner-card'" class="hint">
+            Visitors can close it, but it comes back on the next page, because
+            only the script can remember. It suits one page better than a whole
+            site.
+        </p>
 
         <div class="fields">
             <label>
@@ -452,7 +460,7 @@ onBeforeUnmount(() => clearTimeout(reset));
         <iframe
             :srcdoc="preview"
             title="Preview"
-            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
         ></iframe>
         <button
             v-if="canAnimate && animated && code"

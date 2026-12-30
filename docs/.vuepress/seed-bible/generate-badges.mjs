@@ -45,6 +45,7 @@ const KEYS = {
     readNamedPassage: 'widget-read-named-passage',
     description: 'widget-description',
     addOurExtension: 'widget-add-our-extension',
+    dismiss: 'widget-dismiss',
 };
 const RIGHT_TO_LEFT = new Set(['ar', 'fa', 'he', 'ps', 'ug', 'ur']);
 /** Second files for a language that has another: "iw" is "he". */
@@ -354,6 +355,7 @@ for (const name of [
     'open-in-seed-bible',
     'add-to-seed-bible',
     'seed-bible-icon',
+    'seed-bible-icon-round',
 ]) {
     for (const ink of ['black', 'white']) {
         const file = path.join(badgesDir, `${name}-${ink}`);

@@ -58,12 +58,14 @@ Add an **Open in Seed Bible** badge, card or link to your website. Choose how it
 | ---------------------------------------------- | --------------------------------- | -------------------------------------- |
 | **Runs our JavaScript on your page**           | No                                | Yes                                    |
 | **Search engines can follow the link**         | Yes                               | Not reliably                           |
-| **Can float in a corner of the window**        | No                                | Yes, and visitors can dismiss the card |
+| **Can float in a corner of the window**        | Yes                               | Yes                                    |
+| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                |
+| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                         |
 | **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language         |
 | **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view           |
 | **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name |
 
-If you're not sure, use plain HTML.
+If you're not sure, use plain HTML. The script is the better choice for a corner card on every page of your site, or to show your extension's own name and icon.
 
 **Animate it** makes the badge grow from the Seed Bible icon: the icon grows in a small box, then the box widens and the words appear. It plays once, ends as the usual badge, and never moves the rest of your page. Visitors who ask their device for less motion see the finished badge right away. In plain HTML it starts when the page loads, so it suits a badge near the top of a page best. The animated card needs its `<style>` block: a website editor that removes it leaves the finished card, without the animation.
 
@@ -74,6 +76,8 @@ If you're not sure, use plain HTML.
 3. Publish the page and try the link.
 
 Some website editors remove `<script>` tags, or only allow them on paid plans. If the script doesn't show, use plain HTML.
+
+If a **Corner card** or **Corner icon** shows in the page rather than in the corner, paste it as near the end of the page as you can, such as in the footer. If it still does, your editor removes the code that places it, so use another layout. Like anything in a corner, check that it doesn't cover something on your page, especially on phones.
 
 ### Get the most from a plain HTML link
 

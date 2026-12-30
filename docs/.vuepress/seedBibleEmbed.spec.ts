@@ -28,6 +28,7 @@ const SPANISH: EmbedWords = {
     readNamedPassage: 'Lee {{passage}} en Seed Bible',
     description: 'Una herramienta gratuita.',
     addOurExtension: 'Añade nuestra extensión a Seed Bible',
+    dismiss: 'Cerrar',
     rightToLeft: false,
     badges: { folder: 'es/', openWidth: 200, addWidth: 210 },
 };
@@ -79,7 +80,13 @@ describe('buildHtml', () => {
     });
 
     it('only uses badges this site serves', () => {
-        for (const layout of ['badge', 'card', 'icon'] as const) {
+        for (const layout of [
+            'badge',
+            'card',
+            'icon',
+            'corner-card',
+            'corner-icon',
+        ] as const) {
             for (const colour of ['black', 'white', 'both'] as const) {
                 for (const extension of [null, EXTENSION]) {
                     const code = html({ layout, colour, extension });
@@ -87,7 +94,7 @@ describe('buildHtml', () => {
                         ...code.matchAll(/(?:src|srcset)="([^"]+)"/g),
                     ].map(([, url]) => url);
                     expect(urls).toHaveLength(
-                        layout === 'card' ? 3 : colour === 'both' ? 2 : 1
+                        layout.endsWith('card') ? 3 : colour === 'both' ? 2 : 1
                     );
                     for (const url of urls) {
                         const file = url.replace(BADGES_URL, '');
@@ -251,6 +258,26 @@ describe('buildHtml', () => {
         expect(card.indexOf('>Seed Bible</span>')).toBeLessThan(
             card.indexOf('>アプリで開く</span>')
         );
+    });
+
+    it('floats a card in the corner that closes without a script', () => {
+        const code = html({ layout: 'corner-card', words: SPANISH });
+
+        expect(code).toMatch(/<dialog open [^>]*position: fixed/);
+        expect(code).toMatch(
+            /<form [^>]*method="dialog"[^>]*>\s*<button aria-label="Cerrar"/
+        );
+        expect(code).not.toContain('<script');
+        expect(html({ layout: 'card' })).not.toContain('<dialog');
+    });
+
+    it('floats an icon in the corner, which says what it does', () => {
+        const code = html({ layout: 'corner-icon' });
+
+        expect(code).toContain('position: fixed');
+        expect(code).toContain('title="Open in Seed Bible"');
+        expect(code).toContain('alt="Open in Seed Bible: Romans 8"');
+        expect(code).not.toContain('<button');
     });
 
     it('is the same card without its animation, for editors that remove styles', () => {
