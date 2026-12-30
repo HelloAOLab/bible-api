@@ -39,6 +39,8 @@ const require = createRequire(import.meta.url);
 const KEYS = {
     open: 'widget-badge-open',
     add: 'widget-badge-add',
+    openShort: 'widget-open-short',
+    addShort: 'widget-add-short',
     readBible: 'read-the-bible',
     readChapter: 'read-book-chapter-button',
     readPassage: 'widget-read-passage',

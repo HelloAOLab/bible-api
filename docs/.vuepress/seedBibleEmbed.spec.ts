@@ -29,6 +29,8 @@ const SPANISH: EmbedWords = {
     readNamedPassage: 'Lee {{passage}} en Seed Bible',
     description: 'Una herramienta gratuita.',
     addOurExtension: 'Añade nuestra extensión a Seed Bible',
+    openShort: 'Abrir',
+    addShort: 'Añadir',
     dismiss: 'Cerrar',
     playlist: 'Una lista de lectura de la Biblia en Seed Bible.',
     readingPlan: 'Un plan de lectura de la Biblia en Seed Bible.',
@@ -410,6 +412,7 @@ describe('what a pasted link opens', () => {
         name: 'The "Romans" Road',
         description: 'Key verses in Romans.',
         image: null,
+        logo: null,
         colours: null,
         branding: null,
     };
@@ -506,6 +509,40 @@ describe('what a pasted link opens', () => {
         expect(code).toContain('>Grace Church</div>');
     });
 
+    it.each([
+        ['Grace Church', 'Grace Church Bible'],
+        ['My Custom Bible', 'My Custom Bible'],
+        ['Tom & "Co" $&', 'Tom & "Co" $& Bible'],
+    ])('goes by the name of the branding %s', (name, called) => {
+        const linked = {
+            ...BRANDING,
+            branding: { ...BRANDING.branding!, name },
+        };
+        const escaped = called.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+        for (const layout of ['badge', 'card', 'corner-card'] as const) {
+            const code = html(linkTo(linked, { layout }));
+            expect(code).toContain(`>${escaped}</span>`);
+            expect(code).not.toContain('Seed Bible');
+        }
+        for (const layout of ['icon', 'corner-icon'] as const) {
+            expect(html(linkTo(linked, { layout }))).toContain(
+                `Open in ${escaped}`
+            );
+        }
+        expect(html({ linked, layout: 'text' })).toContain(
+            `>Read Romans 8 in ${escaped}</a>`
+        );
+        expect(script(linkTo(linked))).toContain(`data-name="${escaped}"`);
+    });
+
+    it('is still Seed Bible outside a branding', () => {
+        expect(script(linkTo(PLAYLIST))).not.toContain('data-name');
+        expect(html(linkTo(PLAYLIST, { layout: 'card' }))).toContain(
+            '>Seed Bible</span>'
+        );
+    });
+
     describe('looks', () => {
         const RED = {
             background: '#f7f7f6',
@@ -516,10 +553,9 @@ describe('what a pasted link opens', () => {
         const YELLOW = { ...RED, button: '#ffe066', buttonText: '#111111' };
         const LOOKS: LinkedContent = {
             ...BRANDING,
-            image: {
+            logo: {
                 url: 'https://example.org/logo.png?a=1&b=2',
                 darkUrl: 'https://example.org/white.png',
-                style: 'logo',
             },
             colours: { light: RED, dark: YELLOW },
         };
@@ -529,45 +565,63 @@ describe('what a pasted link opens', () => {
             (layout) => {
                 const light = html(linkTo(LOOKS, { layout }));
                 expect(light).toContain(
-                    '<img src="https://example.org/logo.png?a=1&amp;b=2"'
+                    ' src="https://example.org/logo.png?a=1&amp;b=2"'
                 );
                 expect(light).toContain('background: #ba0c2f; color: #ffffff');
-                expect(light).toContain('seed-bible-mark-white.svg');
-                expect(light).not.toContain('seed-bible-icon');
+                expect(light).not.toMatch(/badges\/seed-bible-(mark|icon)/);
 
                 const dark = html(linkTo(LOOKS, { layout, colour: 'white' }));
-                expect(dark).toContain(
-                    '<img src="https://example.org/white.png"'
-                );
+                expect(dark).toContain(' src="https://example.org/white.png"');
                 expect(dark).toContain('background: #ffe066');
-                expect(dark).toContain('seed-bible-mark-black.svg');
             }
         );
 
-        it.each(['badge', 'icon', 'corner-icon'] as const)(
-            'draws a %s in the colours, still saying what it opens',
-            (layout) => {
+        it.each([
+            ['badge', '#ba0c2f'],
+            ['icon', '#f7f7f6'],
+            ['corner-icon', '#f7f7f6'],
+        ] as const)(
+            'draws a %s with the logo and colours, still saying what it opens',
+            (layout, background) => {
                 const code = html(linkTo(LOOKS, { layout }));
 
-                expect(code).toContain('background: #ba0c2f');
+                expect(code).toContain(`background: ${background}`);
+                expect(code).toContain('https://example.org/logo.png');
+                expect(code).not.toContain('/badges/');
                 expect(code).toMatch(
-                    /(alt|aria-label)="Open in Seed Bible: Grace Church"/
+                    /(alt|aria-label)="Open in Grace Church Bible: Grace Church"/
                 );
                 expect(code).not.toContain('<style>');
                 expect(
                     html(linkTo(LOOKS, { layout, animated: true }))
-                ).toContain('seed-bible-mark-white-animated.svg');
+                ).toContain('class="seed-bible-logo"');
             }
         );
+
+        it('shows a cover beside the text and the logo on the button', () => {
+            const linked: LinkedContent = {
+                ...LOOKS,
+                image: { url: 'https://example.org/cover.jpg', style: 'cover' },
+            };
+            const code = html(linkTo(linked, { layout: 'card' }));
+
+            expect(code.indexOf('cover.jpg')).toBeGreaterThan(-1);
+            expect(code.indexOf('logo.png')).toBeGreaterThan(
+                code.indexOf('cover.jpg')
+            );
+            expect(script(linkTo(linked))).toContain(
+                'data-image="https://example.org/cover.jpg"\n  data-image-style="cover"'
+            );
+        });
 
         it('gives them to the script, for light and dark visitors', () => {
             const code = script(linkTo(LOOKS));
 
             expect(code).toContain(
-                'data-image="https://example.org/logo.png?a=1&amp;b=2"'
+                'data-logo="https://example.org/logo.png?a=1&amp;b=2"'
             );
             expect(code).toContain(
-                'data-dark-image="https://example.org/white.png"'
+                'data-dark-logo="https://example.org/white.png"'
             );
             expect(code).toContain(
                 'data-colors="#f7f7f6 #363c38 #ba0c2f #ffffff"'

@@ -64,9 +64,11 @@ Copy a link from Seed Bible's share button, or from your browser's address bar, 
 | **A Custom Branding** | The branding's name and description. It also works with a branding's own domain. |
 | **A friend link**     | "Add Ruth as a friend"                                                           |
 
-A card also shows the branding's logo, the playlist's or plan's cover, or the person's photo in place of the Seed Bible icon. A Custom Branding's own colors are used on every layout but the text link, for a light or dark background as you choose. Turn them off below the form to use Seed Bible's icon and black and white.
+In a Custom Branding, the button uses its name: **Open in Grace Church Bible** instead of **Open in Seed Bible**.
 
-You can write your own heading and message instead. The words are copied into your code, and so are the colors and the picture's address, so if you change them in Seed Bible later, paste the link again and replace the code. The link itself keeps working.
+The branding's logo takes the place of the Seed Bible icon, and its own colors are used, on every layout but the text link, for a light or dark background as you choose. A card also shows the playlist's or plan's cover, or the person's photo. Turn these off below the form to use Seed Bible's icon and black and white.
+
+You can write your own heading and message instead. The words are copied into your code, and so are the colors and the pictures' addresses, so if you change them in Seed Bible later, paste the link again and replace the code. The link itself keeps working.
 
 A friend link is public once it's on your website: anyone who sees it can send you a friend request.
 

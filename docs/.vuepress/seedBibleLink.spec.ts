@@ -251,7 +251,7 @@ describe('lookUpLink', () => {
                 parse('https://seedbible.org/?customization=s.customization_1'),
                 serve({ 's/customization_1': { name: 'Grace', ...record } })
             );
-            return { image: content!.image, colours: content!.colours };
+            return { logo: content!.logo, colours: content!.colours };
         };
         const RED = {
             background: '#F7F7F6',
@@ -281,10 +281,9 @@ describe('lookUpLink', () => {
                     ],
                 })
             ).toEqual({
-                image: {
+                logo: {
                     url: 'https://example.org/logo.png',
                     darkUrl: 'https://example.org/white.png',
-                    style: 'logo',
                 },
                 colours: { light: RED_PALETTE, dark: DARK },
             });
@@ -326,7 +325,7 @@ describe('lookUpLink', () => {
                         }),
                     ],
                 })
-            ).toEqual({ image: null, colours: null });
+            ).toEqual({ logo: null, colours: null });
         });
 
         it('shows a playlist’s cover and a person’s photo', async () => {

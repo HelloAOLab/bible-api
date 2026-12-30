@@ -82,7 +82,7 @@ const linked = ref<LinkedContent | null>(null);
 const usesLooks = ref(true);
 const shown = computed<LinkedContent | null>(() =>
     linked.value && !usesLooks.value
-        ? { ...linked.value, image: null, colours: null }
+        ? { ...linked.value, image: null, logo: null, colours: null }
         : linked.value
 );
 const isLookingUp = ref(false);
@@ -134,6 +134,7 @@ async function readLink(text: string) {
                 name: null,
                 description: null,
                 image: null,
+                logo: null,
                 colours: null,
                 branding: link.branding
                     ? { locator: link.branding, name: null, description: null }
@@ -195,7 +196,12 @@ const isCard = computed(() =>
 // setting, and neither can a Custom Branding's. The choice is kept for the
 // other layouts.
 const hasOneColour = computed(
-    () => isCard.value || Boolean(shown.value?.colours)
+    () =>
+        isCard.value ||
+        Boolean(shown.value?.colours) ||
+        // Drawn with styles, to have the branding's logo and name on it.
+        Boolean(shown.value?.logo) ||
+        (htmlLayout.value === 'badge' && Boolean(shown.value?.branding?.name))
 );
 const usedColour = computed<Colour>(() =>
     hasOneColour.value && colour.value === 'both' ? 'black' : colour.value
@@ -203,23 +209,28 @@ const usedColour = computed<Colour>(() =>
 
 /** What the link has to show, or empty when the layout shows none of it. */
 const looksName = computed(() => {
-    const { image, colours, branding } = linked.value ?? {};
-    const isText = kind.value === 'html' && htmlLayout.value === 'text';
-    const picture =
-        image && isCard.value && !extension.value
-            ? { logo: 'logo', cover: 'cover', round: 'photo' }[image.style]
-            : '';
-    const parts = [picture, colours && !isText ? 'colors' : ''].filter(Boolean);
-    if (!parts.length) {
+    const { image, logo, colours, branding, name } = linked.value ?? {};
+    if (kind.value === 'html' && htmlLayout.value === 'text') {
         return '';
     }
+    const picture =
+        image && isCard.value && !extension.value
+            ? { cover: 'cover', round: 'photo' }[image.style]
+            : '';
+    const parts = [picture, logo && 'logo', colours && 'colors'].filter(
+        Boolean
+    );
+    const last = parts.pop();
+    if (!last) {
+        return '';
+    }
+    const looks = `Use the ${parts.length ? `${parts.join(', ')} and ` : ''}${last}`;
     const owner =
-        picture === 'photo' && parts.length === 1
-            ? linked.value?.name
-            : picture === 'cover' && parts.length === 1
-              ? null
-              : branding?.name;
-    const looks = `Use the ${parts.join(' and ')}`;
+        parts.length || !picture
+            ? branding?.name
+            : picture === 'photo'
+              ? name
+              : null;
     return owner ? `${looks} of ${owner}` : looks;
 });
 
@@ -364,7 +375,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/e24eee99aeb79a8ed2c5e201fced1aaf0f88d2be/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/38691f569af833872997aa86307dbedc3fa09b78/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -419,7 +430,7 @@ onMounted(() => {
             const html = code.value
                 .replaceAll(BADGES_URL, badges)
                 .replaceAll('-animated.svg', `-animated.svg?${previews}`);
-            preview.value = `<!doctype html><!-- ${previews} --><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{direction:${kind.value === 'html' && words.value.rightToLeft ? 'rtl' : 'ltr'};margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${html}`;
+            preview.value = `<!doctype html><!-- ${previews} --><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{direction:${kind.value === 'html' && words.value.rightToLeft ? 'rtl' : 'ltr'};margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style><body>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${html}`;
         },
         { immediate: true }
     );
@@ -821,7 +832,7 @@ onBeforeUnmount(() => clearTimeout(reset));
     iframe {
         display: block;
         width: 100%;
-        height: 240px;
+        height: 300px;
         border: 1px solid var(--vp-c-border);
         border-radius: 12px;
     }

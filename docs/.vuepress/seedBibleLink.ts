@@ -33,10 +33,8 @@ export interface ParsedLink {
 
 export interface LinkedImage {
     url: string;
-    /** Another for a dark card, such as a white logo, or null. */
-    darkUrl: string | null;
-    /** Whole, or filling a square or a circle. */
-    style: 'logo' | 'cover' | 'round';
+    /** A cover fills a square, and a person's photo a circle. */
+    style: 'cover' | 'round';
 }
 
 /** What a link opens, with the words and looks to show for it. */
@@ -46,8 +44,10 @@ export interface LinkedContent {
     /** The playlist's or plan's title, or the person's name. */
     name: string | null;
     description: string | null;
-    /** Its logo, cover or photo. */
+    /** Its cover or photo. */
     image: LinkedImage | null;
+    /** Its Custom Branding's logo, and another for dark backgrounds. */
+    logo: { url: string; darkUrl: string | null } | null;
     /** Its Custom Branding's colours, if that has its own. */
     colours: { light: Palette; dark: Palette } | null;
     branding: {
@@ -280,7 +280,7 @@ function imageUrlOf(value: unknown): string | null {
 }
 
 /** The logo and colours of a Custom Branding's light and dark themes. */
-function looksOf(record: Json): Pick<LinkedContent, 'image' | 'colours'> {
+function looksOf(record: Json): Pick<LinkedContent, 'logo' | 'colours'> {
     const themes = (
         Array.isArray(record.variants) ? record.variants : []
     ).filter(isObject);
@@ -307,13 +307,7 @@ function looksOf(record: Json): Pick<LinkedContent, 'image' | 'colours'> {
     const darkLogo = logoOf(dark ?? light);
     const url = lightLogo ?? darkLogo;
     return {
-        image: url
-            ? {
-                  url,
-                  darkUrl: darkLogo !== url ? darkLogo : null,
-                  style: 'logo',
-              }
-            : null,
+        logo: url ? { url, darkUrl: darkLogo !== url ? darkLogo : null } : null,
         // A theme without colours of its own looks like Seed Bible's. Where
         // there's no such theme, everyone gets the other one.
         colours: either && {
@@ -357,7 +351,7 @@ async function lookUpPage(
         style: LinkedImage['style']
     ): LinkedImage | null => {
         const url = imageUrlOf(value);
-        return url ? { url, darkUrl: null, style } : null;
+        return url ? { url, style } : null;
     };
     if (page.kind === 'friend') {
         const profile = await readRecord([page.userId, 'profile'], fetchImpl);
@@ -424,7 +418,7 @@ export async function lookUpLink(
         origin,
         page,
         ...content,
-        image: content.image ?? branding?.looks.image ?? null,
+        logo: branding?.looks.logo ?? null,
         colours: branding?.looks.colours ?? null,
         branding: branding && {
             locator: isOwnDomain ? null : locator,
