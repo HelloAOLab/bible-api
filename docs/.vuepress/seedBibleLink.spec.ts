@@ -1,3 +1,4 @@
+import { DARK } from './seedBibleColours';
 import {
     LinkProblem,
     lookUpLink,
@@ -236,6 +237,122 @@ describe('lookUpLink', () => {
                 'isn’t a link to Seed Bible'
             );
         }
+    });
+
+    describe('looks', () => {
+        const theme = (id: string, baseTheme: string, rest = {}) => ({
+            id,
+            baseTheme,
+            themes: {},
+            ...rest,
+        });
+        const looksOf = async (record: object) => {
+            const content = await lookUpLink(
+                parse('https://seedbible.org/?customization=s.customization_1'),
+                serve({ 's/customization_1': { name: 'Grace', ...record } })
+            );
+            return { image: content!.image, colours: content!.colours };
+        };
+        const RED = {
+            background: '#F7F7F6',
+            fontColor: '#363c38',
+            primaryColor: 'rgb(186, 12, 47)',
+            primaryFontColor: '#fff',
+        };
+        const RED_PALETTE = {
+            background: '#f7f7f6',
+            text: '#363c38',
+            button: '#ba0c2f',
+            buttonText: '#ffffff',
+        };
+
+        it('takes each theme’s own logo and colours', async () => {
+            expect(
+                await looksOf({
+                    logoUrl: 'https://example.org/logo.png',
+                    defaultLightVariantId: 'l',
+                    defaultDarkVariantId: 'd',
+                    defaultVariantId: 'l',
+                    variants: [
+                        theme('l', 'light', { themes: RED }),
+                        theme('d', 'dark', {
+                            logoUrl: 'https://example.org/white.png',
+                        }),
+                    ],
+                })
+            ).toEqual({
+                image: {
+                    url: 'https://example.org/logo.png',
+                    darkUrl: 'https://example.org/white.png',
+                    style: 'logo',
+                },
+                colours: { light: RED_PALETTE, dark: DARK },
+            });
+        });
+
+        it('uses its only theme on any background', async () => {
+            const { colours } = await looksOf({
+                defaultVariantId: 'l',
+                variants: [theme('l', 'light', { themes: RED })],
+            });
+
+            expect(colours).toEqual({ light: RED_PALETTE, dark: RED_PALETTE });
+        });
+
+        it('keeps the button’s words readable', async () => {
+            const { colours } = await looksOf({
+                defaultVariantId: 'l',
+                variants: [
+                    theme('l', 'light', {
+                        themes: {
+                            primaryColor: '#ffe066',
+                            primaryFontColor: '#ffffff',
+                        },
+                    }),
+                ],
+            });
+
+            expect(colours?.light.buttonText).toBe('#111111');
+        });
+
+        it('has none of its own without them, or with ones that aren’t safe', async () => {
+            expect(
+                await looksOf({
+                    logoUrl: 'javascript:alert(1)',
+                    defaultVariantId: 'l',
+                    variants: [
+                        theme('l', 'light', {
+                            themes: { primaryColor: 'red;"><script>' },
+                        }),
+                    ],
+                })
+            ).toEqual({ image: null, colours: null });
+        });
+
+        it('shows a playlist’s cover and a person’s photo', async () => {
+            const picture = 'https://example.org/picture.jpg';
+            const records = serve({
+                [`${USER}/playlist_1`]: { title: 'P', heroImageUrl: picture },
+                [`${USER}/profile`]: { name: 'Ruth', pictureUrl: picture },
+            });
+            const playlist = await lookUpLink(
+                parse(`https://seedbible.org/en/playlist/${PLAYLIST}`),
+                records
+            );
+            const person = await lookUpLink(
+                parse(`https://seedbible.org/?addFriend=${USER}`),
+                records
+            );
+
+            expect(playlist?.image).toMatchObject({
+                url: picture,
+                style: 'cover',
+            });
+            expect(person?.image).toMatchObject({
+                url: picture,
+                style: 'round',
+            });
+        });
     });
 
     it('says when a playlist is gone or a plan is a draft', async () => {

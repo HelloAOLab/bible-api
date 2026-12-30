@@ -78,6 +78,13 @@ const chapters = computed(
 const pastedLink = ref('');
 /** What the pasted link opens, if it's more than a passage. */
 const linked = ref<LinkedContent | null>(null);
+/** Whether to show its picture and colours. */
+const usesLooks = ref(true);
+const shown = computed<LinkedContent | null>(() =>
+    linked.value && !usesLooks.value
+        ? { ...linked.value, image: null, colours: null }
+        : linked.value
+);
 const isLookingUp = ref(false);
 const linkProblem = ref('');
 /** Whether the link works but its title couldn't be found. */
@@ -126,6 +133,8 @@ async function readLink(text: string) {
                 page: link.page,
                 name: null,
                 description: null,
+                image: null,
+                colours: null,
                 branding: link.branding
                     ? { locator: link.branding, name: null, description: null }
                     : null,
@@ -183,10 +192,36 @@ const isCard = computed(() =>
         : scriptLayout.value === 'widget'
 );
 // The card's colours are inline styles, which can't follow the visitor's
-// setting. The choice is kept for the other layouts.
-const usedColour = computed<Colour>(() =>
-    isCard.value && colour.value === 'both' ? 'black' : colour.value
+// setting, and neither can a Custom Branding's. The choice is kept for the
+// other layouts.
+const hasOneColour = computed(
+    () => isCard.value || Boolean(shown.value?.colours)
 );
+const usedColour = computed<Colour>(() =>
+    hasOneColour.value && colour.value === 'both' ? 'black' : colour.value
+);
+
+/** What the link has to show, or empty when the layout shows none of it. */
+const looksName = computed(() => {
+    const { image, colours, branding } = linked.value ?? {};
+    const isText = kind.value === 'html' && htmlLayout.value === 'text';
+    const picture =
+        image && isCard.value && !extension.value
+            ? { logo: 'logo', cover: 'cover', round: 'photo' }[image.style]
+            : '';
+    const parts = [picture, colours && !isText ? 'colors' : ''].filter(Boolean);
+    if (!parts.length) {
+        return '';
+    }
+    const owner =
+        picture === 'photo' && parts.length === 1
+            ? linked.value?.name
+            : picture === 'cover' && parts.length === 1
+              ? null
+              : branding?.name;
+    const looks = `Use the ${parts.join(' and ')}`;
+    return owner ? `${looks} of ${owner}` : looks;
+});
 
 const canAnimate = computed(
     () => kind.value === 'script' || htmlLayout.value !== 'text'
@@ -300,7 +335,7 @@ const code = computed(() => {
     const target = {
         passage: passage.value,
         translation: translation.value,
-        linked: linked.value,
+        linked: shown.value,
         extension: extension.value,
         animated: canAnimate.value && animated.value,
         heading: heading.value,
@@ -329,7 +364,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/e3b6ee1dd374f7b8cfbaf093b2af9a6da9f36699/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/e24eee99aeb79a8ed2c5e201fced1aaf0f88d2be/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -549,7 +584,7 @@ onBeforeUnmount(() => clearTimeout(reset));
                 >
                     <option value="black">Light</option>
                     <option value="white">Dark</option>
-                    <option v-if="!isCard" value="both">
+                    <option v-if="!hasOneColour" value="both">
                         Visitor’s setting
                     </option>
                 </select>
@@ -605,6 +640,10 @@ onBeforeUnmount(() => clearTimeout(reset));
             aren’t translated into it yet, so they’re in English.
         </p>
 
+        <label v-if="looksName" class="check">
+            <input v-model="usesLooks" type="checkbox" />
+            {{ looksName }}
+        </label>
         <label v-if="canAnimate" class="check">
             <input v-model="animated" type="checkbox" />
             Animate it: grow from the Seed Bible icon

@@ -3,7 +3,8 @@
 // attributes are documented in seed-bible's docs/website-widget.md, and the
 // link's parameters in its docs/integration-reference.md.
 
-import type { LinkedContent } from './seedBibleLink';
+import { DARK, inkOn, LIGHT, mix, type Palette } from './seedBibleColours';
+import type { LinkedContent, LinkedImage } from './seedBibleLink';
 
 export type Colour = 'black' | 'white' | 'both';
 
@@ -41,7 +42,8 @@ export interface HtmlOptions extends Target {
     layout: 'badge' | 'card' | 'icon' | 'text' | 'corner-card' | 'corner-icon';
     /**
      * The badge's colour. "both" follows the visitor's light/dark setting,
-     * except on a card, whose inline styles can't.
+     * except on a card or in a Custom Branding's colours, whose inline styles
+     * can't.
      */
     colour: Colour;
     /**
@@ -501,54 +503,109 @@ const slimBarAnimation = (rightToLeft: boolean) =>
 const CORNER =
     'position: fixed; inset: auto 16px 16px auto; z-index: 2147483000';
 
-/** The script's card, in plain HTML with its styles inline. */
-function buildCard(options: HtmlOptions, href: string): string {
-    const { extension, words, animated } = options;
-    const inCorner = options.layout === 'corner-card';
-    // A white badge is for a dark page, so its card is dark too.
-    const isDark = options.colour === 'white';
-    const [background, text, muted, border, bar, barText] = isDark
-        ? ['#1b1b1b', '#f4f4f4', '#bdbdbd', '#3f3f3f', '#ffffff', '#111111']
-        : ['#ffffff', '#161616', '#575757', '#dadada', '#0b0b0b', '#ffffff'];
-    const usual = defaultCardWords(options);
-    const heading = options.heading.trim() || usual.heading;
-    const message = options.message.trim() || usual.message;
-    const named = (name: string) =>
-        animated || inCorner ? ` class="seed-bible-${name}"` : '';
+/** A Custom Branding's colours for the chosen background, if it has any. */
+const coloursFor = ({
+    linked,
+    colour,
+}: Pick<HtmlOptions, 'linked' | 'colour'>): Palette | null =>
+    linked?.colours?.[colour === 'white' ? 'dark' : 'light'] ?? null;
+
+const image = (
+    file: string,
+    width: number,
+    height: number,
+    { alt = '', style = '', attributes = '' } = {}
+) =>
+    `<img${attributes} src="${BADGES_URL}${file}.svg" alt="${escapeHtml(alt)}" width="${width}" height="${height}" style="display: block; flex: none; width: ${width}px; height: ${height}px; margin: 0${style}">`;
+
+/**
+ * Draws one of our images. When animated, it grows, except for those who want
+ * less motion. `named` gives the class of a part that moves.
+ */
+const drawer =
+    (animated: boolean, named: (part: string) => string) =>
+    (
+        file: string,
+        width: number,
+        height: number,
+        { part = '', alt = '' } = {}
+    ) => {
+        const attributes = part && named(part);
+        return animated
+            ? [
+                  `<picture${attributes} style="flex: none">`,
+                  `  <source media="${STILL}" srcset="${BADGES_URL}${file}.svg">`,
+                  `  ${image(`${file}-animated`, width, height, { alt })}`,
+                  '</picture>',
+              ]
+            : [image(file, width, height, { alt, attributes })];
+    };
+
+/** "Open in" over "Seed Bible", say. */
+function badgeWords(
+    { extension, words }: Pick<HtmlOptions, 'extension' | 'words'>,
+    named: (part: string) => string
+): string[] {
     // The words go above the name or below it, wherever the language does.
     const [above = '', below = ''] = (extension ? words.add : words.open)
         .split('{{name}}')
         .map((part) => part.trim());
     const small = (part: string) =>
         part && `<span style="font-size: 12px">${escapeHtml(part)}</span>`;
-    const lines = [
-        small(above),
-        `<span${named('name')} style="font-size: 19px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em">Seed Bible</span>`,
-        small(below),
-    ].filter(Boolean);
+    return [
+        `<span${named('words')} style="display: flex; flex-direction: column; gap: 1px; line-height: 1.2">`,
+        ...[
+            small(above),
+            `<span${named('name')} style="font-size: 19px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em">Seed Bible</span>`,
+            small(below),
+        ]
+            .filter(Boolean)
+            .map((line) => `  ${line}`),
+        '</span>',
+    ];
+}
 
-    const image = (
-        name: string,
-        width: number,
-        height: number,
-        style = '',
-        part = ''
-    ) =>
-        `<img${part && named(part)} src="${BADGES_URL}${name}.svg" alt="" width="${width}" height="${height}" style="display: block; flex: none; width: ${width}px; height: ${height}px; margin: 0${style}">`;
-    // On the bar, so the other way round from the card.
-    const ink = isDark ? 'black' : 'white';
-    const mark = `${BADGES.mark}-${ink}`;
-    /** One that grows when animated, except for those who want less motion. */
-    const growing = (name: string, width: number, height: number) =>
-        animated
-            ? [
-                  `<picture${name === mark ? named('mark') : ''} style="flex: none">`,
-                  `  <source media="${STILL}" srcset="${BADGES_URL}${name}.svg">`,
-                  `  ${image(`${name}-animated`, width, height)}`,
-                  '</picture>',
-              ]
-            : [image(name, width, height, '', name === mark ? 'mark' : '')];
+const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+/** The card's picture: a logo, cover or photo. */
+function pictureOf({ url, darkUrl, style }: LinkedImage, isDark: boolean) {
+    const look = {
+        logo: 'object-fit: contain',
+        cover: 'border-radius: 9px; object-fit: cover',
+        round: 'border-radius: 50%; object-fit: cover',
+    }[style];
+    return `<img src="${escapeHtml((isDark && darkUrl) || url)}" alt="" width="44" height="44" referrerpolicy="no-referrer" style="display: block; flex: none; width: 44px; height: 44px; margin: 0; ${look}">`;
+}
+
+/** The script's card, in plain HTML with its styles inline. */
+function buildCard(options: HtmlOptions, href: string): string {
+    const { extension, words, animated } = options;
+    const inCorner = options.layout === 'corner-card';
+    // A white badge is for a dark page, so its card is dark too.
+    const isDark = options.colour === 'white';
+    const colours = coloursFor(options);
+    const { background, text, button, buttonText } =
+        colours ?? (isDark ? DARK : LIGHT);
+    const [muted, border] = colours
+        ? [mix(text, background, 0.25), mix(text, background, 0.8)]
+        : isDark
+          ? ['#bdbdbd', '#3f3f3f']
+          : ['#575757', '#dadada'];
+    const usual = defaultCardWords(options);
+    const heading = options.heading.trim() || usual.heading;
+    const message = options.message.trim() || usual.message;
+    const named = (name: string) =>
+        animated || inCorner ? ` class="seed-bible-${name}"` : '';
+    const ink = inkOn(button);
+    const draw = drawer(animated, named);
+    const picture = !extension && options.linked?.image;
     const icon = `${BADGES.icon}-${isDark ? 'white' : 'black'}`;
+    const top = picture
+        ? [pictureOf(picture, isDark)]
+        : // Only the slim bar starts from this one.
+          inCorner
+          ? draw(icon, 44, 44)
+          : [image(icon, 44, 44)];
     const css = [
         animated && cardAnimation(words.rightToLeft),
         inCorner && SLIM_BAR,
@@ -564,24 +621,21 @@ function buildCard(options: HtmlOptions, href: string): string {
         : '';
     return [
         ...(css.length ? ['<style>', ...css, '</style>'] : []),
-        `<${tag}${named('card')}${words.rightToLeft ? ' dir="rtl"' : ''} style="${placement}box-sizing: border-box; max-width: 360px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: start; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18)">`,
+        `<${tag}${named('card')}${words.rightToLeft ? ' dir="rtl"' : ''} style="${placement}box-sizing: border-box; max-width: 360px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 ${FONT}; text-align: start; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18)">`,
         `  <div${named('top')} style="display: flex; gap: 12px; padding: 16px${inCorner ? '; padding-inline-end: 44px' : ''}">`,
-        // Only the slim bar starts from this one.
-        ...(inCorner ? growing(icon, 44, 44) : [image(icon, 44, 44)]).map(
-            (line) => `    ${line}`
-        ),
+        ...top.map((line) => `    ${line}`),
         '    <div style="min-width: 0; overflow-wrap: anywhere">',
         // A link too, because search engines go by a link's own words.
         `      <a href="${href}" style="color: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; text-decoration: none">${escapeHtml(heading)}</a>`,
         `      <div${named('message')} style="margin-top: 4px; color: ${muted}">${escapeHtml(message)}</div>`,
         '    </div>',
         '  </div>',
-        `  <a${named('bar')} href="${href}" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 0 0 13px 13px; background: ${bar}; color: ${barText}; text-decoration: none">`,
-        ...growing(mark, 47, 25).map((line) => `    ${line}`),
-        `    <span${named('words')} style="display: flex; flex-direction: column; gap: 1px; line-height: 1.2">`,
-        ...lines.map((line) => `      ${line}`),
-        '    </span>',
-        `    <span${named('arrow')} style="flex: none; margin-inline-start: auto">${image(`${BADGES.arrow}-${ink}`, 18, 18, words.rightToLeft ? '; transform: scaleX(-1)' : '')}</span>`,
+        `  <a${named('bar')} href="${href}" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 0 0 13px 13px; background: ${button}; color: ${buttonText}; text-decoration: none">`,
+        ...[
+            ...draw(`${BADGES.mark}-${ink}`, 47, 25, { part: 'mark' }),
+            ...badgeWords(options, named),
+        ].map((line) => `    ${line}`),
+        `    <span${named('arrow')} style="flex: none; margin-inline-start: auto">${image(`${BADGES.arrow}-${ink}`, 18, 18, { style: words.rightToLeft ? '; transform: scaleX(-1)' : '' })}</span>`,
         '  </a>',
         ...(inCorner
             ? [
@@ -591,6 +645,72 @@ function buildCard(options: HtmlOptions, href: string): string {
               ]
             : []),
         `</${inCorner ? 'dialog' : 'div'}>`,
+    ].join('\n');
+}
+
+/** The script's animation of its badge and icon (widget/widgetCore.ts). */
+const badgeAnimation = (isIcon: boolean) =>
+    `@media (prefers-reduced-motion: no-preference) {
+  .seed-bible-badge { animation: seed-bible-box .25s cubic-bezier(.34,1.56,.64,1) backwards${isIcon ? '' : ', seed-bible-widen-badge .55s cubic-bezier(.65,0,.2,1) 1.05s backwards'} }${
+      isIcon
+          ? ''
+          : `
+  .seed-bible-badge .seed-bible-mark { position: relative; animation: seed-bible-slide-badge .55s cubic-bezier(.65,0,.2,1) 1.05s backwards }
+  .seed-bible-badge .seed-bible-words { animation: seed-bible-fade-badge .35s ease-out 1.3s backwards }`
+  }
+}
+@keyframes seed-bible-box { from { opacity: 0; transform: scale(.6) } }${
+        isIcon
+            ? ''
+            : `
+@keyframes seed-bible-fade-badge { from { opacity: 0 } }
+@keyframes seed-bible-slide-badge { from { inset-inline-start: calc(50% - 22px) } to { inset-inline-start: 0 } }
+@keyframes seed-bible-widen-badge { from { clip-path: inset(0 calc(50% - 32px) round 10px) } to { clip-path: inset(0 0 round 10px) } }`
+    }`;
+
+/**
+ * The badge or icon in a Custom Branding's colours. Our images of them are
+ * only black or white, so this one is drawn with styles.
+ */
+function buildColouredBadge(
+    options: HtmlOptions,
+    href: string,
+    { button, buttonText }: Palette,
+    label: string
+): string {
+    const { animated, layout, words } = options;
+    const isCorner = layout === 'corner-icon';
+    const isIcon = isCorner || layout === 'icon';
+    const named = (part: string) =>
+        animated ? ` class="seed-bible-${part}"` : '';
+    const draw = drawer(animated, named);
+    const mark = `${BADGES.mark}-${inkOn(button)}`;
+    const size = isCorner ? 56 : 48;
+    const style = [
+        isCorner && CORNER,
+        `display: inline-flex; align-items: center; ${isIcon ? 'justify-content: center' : 'gap: 14px'}; box-sizing: border-box`,
+        isIcon
+            ? `width: ${size}px; height: ${size}px`
+            : 'height: 64px; padding-block: 0; padding-inline: 18px 20px',
+        `border-radius: ${isCorner ? '50%' : '10px'}; background: ${button}; color: ${buttonText}`,
+        isCorner && 'box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18)',
+        !isIcon &&
+            `font: 14px/1.4 ${FONT}; text-align: start; text-decoration: none; white-space: nowrap`,
+    ]
+        .filter(Boolean)
+        .join('; ');
+    const direction = !isIcon && words.rightToLeft ? ' dir="rtl"' : '';
+    const contents = isIcon
+        ? draw(mark, 32, 17, { alt: label })
+        : [
+              ...draw(mark, 47, 25, { part: 'mark' }),
+              ...badgeWords(options, named),
+          ];
+    return [
+        ...(animated ? ['<style>', badgeAnimation(isIcon), '</style>'] : []),
+        `<a${named('badge')} href="${href}"${direction}${isIcon ? ` title="${escapeHtml(withName(options.extension ? words.add : words.open))}"` : ` aria-label="${escapeHtml(label)}"`} style="${style}">`,
+        ...contents.map((line) => `  ${line}`),
+        '</a>',
     ].join('\n');
 }
 
@@ -624,6 +744,10 @@ export function buildHtml(options: HtmlOptions): string {
     const alt = extension
         ? withName(words.add)
         : [withName(words.open), name].filter(Boolean).join(': ');
+    const colours = coloursFor(options);
+    if (colours) {
+        return buildColouredBadge(options, href, colours, alt);
+    }
     const src = (ink: 'black' | 'white', animated = options.animated) =>
         `${BADGES_URL}${badge.file}-${ink}${animated ? '-animated' : ''}.svg`;
     const ink = colour === 'white' ? 'white' : 'black';
@@ -674,7 +798,19 @@ export function buildScript(options: ScriptOptions): string {
     const { heading, message } = extension
         ? { heading: null, message: null }
         : linkedWords(options, options.words);
-    const attributes: [name: string, value: string | false | undefined][] = [
+    const picture = isCard && !extension ? linked?.image : null;
+    const colours = linked?.colours;
+    const paletteText = (palette: Palette) =>
+        [
+            palette.background,
+            palette.text,
+            palette.button,
+            palette.buttonText,
+        ].join(' ');
+    const attributes: [
+        name: string,
+        value: string | false | null | undefined,
+    ][] = [
         ['src', `${SEED_BIBLE}widget.js`],
         [
             'data-link',
@@ -697,6 +833,19 @@ export function buildScript(options: ScriptOptions): string {
         ['data-state', extension?.state],
         ['data-heading', isCard && (options.heading.trim() || heading || '')],
         ['data-message', isCard && (options.message.trim() || message || '')],
+        ['data-image', picture?.url],
+        ['data-dark-image', picture?.darkUrl ?? undefined],
+        [
+            'data-image-style',
+            picture && picture.style !== 'logo' && picture.style,
+        ],
+        ['data-colors', colours && paletteText(colours.light)],
+        [
+            'data-dark-colors',
+            colours &&
+                paletteText(colours.dark) !== paletteText(colours.light) &&
+                paletteText(colours.dark),
+        ],
         ['data-layout', !isCard && layout],
         ['data-animate', options.animated && 'true'],
         ['data-theme', theme],

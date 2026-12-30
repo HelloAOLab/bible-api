@@ -409,6 +409,8 @@ describe('what a pasted link opens', () => {
         },
         name: 'The "Romans" Road',
         description: 'Key verses in Romans.',
+        image: null,
+        colours: null,
         branding: null,
     };
     const FRIEND: LinkedContent = {
@@ -502,6 +504,78 @@ describe('what a pasted link opens', () => {
         });
         expect(code).toContain('>Read Romans 8</a>');
         expect(code).toContain('>Grace Church</div>');
+    });
+
+    describe('looks', () => {
+        const RED = {
+            background: '#f7f7f6',
+            text: '#363c38',
+            button: '#ba0c2f',
+            buttonText: '#ffffff',
+        };
+        const YELLOW = { ...RED, button: '#ffe066', buttonText: '#111111' };
+        const LOOKS: LinkedContent = {
+            ...BRANDING,
+            image: {
+                url: 'https://example.org/logo.png?a=1&b=2',
+                darkUrl: 'https://example.org/white.png',
+                style: 'logo',
+            },
+            colours: { light: RED, dark: YELLOW },
+        };
+
+        it.each(['card', 'corner-card'] as const)(
+            'shows the logo and colours on a %s',
+            (layout) => {
+                const light = html(linkTo(LOOKS, { layout }));
+                expect(light).toContain(
+                    '<img src="https://example.org/logo.png?a=1&amp;b=2"'
+                );
+                expect(light).toContain('background: #ba0c2f; color: #ffffff');
+                expect(light).toContain('seed-bible-mark-white.svg');
+                expect(light).not.toContain('seed-bible-icon');
+
+                const dark = html(linkTo(LOOKS, { layout, colour: 'white' }));
+                expect(dark).toContain(
+                    '<img src="https://example.org/white.png"'
+                );
+                expect(dark).toContain('background: #ffe066');
+                expect(dark).toContain('seed-bible-mark-black.svg');
+            }
+        );
+
+        it.each(['badge', 'icon', 'corner-icon'] as const)(
+            'draws a %s in the colours, still saying what it opens',
+            (layout) => {
+                const code = html(linkTo(LOOKS, { layout }));
+
+                expect(code).toContain('background: #ba0c2f');
+                expect(code).toMatch(
+                    /(alt|aria-label)="Open in Seed Bible: Grace Church"/
+                );
+                expect(code).not.toContain('<style>');
+                expect(
+                    html(linkTo(LOOKS, { layout, animated: true }))
+                ).toContain('seed-bible-mark-white-animated.svg');
+            }
+        );
+
+        it('gives them to the script, for light and dark visitors', () => {
+            const code = script(linkTo(LOOKS));
+
+            expect(code).toContain(
+                'data-image="https://example.org/logo.png?a=1&amp;b=2"'
+            );
+            expect(code).toContain(
+                'data-dark-image="https://example.org/white.png"'
+            );
+            expect(code).toContain(
+                'data-colors="#f7f7f6 #363c38 #ba0c2f #ffffff"'
+            );
+            expect(code).toContain(
+                'data-dark-colors="#f7f7f6 #363c38 #ffe066 #111111"'
+            );
+        });
     });
 
     it('stays on a branding’s own domain', () => {

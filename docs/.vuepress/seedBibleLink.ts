@@ -2,6 +2,7 @@
 // (components/SeedBibleWidgetBuilder.vue), and looks up what it opens. The
 // kinds of link are those of seed-bible's managers/SharedPagePath.ts,
 // ReadingUrlPath.ts and components/FriendsPane/friendLinks.ts.
+import { DARK, LIGHT, paletteOf, type Palette } from './seedBibleColours';
 import { areVerses, BOOKS, SEED_BIBLE, type Passage } from './seedBibleEmbed';
 
 export type LinkedPage =
@@ -30,13 +31,25 @@ export interface ParsedLink {
     branding: string | null;
 }
 
-/** What a link opens, with the words to show for it. */
+export interface LinkedImage {
+    url: string;
+    /** Another for a dark card, such as a white logo, or null. */
+    darkUrl: string | null;
+    /** Whole, or filling a square or a circle. */
+    style: 'logo' | 'cover' | 'round';
+}
+
+/** What a link opens, with the words and looks to show for it. */
 export interface LinkedContent {
     origin: string;
     page: LinkedPage | null;
     /** The playlist's or plan's title, or the person's name. */
     name: string | null;
     description: string | null;
+    /** Its logo, cover or photo. */
+    image: LinkedImage | null;
+    /** Its Custom Branding's colours, if that has its own. */
+    colours: { light: Palette; dark: Palette } | null;
     branding: {
         /** Null on the branding's own domain. */
         locator: string | null;
@@ -256,6 +269,60 @@ async function brandingOfDomain(
         : null;
 }
 
+/** An image's address, if a page on `https:` can show it. */
+function imageUrlOf(value: unknown): string | null {
+    try {
+        const url = new URL(textOf(value) ?? '');
+        return url.protocol === 'https:' ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The logo and colours of a Custom Branding's light and dark themes. */
+function looksOf(record: Json): Pick<LinkedContent, 'image' | 'colours'> {
+    const themes = (
+        Array.isArray(record.variants) ? record.variants : []
+    ).filter(isObject);
+    const byId = (id: unknown) => themes.find((theme) => theme.id === id);
+    const usual = byId(record.defaultVariantId) ?? themes[0];
+    const isLight = (theme: Json) => (theme.baseTheme ?? 'light') === 'light';
+    const light =
+        byId(record.defaultLightVariantId) ??
+        (usual && isLight(usual) ? usual : undefined);
+    const dark =
+        byId(record.defaultDarkVariantId) ??
+        (usual && !isLight(usual) ? usual : undefined);
+
+    const coloursOf = (theme: Json | undefined, base: Palette) =>
+        theme && isObject(theme.themes) ? paletteOf(theme.themes, base) : null;
+    const lightColours = coloursOf(light, LIGHT);
+    const darkColours = coloursOf(dark, DARK);
+    const either = lightColours ?? darkColours;
+
+    const logo = imageUrlOf(record.logoUrl);
+    const logoOf = (theme: Json | undefined) =>
+        imageUrlOf(theme?.logoUrl) ?? logo;
+    const lightLogo = logoOf(light ?? dark);
+    const darkLogo = logoOf(dark ?? light);
+    const url = lightLogo ?? darkLogo;
+    return {
+        image: url
+            ? {
+                  url,
+                  darkUrl: darkLogo !== url ? darkLogo : null,
+                  style: 'logo',
+              }
+            : null,
+        // A theme without colours of its own looks like Seed Bible's. Where
+        // there's no such theme, everyone gets the other one.
+        colours: either && {
+            light: lightColours ?? (light ? LIGHT : either),
+            dark: darkColours ?? (dark ? DARK : either),
+        },
+    };
+}
+
 async function lookUpBranding(locator: string, fetchImpl: typeof fetch) {
     let record = await readRecord(splitLocator(locator)!, fetchImpl);
     // One that was moved leaves a note saying where it went.
@@ -271,14 +338,27 @@ async function lookUpBranding(locator: string, fetchImpl: typeof fetch) {
     }
     const about = isObject(record.about) ? record.about : {};
     return {
-        name: textOf(record.name),
-        description: textOf(about.description),
+        words: {
+            name: textOf(record.name),
+            description: textOf(about.description),
+        },
+        looks: looksOf(record),
     };
 }
 
 const PAGE_NAMES = { playlist: 'playlist', readingPlan: 'reading plan' };
 
-async function lookUpPage(page: LinkedPage, fetchImpl: typeof fetch) {
+async function lookUpPage(
+    page: LinkedPage,
+    fetchImpl: typeof fetch
+): Promise<Pick<LinkedContent, 'name' | 'description' | 'image'>> {
+    const imageOf = (
+        value: unknown,
+        style: LinkedImage['style']
+    ): LinkedImage | null => {
+        const url = imageUrlOf(value);
+        return url ? { url, darkUrl: null, style } : null;
+    };
     if (page.kind === 'friend') {
         const profile = await readRecord([page.userId, 'profile'], fetchImpl);
         const name = textOf(profile?.name);
@@ -287,7 +367,11 @@ async function lookUpPage(page: LinkedPage, fetchImpl: typeof fetch) {
                 'We couldn’t find a name for the person in that friend link. They need to add one to their Seed Bible profile first.'
             );
         }
-        return { name, description: null };
+        return {
+            name,
+            description: null,
+            image: imageOf(profile?.pictureUrl, 'round'),
+        };
     }
     const kind = PAGE_NAMES[page.kind];
     const record = await readRecord(splitLocator(page.locator)!, fetchImpl);
@@ -304,6 +388,7 @@ async function lookUpPage(page: LinkedPage, fetchImpl: typeof fetch) {
     return {
         name: textOf(record.title),
         description: textOf(record.description),
+        image: imageOf(record.heroImageUrl, 'cover'),
     };
 }
 
@@ -330,16 +415,20 @@ export async function lookUpLink(
         return null;
     }
     const [content, branding] = await Promise.all([
-        page ? lookUpPage(page, fetchImpl) : { name: null, description: null },
+        page
+            ? lookUpPage(page, fetchImpl)
+            : { name: null, description: null, image: null },
         locator ? lookUpBranding(locator, fetchImpl) : null,
     ]);
     return {
         origin,
         page,
         ...content,
+        image: content.image ?? branding?.looks.image ?? null,
+        colours: branding?.looks.colours ?? null,
         branding: branding && {
             locator: isOwnDomain ? null : locator,
-            ...branding,
+            ...branding.words,
         },
     };
 }
