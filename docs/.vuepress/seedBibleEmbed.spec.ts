@@ -23,6 +23,7 @@ const SPANISH: EmbedWords = {
     open: 'Abrir en {{name}}',
     add: 'Añadir a {{name}}',
     readBible: 'Lee la Biblia',
+    readChapter: 'Lee {{bookName}} {{chapterNumber}}',
     readPassage: 'Lee este pasaje',
     readNamedPassage: 'Lee {{passage}} en Seed Bible',
     description: 'Una herramienta gratuita.',
@@ -194,6 +195,7 @@ describe('buildHtml', () => {
             expect(spanish({ bookName: null, layout: 'text' })).toContain(
                 '>Abrir en Seed Bible</a>'
             );
+            expect(spanish({ layout: 'card' })).toContain('>Lee Romanos 8<');
             const card = spanish({ bookName: null, layout: 'card' });
             expect(card).toContain('>Lee este pasaje<');
         });
@@ -217,6 +219,17 @@ describe('buildHtml', () => {
             expect(spanish({ layout: 'card', words })).toContain('dir="rtl"');
             expect(spanish({ layout: 'card' })).not.toContain('dir=');
         });
+    });
+
+    it.each([
+        [{ book: '1KI', chapter: 10, verses: '' }, 'Read 1 Kings 10'],
+        [{ ...ROMANS_8, verses: '1 - 4' }, 'Read Romans 8:1-4'],
+        [{ book: 'PSA', chapter: 23, verses: '' }, 'Read Psalm 23'],
+        [null, 'Read the Bible'],
+    ])('heads the card for %j like the script does', (passage, heading) => {
+        expect(html({ layout: 'card', passage })).toContain(
+            `>${heading}</div>`
+        );
     });
 
     it('names the passage in a text link, unless the site has its own words', () => {

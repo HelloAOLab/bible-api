@@ -138,13 +138,14 @@ export const BOOKS: readonly { id: string; name: string; chapters: number }[] =
 
 /**
  * What a link says in one language. `{{name}}` stands for "Seed Bible", and
- * `{{passage}}` for the passage. Every language but English is written by
+ * `{{passage}}`, or `{{bookName}} {{chapterNumber}}`, for the passage. Every language but English is written by
  * seed-bible/generate-badges.mjs from Seed Bible's translation files.
  */
 export interface EmbedWords {
     open: string;
     add: string;
     readBible: string;
+    readChapter: string;
     readPassage: string;
     readNamedPassage: string;
     description: string;
@@ -166,6 +167,7 @@ export const ENGLISH: EmbedWords = {
     open: 'Open in {{name}}',
     add: 'Add to {{name}}',
     readBible: 'Read the Bible',
+    readChapter: 'Read {{bookName}} {{chapterNumber}}',
     readPassage: 'Read this passage',
     readNamedPassage: 'Read {{passage}} in Seed Bible',
     description:
@@ -222,6 +224,35 @@ export function isExtensionComplete({ set, id }: Extension): boolean {
     }
 }
 
+const nameOfBook = (book: string, bookName: string | null | undefined) => {
+    if (bookName !== undefined) {
+        return bookName;
+    }
+    // The book is Psalms, but a chapter of it is "Psalm 23".
+    return book === 'PSA'
+        ? 'Psalm'
+        : (BOOKS.find(({ id }) => id === book)?.name ?? null);
+};
+
+const chapterAndVerses = (chapter: number, verses: string) => {
+    const range = verses.replace(/\s+/g, '');
+    return `${chapter}${range && `:${range}`}`;
+};
+
+/** "Read Romans 8:1-4", as the script's card says it. */
+function passageHeading(
+    { book, chapter, verses }: Passage,
+    words: EmbedWords,
+    bookName: string | null | undefined
+): string {
+    const name = nameOfBook(book, bookName);
+    return name
+        ? words.readChapter
+              .replace('{{chapterNumber}}', chapterAndVerses(chapter, verses))
+              .replace('{{bookName}}', () => name)
+        : words.readPassage;
+}
+
 /**
  * "Romans 8:1-4", or null when the book has no name in the page's language.
  * `bookName` is that name, or undefined for the English one.
@@ -230,12 +261,8 @@ export function passageName(
     { book, chapter, verses }: Passage,
     bookName: string | null | undefined
 ): string | null {
-    const name =
-        bookName === undefined
-            ? BOOKS.find(({ id }) => id === book)?.name
-            : bookName;
-    const range = verses.replace(/\s+/g, '');
-    return name ? `${name} ${chapter}${range && `:${range}`}` : null;
+    const name = nameOfBook(book, bookName);
+    return name ? `${name} ${chapterAndVerses(chapter, verses)}` : null;
 }
 
 const withName = (phrase: string) => phrase.replace('{{name}}', 'Seed Bible');
@@ -351,7 +378,7 @@ export function buildHtml(options: HtmlOptions): string {
         (extension
             ? words.addOurExtension
             : passage
-              ? (name ?? words.readPassage)
+              ? passageHeading(passage, words, options.bookName)
               : words.readBible);
     const message = options.message.trim() || words.description;
     return [

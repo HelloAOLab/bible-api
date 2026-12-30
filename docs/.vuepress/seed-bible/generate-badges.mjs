@@ -40,6 +40,7 @@ const KEYS = {
     open: 'widget-badge-open',
     add: 'widget-badge-add',
     readBible: 'read-the-bible',
+    readChapter: 'read-book-chapter-button',
     readPassage: 'widget-read-passage',
     readNamedPassage: 'widget-read-named-passage',
     description: 'widget-description',
