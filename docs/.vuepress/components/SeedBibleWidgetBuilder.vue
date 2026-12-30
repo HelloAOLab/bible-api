@@ -16,7 +16,7 @@ import {
 } from '../seedBibleEmbed';
 
 // Makes the code for a website's link to Seed Bible, with a preview. Only
-// used on seed-bible/integrate/widget-builder.md, which, like the rest of the
+// used on seed-bible/integrate/README.md, which, like the rest of the
 // Seed Bible section, is only in English.
 
 const kind = ref<'html' | 'script'>('html');
@@ -116,6 +116,38 @@ const code = computed(() => {
           });
 });
 
+// seedbible.org has no widget.js until the release after Seed Bible 1.22.0, so
+// until then the preview falls back to this build of it. Remove it once
+// https://seedbible.org/widget.js is there.
+const UNRELEASED_WIDGET =
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/d8521597f92ebbf6d02c801a14a445158f5aa409/widget.js';
+
+// Runs in the preview's frame, before the widget. Says why when the widget
+// can't be shown, which it otherwise only does in the browser's console.
+const PREVIEW_HELPER = `
+const say = (text) => {
+    const note = document.createElement('p');
+    note.textContent = text;
+    document.body.append(note);
+};
+const warn = console.warn;
+console.warn = (...args) => {
+    warn(...args);
+    if (String(args[0]).startsWith('Seed Bible widget:')) say(args[0]);
+};
+addEventListener('error', ({ target }) => {
+    if (target.localName !== 'script') return;
+    if (target.src === '${UNRELEASED_WIDGET}') {
+        say("The preview couldn't load the widget. Check your connection, or whether something in your browser blocks scripts from seedbible.org.");
+        return;
+    }
+    const retry = document.createElement('script');
+    for (const { name, value } of target.attributes) retry.setAttribute(name, value);
+    retry.src = '${UNRELEASED_WIDGET}';
+    target.replaceWith(retry);
+}, true);
+`;
+
 // The code runs in a sandboxed frame, so this site's styles don't change how
 // it looks and the script can't reach this page. Set in the browser only: it
 // uses this copy of the site's badges, so a preview deployment shows its own.
@@ -134,7 +166,7 @@ onMounted(() => {
                     : choice === 'black' || choice === 'light'
                       ? 'body{background:#fff;color:#161616}'
                       : `body{background:#fff;color:#161616}@media(prefers-color-scheme:dark){body{${dark}}}`;
-            preview.value = `<!doctype html><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${code.value.replaceAll(BADGES_URL, badges)}`;
+            preview.value = `<!doctype html><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${code.value.replaceAll(BADGES_URL, badges)}`;
         },
         { immediate: true }
     );
@@ -255,14 +287,14 @@ onBeforeUnmount(() => clearTimeout(reset));
                     <option value="black">Light</option>
                     <option value="white">Dark</option>
                     <option v-if="!isCard" value="both">
-                        Matches the visitor’s setting
+                        Visitor’s setting
                     </option>
                 </select>
             </label>
             <label v-if="kind === 'script'">
                 Theme
                 <select v-model="theme">
-                    <option value="">Matches the visitor’s setting</option>
+                    <option value="">Visitor’s setting</option>
                     <option value="light">Light</option>
                     <option value="dark">Dark</option>
                 </select>

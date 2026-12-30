@@ -271,10 +271,6 @@ const seedBibleSidebar = (labels: Labels): SidebarOptions[string] => [
         collapsible: false,
         children: [
             { text: 'Overview', link: 'integrate/' },
-            {
-                text: 'Badge and widget builder',
-                link: 'integrate/widget-builder.md',
-            },
             ...seedBibleGuides([
                 {
                     file: 'integration-reference',
