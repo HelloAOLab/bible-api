@@ -86,7 +86,9 @@ describe('buildHtml', () => {
                     const urls = [
                         ...code.matchAll(/(?:src|srcset)="([^"]+)"/g),
                     ].map(([, url]) => url);
-                    expect(urls).toHaveLength(colour === 'both' ? 2 : 1);
+                    expect(urls).toHaveLength(
+                        layout === 'card' ? 3 : colour === 'both' ? 2 : 1
+                    );
                     for (const url of urls) {
                         const file = url.replace(BADGES_URL, '');
                         expect(
@@ -181,11 +183,13 @@ describe('buildHtml', () => {
         });
 
         it('offers an extension with that language’s badge', () => {
-            const code = spanish({ layout: 'card', extension: EXTENSION });
+            const badge = spanish({ extension: EXTENSION });
+            expect(badge).toContain('es/add-to-seed-bible-black.svg');
+            expect(badge).toContain('width="210"');
 
-            expect(code).toContain('es/add-to-seed-bible-black.svg');
-            expect(code).toContain('width="210"');
-            expect(code).toContain('>Añade nuestra extensión a Seed Bible<');
+            const card = spanish({ layout: 'card', extension: EXTENSION });
+            expect(card).toContain('>Añadir a</span>');
+            expect(card).toContain('>Añade nuestra extensión a Seed Bible</a>');
         });
 
         it('leaves the passage unnamed rather than name it in English', () => {
@@ -227,9 +231,39 @@ describe('buildHtml', () => {
         [{ book: 'PSA', chapter: 23, verses: '' }, 'Read Psalm 23'],
         [null, 'Read the Bible'],
     ])('heads the card for %j like the script does', (passage, heading) => {
-        expect(html({ layout: 'card', passage })).toContain(
-            `>${heading}</div>`
+        expect(html({ layout: 'card', passage })).toContain(`>${heading}</a>`);
+    });
+
+    it('links both the heading and the bar of a card to the passage', () => {
+        const links = [
+            ...html({ layout: 'card' }).matchAll(/<a href="([^"]+)"/g),
+        ].map(([, href]) => href);
+
+        expect(links).toHaveLength(2);
+        expect(links[0]).toContain('book=ROM');
+        expect(links[1]).toBe(links[0]);
+    });
+
+    it('puts the words of a card where the language does', () => {
+        const words = { ...ENGLISH, open: '{{name}}アプリで開く' };
+        const card = html({ layout: 'card', words });
+
+        expect(card.indexOf('>Seed Bible</span>')).toBeLessThan(
+            card.indexOf('>アプリで開く</span>')
         );
+    });
+
+    it('is the same card without its animation, for editors that remove styles', () => {
+        const plain = (code: string) =>
+            code
+                .replace(/<style>[\s\S]*<\/style>\s*/, '')
+                .replace(/<\/?picture[^>]*>|<source[^>]*>/g, '')
+                .replace(/ class="[^"]*"|-animated/g, '')
+                .replace(/\s+/g, '');
+
+        const animated = html({ layout: 'card', animated: true });
+        expect(animated).toContain('<style>');
+        expect(plain(animated)).toBe(plain(html({ layout: 'card' })));
     });
 
     it('names the passage in a text link, unless the site has its own words', () => {

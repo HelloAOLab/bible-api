@@ -32,7 +32,10 @@ interface Target {
 
 export interface HtmlOptions extends Target {
     layout: 'badge' | 'card' | 'icon' | 'text';
-    /** The badge's colour. "both" follows the visitor's light/dark setting. */
+    /**
+     * The badge's colour. "both" follows the visitor's light/dark setting,
+     * except on a card, whose inline styles can't.
+     */
     colour: Colour;
     /**
      * The language to open the passage in, or empty for the visitor's own.
@@ -64,6 +67,8 @@ const BADGES = {
     open: 'open-in-seed-bible',
     add: 'add-to-seed-bible',
     icon: 'seed-bible-icon',
+    mark: 'seed-bible-mark',
+    arrow: 'arrow',
 };
 
 export const BOOKS: readonly { id: string; name: string; chapters: number }[] =
@@ -309,6 +314,94 @@ function buildLink({ passage, extension, lang }: HtmlOptions): string {
     return url.href;
 }
 
+const STILL = '(prefers-reduced-motion: reduce)';
+
+/**
+ * The card's animation, which is the script's: the mark grows in a box in the
+ * corner, the box widens to the bar along the bottom, and the card rises from
+ * it. The timings are those of Seed Bible's widget/widgetCore.ts. Everything
+ * else about the card is inline, so a website editor that removes this leaves
+ * the finished card.
+ */
+const cardAnimation = (rightToLeft: boolean) => `<style>
+@media (prefers-reduced-motion: no-preference) {
+  .seed-bible-card { animation: seed-bible-fade .15s ease-out backwards, seed-bible-open 1s 1.05s backwards }
+  .seed-bible-mark { position: relative; animation: seed-bible-slide .55s cubic-bezier(.65,0,.2,1) 1.05s backwards }
+  .seed-bible-words, .seed-bible-arrow { animation: seed-bible-fade .35s ease-out 1.45s backwards }
+}
+@keyframes seed-bible-fade { from { opacity: 0 } }
+@keyframes seed-bible-slide { from { inset-inline-start: ${rightToLeft ? '-7px' : 'calc(100% - 39px)'} } to { inset-inline-start: 0 } }
+@keyframes seed-bible-open {
+  0% { clip-path: inset(calc(100% - 60px) 0 0 calc(100% - 64px) round 13px); animation-timing-function: cubic-bezier(.65,0,.2,1) }
+  55% { clip-path: inset(calc(100% - 60px) 0 0 0 round 13px); animation-timing-function: cubic-bezier(.2,.8,.2,1) }
+  100% { clip-path: inset(-40px round 13px) }
+}
+</style>`;
+
+/** The script's card, in plain HTML with its styles inline. */
+function buildCard(options: HtmlOptions, href: string): string {
+    const { passage, extension, words, animated } = options;
+    // A white badge is for a dark page, so its card is dark too.
+    const isDark = options.colour === 'white';
+    const [background, text, muted, border, bar, barText] = isDark
+        ? ['#1b1b1b', '#f4f4f4', '#bdbdbd', '#3f3f3f', '#ffffff', '#111111']
+        : ['#ffffff', '#161616', '#575757', '#dadada', '#0b0b0b', '#ffffff'];
+    const heading =
+        options.heading.trim() ||
+        (extension
+            ? words.addOurExtension
+            : passage
+              ? passageHeading(passage, words, options.bookName)
+              : words.readBible);
+    const message = options.message.trim() || words.description;
+    // The words go above the name or below it, wherever the language does.
+    const [above = '', below = ''] = (extension ? words.add : words.open)
+        .split('{{name}}')
+        .map((part) => part.trim());
+    const small = (part: string) =>
+        part && `<span style="font-size: 12px">${escapeHtml(part)}</span>`;
+    const lines = [
+        small(above),
+        '<span style="font-size: 19px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em">Seed Bible</span>',
+        small(below),
+    ].filter(Boolean);
+
+    const image = (name: string, width: number, height: number, style = '') =>
+        `<img src="${BADGES_URL}${name}.svg" alt="" width="${width}" height="${height}" style="display: block; flex: none; width: ${width}px; height: ${height}px; margin: 0${style}">`;
+    // On the bar, so the other way round from the card.
+    const ink = isDark ? 'black' : 'white';
+    const mark = `${BADGES.mark}-${ink}`;
+    const named = (name: string) =>
+        animated ? ` class="seed-bible-${name}"` : '';
+    return [
+        ...(animated ? [cardAnimation(words.rightToLeft)] : []),
+        `<div${named('card')}${words.rightToLeft ? ' dir="rtl"' : ''} style="box-sizing: border-box; max-width: 360px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: start; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18)">`,
+        '  <div style="display: flex; gap: 12px; padding: 16px">',
+        `    ${image(`${BADGES.icon}-${isDark ? 'white' : 'black'}`, 44, 44)}`,
+        '    <div style="min-width: 0; overflow-wrap: anywhere">',
+        // A link too, because search engines go by a link's own words.
+        `      <a href="${href}" style="color: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; text-decoration: none">${escapeHtml(heading)}</a>`,
+        `      <div style="margin-top: 4px; color: ${muted}">${escapeHtml(message)}</div>`,
+        '    </div>',
+        '  </div>',
+        `  <a href="${href}" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 0 0 13px 13px; background: ${bar}; color: ${barText}; text-decoration: none">`,
+        ...(animated
+            ? [
+                  '    <picture class="seed-bible-mark" style="flex: none">',
+                  `      <source media="${STILL}" srcset="${BADGES_URL}${mark}.svg">`,
+                  `      ${image(`${mark}-animated`, 47, 25)}`,
+                  '    </picture>',
+              ]
+            : [`    ${image(mark, 47, 25)}`]),
+        `    <span${named('words')} style="display: flex; flex-direction: column; gap: 1px; line-height: 1.2">`,
+        ...lines.map((line) => `      ${line}`),
+        '    </span>',
+        `    <span${named('arrow')} style="flex: none; margin-inline-start: auto">${image(`${BADGES.arrow}-${ink}`, 18, 18, words.rightToLeft ? '; transform: scaleX(-1)' : '')}</span>`,
+        '  </a>',
+        '</div>',
+    ].join('\n');
+}
+
 /** A link in plain HTML, with any styles inline, that needs no script. */
 export function buildHtml(options: HtmlOptions): string {
     const { passage, extension, layout, colour, words } = options;
@@ -316,6 +409,10 @@ export function buildHtml(options: HtmlOptions): string {
     if (layout === 'text') {
         const text = options.linkText.trim() || defaultLinkText(options);
         return `<a href="${href}">${escapeHtml(text)}</a>`;
+    }
+
+    if (layout === 'card') {
+        return buildCard(options, href);
     }
 
     const { folder, openWidth, addWidth } = words.badges;
@@ -338,18 +435,17 @@ export function buildHtml(options: HtmlOptions): string {
     const dark = '(prefers-color-scheme: dark)';
     // Browsers don't reliably tell an image that the visitor wants less
     // motion, so the page picks the still one. The first match is used.
-    const still = '(prefers-reduced-motion: reduce)';
     const sources: [media: string, file: string][] = [];
     if (options.animated) {
         if (colour === 'both') {
-            sources.push([`${still} and ${dark}`, src('white', false)]);
+            sources.push([`${STILL} and ${dark}`, src('white', false)]);
         }
-        sources.push([still, src(ink, false)]);
+        sources.push([STILL, src(ink, false)]);
     }
     if (colour === 'both') {
         sources.push([dark, src('white')]);
     }
-    const link = [
+    return [
         `<a href="${href}">`,
         ...(sources.length
             ? [
@@ -363,30 +459,6 @@ export function buildHtml(options: HtmlOptions): string {
               ]
             : [`  ${image}`]),
         '</a>',
-    ];
-    if (layout !== 'card') {
-        return link.join('\n');
-    }
-
-    // A white badge is for a dark page, so its card is dark too.
-    const [background, text, muted, border] =
-        colour === 'white'
-            ? ['#1b1b1b', '#f4f4f4', '#bdbdbd', '#3f3f3f']
-            : ['#ffffff', '#161616', '#575757', '#dadada'];
-    const heading =
-        options.heading.trim() ||
-        (extension
-            ? words.addOurExtension
-            : passage
-              ? passageHeading(passage, words, options.bookName)
-              : words.readBible);
-    const message = options.message.trim() || words.description;
-    return [
-        `<div${words.rightToLeft ? ' dir="rtl"' : ''} style="box-sizing: border-box; max-width: 360px; padding: 16px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, sans-serif">`,
-        `  <div style="font-size: 16px; font-weight: 700">${escapeHtml(heading)}</div>`,
-        `  <div style="margin: 4px 0 12px; color: ${muted}">${escapeHtml(message)}</div>`,
-        ...link.map((line) => `  ${line}`),
-        '</div>',
     ].join('\n');
 }
 

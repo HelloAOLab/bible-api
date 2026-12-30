@@ -65,7 +65,7 @@ Add an **Open in Seed Bible** badge, card or link to your website. Choose how it
 
 If you're not sure, use plain HTML.
 
-**Animate it** makes the badge grow from the Seed Bible icon: the icon grows in a small box, then the box widens and the words appear. It plays once, ends as the usual badge, and never moves the rest of your page. Visitors who ask their device for less motion see the finished badge right away. In plain HTML it starts when the image loads, so it suits a badge near the top of a page best.
+**Animate it** makes the badge grow from the Seed Bible icon: the icon grows in a small box, then the box widens and the words appear. It plays once, ends as the usual badge, and never moves the rest of your page. Visitors who ask their device for less motion see the finished badge right away. In plain HTML it starts when the page loads, so it suits a badge near the top of a page best. The animated card needs its `<style>` block: a website editor that removes it leaves the finished card, without the animation.
 
 ### Add it to your site
 

@@ -102,6 +102,18 @@ const widen = (width, markX, markWidth) => `
 @keyframes slide{from{transform:translateX(${(width - markWidth) / 2 - markX}px)}}
 @keyframes fade{from{opacity:0}}`;
 
+const styles = (css) =>
+    `<style>@media (prefers-reduced-motion:no-preference){${css}\n}\n@media (prefers-reduced-motion:reduce){.pieces{display:none}}</style>`;
+
+/** The animated copy of the mark by itself, which the plain HTML card uses. */
+export function animateMark(svg) {
+    return svg.replace(
+        /<path fill="([^"]+)"[^>]*>/,
+        (_, fill) =>
+            `${styles(GROW)}<defs>${DEFS}</defs><g fill="${fill}">${PIECES}</g>`
+    );
+}
+
 /** The animated copy of a badge's or icon's SVG. */
 export function animateBadge(svg) {
     const parts =
@@ -119,7 +131,7 @@ export function animateBadge(svg) {
     return [
         open,
         title,
-        `<style>@media (prefers-reduced-motion:no-preference){${css}\n}\n@media (prefers-reduced-motion:reduce){.pieces{display:none}}</style>`,
+        styles(css),
         `<defs>${DEFS}</defs>`,
         `<rect class="box" ${box}/>`,
         group,

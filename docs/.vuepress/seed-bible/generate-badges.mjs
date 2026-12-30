@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as hb from 'harfbuzzjs';
 import { decompress } from 'wawoff2';
-import { animateBadge } from './animateBadge.mjs';
+import { animateBadge, animateMark } from './animateBadge.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const badgesDir = path.join(here, '../public/badges');
@@ -362,6 +362,14 @@ for (const name of [
             animateBadge(readFileSync(`${file}.svg`, 'utf8'))
         );
     }
+}
+
+for (const ink of ['black', 'white']) {
+    const file = path.join(badgesDir, `seed-bible-mark-${ink}`);
+    await writeFile(
+        `${file}-animated.svg`,
+        animateMark(readFileSync(`${file}.svg`, 'utf8'))
+    );
 }
 
 for (const file of readdirSync(i18nDir).sort()) {
