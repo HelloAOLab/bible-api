@@ -23,6 +23,8 @@ export interface Extension {
 interface Target {
     passage: Passage | null;
     extension: Extension | null;
+    /** Whether it grows from the icon, or is simply there. */
+    animated: boolean;
     /** The card's own words, or empty for the usual ones. */
     heading: string;
     message: string;
@@ -302,20 +304,37 @@ export function buildHtml(options: HtmlOptions): string {
     const alt = extension
         ? withName(words.add)
         : [withName(words.open), name].filter(Boolean).join(': ');
-    const src = (ink: 'black' | 'white') =>
-        `${BADGES_URL}${badge.file}-${ink}.svg`;
-    const image = (ink: 'black' | 'white') =>
-        `<img src="${src(ink)}" alt="${escapeHtml(alt)}" width="${badge.width}" height="${badge.height}">`;
+    const src = (ink: 'black' | 'white', animated = options.animated) =>
+        `${BADGES_URL}${badge.file}-${ink}${animated ? '-animated' : ''}.svg`;
+    const ink = colour === 'white' ? 'white' : 'black';
+    const image = `<img src="${src(ink)}" alt="${escapeHtml(alt)}" width="${badge.width}" height="${badge.height}">`;
+    const dark = '(prefers-color-scheme: dark)';
+    // Browsers don't reliably tell an image that the visitor wants less
+    // motion, so the page picks the still one. The first match is used.
+    const still = '(prefers-reduced-motion: reduce)';
+    const sources: [media: string, file: string][] = [];
+    if (options.animated) {
+        if (colour === 'both') {
+            sources.push([`${still} and ${dark}`, src('white', false)]);
+        }
+        sources.push([still, src(ink, false)]);
+    }
+    if (colour === 'both') {
+        sources.push([dark, src('white')]);
+    }
     const link = [
         `<a href="${href}">`,
-        ...(colour === 'both'
+        ...(sources.length
             ? [
                   '  <picture>',
-                  `    <source media="(prefers-color-scheme: dark)" srcset="${src('white')}">`,
-                  `    ${image('black')}`,
+                  ...sources.map(
+                      ([media, file]) =>
+                          `    <source media="${media}" srcset="${file}">`
+                  ),
+                  `    ${image}`,
                   '  </picture>',
               ]
-            : [`  ${image(colour)}`]),
+            : [`  ${image}`]),
         '</a>',
     ];
     if (layout !== 'card') {
@@ -368,6 +387,7 @@ export function buildScript(options: ScriptOptions): string {
         ['data-heading', isCard && options.heading.trim()],
         ['data-message', isCard && options.message.trim()],
         ['data-layout', !isCard && layout],
+        ['data-animate', options.animated && 'true'],
         ['data-theme', theme],
         ['data-lang', options.lang],
     ];

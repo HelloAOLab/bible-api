@@ -60,9 +60,12 @@ Add an **Open in Seed Bible** badge, card or link to your website. Choose how it
 | **Search engines can follow the link**         | Yes                               | Not reliably                           |
 | **Can float in a corner of the window**        | No                                | Yes, and visitors can dismiss the card |
 | **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language         |
+| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view           |
 | **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count |
 
 If you're not sure, use plain HTML.
+
+**Animate it** makes the badge grow from the Seed Bible icon: the icon grows in a small box, then the box widens and the words appear. It plays once, ends as the usual badge, and never moves the rest of your page. Visitors who ask their device for less motion see the finished badge right away. In plain HTML it starts when the image loads, so it suits a badge near the top of a page best.
 
 ### Add it to your site
 

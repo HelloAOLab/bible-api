@@ -40,6 +40,7 @@ const html = (options: Partial<HtmlOptions> = {}) =>
         layout: 'badge',
         colour: 'black',
         lang: 'en',
+        animated: false,
         linkText: '',
         words: ENGLISH,
         ...options,
@@ -54,6 +55,7 @@ const script = (options: Partial<ScriptOptions> = {}) =>
         layout: 'widget',
         theme: '',
         lang: '',
+        animated: false,
         ...options,
     });
 
@@ -95,6 +97,42 @@ describe('buildHtml', () => {
                 }
             }
         }
+    });
+
+    it('uses the animated images when asked to', () => {
+        const code = html({ animated: true, colour: 'both' });
+
+        expect(code).toContain(
+            `src="${BADGES_URL}open-in-seed-bible-black-animated.svg"`
+        );
+        expect(code).toContain(
+            `srcset="${BADGES_URL}open-in-seed-bible-white-animated.svg"`
+        );
+        expect(html()).not.toContain('animated');
+    });
+
+    it('gives the still image to visitors who want less motion', () => {
+        const sources = [
+            ...html({ animated: true, colour: 'both' }).matchAll(
+                /<source media="([^"]+)" srcset="([^"]+)"/g
+            ),
+        ].map(([, media, file]) => [media, file.replace(BADGES_URL, '')]);
+
+        // In this order, because a browser uses the first that matches.
+        expect(sources).toEqual([
+            [
+                '(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)',
+                'open-in-seed-bible-white.svg',
+            ],
+            [
+                '(prefers-reduced-motion: reduce)',
+                'open-in-seed-bible-black.svg',
+            ],
+            [
+                '(prefers-color-scheme: dark)',
+                'open-in-seed-bible-white-animated.svg',
+            ],
+        ]);
     });
 
     it("opens in the visitor's language when none is chosen", () => {
@@ -237,6 +275,11 @@ describe('buildScript', () => {
         expect(code).toContain('data-heading="Say &quot;hi&quot;"');
         expect(code).toContain('data-theme="dark"');
         expect(code).toContain('data-lang="es"');
+    });
+
+    it('asks for the animation only when it is chosen', () => {
+        expect(script({ animated: true })).toContain('data-animate="true"');
+        expect(script()).not.toContain('data-animate');
     });
 
     it('leaves out words the layout has no room for', () => {

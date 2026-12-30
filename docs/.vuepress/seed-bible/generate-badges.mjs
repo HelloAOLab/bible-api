@@ -14,6 +14,9 @@
  * The words are drawn as outlines, so they look the same on any computer.
  * HarfBuzz does the shaping that Arabic, Hindi, Khmer and others need.
  *
+ * Each badge also gets an animated copy, named `-animated`: see
+ * animateBadge.mjs.
+ *
  * To try translations that aren't released, set SEED_BIBLE_I18N to a folder
  * of translation files.
  *
@@ -27,6 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as hb from 'harfbuzzjs';
 import { decompress } from 'wawoff2';
+import { animateBadge } from './animateBadge.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const badgesDir = path.join(here, '../public/badges');
@@ -345,6 +349,20 @@ for (const entry of readdirSync(badgesDir, { withFileTypes: true })) {
     }
 }
 
+for (const name of [
+    'open-in-seed-bible',
+    'add-to-seed-bible',
+    'seed-bible-icon',
+]) {
+    for (const ink of ['black', 'white']) {
+        const file = path.join(badgesDir, `${name}-${ink}`);
+        await writeFile(
+            `${file}-animated.svg`,
+            animateBadge(readFileSync(`${file}.svg`, 'utf8'))
+        );
+    }
+}
+
 for (const file of readdirSync(i18nDir).sort()) {
     const id = path.basename(file, '.json');
     if (!file.endsWith('.json') || ALIASES.has(id)) {
@@ -380,10 +398,10 @@ for (const file of readdirSync(i18nDir).sort()) {
         ['add-to-seed-bible', add],
     ]) {
         for (const ink of ['black', 'white']) {
-            await writeFile(
-                path.join(badgesDir, id, `${name}-${ink}.svg`),
-                badge.svg(PATTERNS[ink])
-            );
+            const svg = badge.svg(PATTERNS[ink]);
+            const file = path.join(badgesDir, id, `${name}-${ink}`);
+            await writeFile(`${file}.svg`, svg);
+            await writeFile(`${file}-animated.svg`, animateBadge(svg));
         }
     }
     language.words = {

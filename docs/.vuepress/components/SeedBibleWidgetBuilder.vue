@@ -36,6 +36,7 @@ const verses = ref('');
 const lang = ref('en');
 /** The script's language, or empty to match the page it's on. */
 const scriptLang = ref('');
+const animated = ref(false);
 const heading = ref('');
 const message = ref('');
 const linkText = ref('');
@@ -71,6 +72,10 @@ const isCard = computed(() =>
 // setting. The choice is kept for the other layouts.
 const usedColour = computed<Colour>(() =>
     isCard.value && colour.value === 'both' ? 'black' : colour.value
+);
+
+const canAnimate = computed(
+    () => kind.value === 'script' || htmlLayout.value !== 'text'
 );
 
 const passage = computed(() =>
@@ -154,6 +159,7 @@ const code = computed(() => {
     const target = {
         passage: passage.value,
         extension: extension.value,
+        animated: canAnimate.value && animated.value,
         heading: heading.value,
         message: message.value,
     };
@@ -179,7 +185,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/b754ea2d80226ac5c10a3a95335711a933b95696/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/56fe5909613caffa1f1cd34316f278e72fb61b12/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -211,10 +217,13 @@ addEventListener('error', ({ target }) => {
 // it looks and the script can't reach this page. Set in the browser only: it
 // uses this copy of the site's badges, so a preview deployment shows its own.
 const preview = ref('');
+/** How often the preview was asked to play the animation again. */
+const plays = ref(0);
 onMounted(() => {
+    let previews = 0;
     const badges = new URL(withBase('/badges/'), location.href).href;
     watch(
-        [code, usedColour, theme, kind],
+        [code, usedColour, theme, kind, plays],
         () => {
             const choice =
                 kind.value === 'html' ? usedColour.value : theme.value;
@@ -225,7 +234,13 @@ onMounted(() => {
                     : choice === 'black' || choice === 'light'
                       ? 'body{background:#fff;color:#161616}'
                       : `body{background:#fff;color:#161616}@media(prefers-color-scheme:dark){body{${dark}}}`;
-            preview.value = `<!doctype html><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{direction:${kind.value === 'html' && words.value.rightToLeft ? 'rtl' : 'ltr'};margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${code.value.replaceAll(BADGES_URL, badges)}`;
+            // Each play needs content the frame hasn't had, or it won't reload,
+            // and a new address for the image, which otherwise stays at its end.
+            previews++;
+            const html = code.value
+                .replaceAll(BADGES_URL, badges)
+                .replaceAll('-animated.svg', `-animated.svg?${previews}`);
+            preview.value = `<!doctype html><!-- ${previews} --><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{direction:${kind.value === 'html' && words.value.rightToLeft ? 'rtl' : 'ltr'};margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${html}`;
         },
         { immediate: true }
     );
@@ -399,6 +414,10 @@ onBeforeUnmount(() => clearTimeout(reset));
             aren’t translated into it yet, so they’re in English.
         </p>
 
+        <label v-if="canAnimate" class="check">
+            <input v-model="animated" type="checkbox" />
+            Animate it: grow from the Seed Bible icon
+        </label>
         <label class="check">
             <input v-model="offersExtension" type="checkbox" />
             Offer my Seed Bible extension
@@ -435,6 +454,14 @@ onBeforeUnmount(() => clearTimeout(reset));
             title="Preview"
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         ></iframe>
+        <button
+            v-if="canAnimate && animated && code"
+            type="button"
+            class="replay"
+            @click="plays++"
+        >
+            Play the animation again
+        </button>
         <pre v-if="code" class="code" tabindex="0"><code>{{ code }}</code></pre>
         <button type="button" class="copy" :disabled="!code" @click="copy">
             {{
@@ -600,6 +627,17 @@ onBeforeUnmount(() => clearTimeout(reset));
         opacity: 0.5;
         cursor: default;
     }
+    .replay {
+        display: block;
+        min-height: 44px;
+        padding: 0;
+        border: none;
+        background: none;
+        color: var(--vp-c-accent);
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+    }
     .status {
         position: absolute;
         width: 1px;
@@ -614,6 +652,7 @@ onBeforeUnmount(() => clearTimeout(reset));
     .fields select:focus-visible,
     .check input:focus-visible,
     .code:focus-visible,
+    .replay:focus-visible,
     .copy:focus-visible {
         outline: 2px solid var(--vp-c-accent);
         outline-offset: 2px;
