@@ -7,13 +7,19 @@ import {
     BOOKS,
     buildHtml,
     buildScript,
+    DEFAULT_BIBLES,
     defaultLinkText,
+    ENGLISH,
     isExtensionComplete,
-    LANGUAGES,
     type Colour,
+    type EmbedLanguage,
     type HtmlOptions,
     type ScriptOptions,
 } from '../seedBibleEmbed';
+// Written by ../seed-bible/generate-badges.mjs before each build.
+import embedLanguages from '../seed-bible/embed-languages.json';
+
+const LANGUAGES: EmbedLanguage[] = embedLanguages;
 
 // Makes the code for a website's link to Seed Bible, with a preview. Only
 // used on seed-bible/integrate/README.md, which, like the rest of the
@@ -28,6 +34,8 @@ const book = ref('');
 const chapter = ref(1);
 const verses = ref('');
 const lang = ref('en');
+/** The script's language, or empty to match the page it's on. */
+const scriptLang = ref('');
 const heading = ref('');
 const message = ref('');
 const linkText = ref('');
@@ -80,6 +88,54 @@ const extension = computed(() =>
         : null
 );
 
+const language = computed(() =>
+    LANGUAGES.find(({ id }) => id === (lang.value || 'en'))
+);
+const words = computed(() => language.value?.words ?? ENGLISH);
+const chosenLanguage = computed(() =>
+    kind.value === 'html'
+        ? language.value
+        : LANGUAGES.find(({ id }) => id === scriptLang.value)
+);
+const isUntranslated = computed(
+    () =>
+        chosenLanguage.value !== undefined &&
+        chosenLanguage.value.id !== 'en' &&
+        !chosenLanguage.value.words
+);
+
+/** The books' names in each language's own Bible, once they're loaded. */
+const bookNames = ref<Record<string, Partial<Record<string, string>>>>({});
+watch(lang, async (id) => {
+    const bible = DEFAULT_BIBLES[id];
+    if (!bible || bookNames.value[id]) {
+        return;
+    }
+    try {
+        const response = await fetch(
+            `https://bible.helloao.org/api/${bible}/books.json`
+        );
+        const { books } = (await response.json()) as {
+            books: { id: string; name: string; commonName?: string }[];
+        };
+        bookNames.value[id] = Object.fromEntries(
+            books.map((b) => [
+                b.id,
+                // Some Arabic names use letters meant only for old fonts.
+                (b.commonName || b.name).normalize('NFKC').trim(),
+            ])
+        );
+    } catch {
+        // The link then leaves the passage's name out.
+    }
+});
+// English words go with English names, and no language is mixed with another.
+const bookName = computed(() =>
+    words.value === ENGLISH
+        ? undefined
+        : (bookNames.value[lang.value]?.[book.value] ?? null)
+);
+
 const versesProblem = computed(() =>
     book.value && verses.value.trim() && !areVerses(verses.value)
         ? 'Verses should look like 16, 1-4 or 1-4,9.'
@@ -108,11 +164,14 @@ const code = computed(() => {
               colour: usedColour.value,
               lang: lang.value,
               linkText: linkText.value,
+              words: words.value,
+              bookName: bookName.value,
           })
         : buildScript({
               ...target,
               layout: scriptLayout.value,
               theme: theme.value,
+              lang: scriptLang.value,
           });
 });
 
@@ -120,7 +179,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/d8521597f92ebbf6d02c801a14a445158f5aa409/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/0491aa4ca1c7f3012bf88607320161de5b9c5fc6/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -166,7 +225,7 @@ onMounted(() => {
                     : choice === 'black' || choice === 'light'
                       ? 'body{background:#fff;color:#161616}'
                       : `body{background:#fff;color:#161616}@media(prefers-color-scheme:dark){body{${dark}}}`;
-            preview.value = `<!doctype html><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${code.value.replaceAll(BADGES_URL, badges)}`;
+            preview.value = `<!doctype html><meta name="viewport" content="width=device-width"><base target="_blank"><style>body{direction:${kind.value === 'html' && words.value.rightToLeft ? 'rtl' : 'ltr'};margin:24px;font:16px/1.5 system-ui,sans-serif}a{color:inherit}${page}</style>${kind.value === 'script' ? `<script>${PREVIEW_HELPER}<\/script>` : ''}${code.value.replaceAll(BADGES_URL, badges)}`;
         },
         { immediate: true }
     );
@@ -266,9 +325,15 @@ onBeforeUnmount(() => clearTimeout(reset));
                     :aria-invalid="versesProblem !== ''"
                 />
             </label>
-            <label v-if="book && kind === 'html'">
+            <label>
                 Your page’s language
-                <select v-model="lang">
+                <select v-if="kind === 'script'" v-model="scriptLang">
+                    <option value="">Match the page</option>
+                    <option v-for="l in LANGUAGES" :key="l.id" :value="l.id">
+                        {{ l.name }}
+                    </option>
+                </select>
+                <select v-else v-model="lang">
                     <option v-for="l in LANGUAGES" :key="l.id" :value="l.id">
                         {{ l.name }}
                     </option>
@@ -321,11 +386,18 @@ onBeforeUnmount(() => clearTimeout(reset));
                 Link text (optional)
                 <input
                     v-model="linkText"
-                    :placeholder="defaultLinkText({ passage, extension })"
+                    :placeholder="
+                        defaultLinkText({ passage, extension, words, bookName })
+                    "
                     autocomplete="off"
                 />
             </label>
         </div>
+
+        <p v-if="isUntranslated" class="hint">
+            Seed Bible opens in {{ chosenLanguage?.name }}, but our words here
+            aren’t translated into it yet, so they’re in English.
+        </p>
 
         <label class="check">
             <input v-model="offersExtension" type="checkbox" />

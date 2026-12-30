@@ -75,13 +75,13 @@ Some website editors remove `<script>` tags, or only allow them on paid plans. I
 ### Get the most from a plain HTML link
 
 - **Link to the passage your page is about.** A page on Romans 8 that opens Romans 8 is more useful to your readers than one that opens the front page.
-- **Choose your page's language.** The link then always leads to the same chapter page, which is what search engines need to count it. If you choose **Use each visitor's own** instead, each reader gets their own language, but search engines are less likely to count the link.
+- **Choose your page's language.** The badge and its words are then in that language, where we have them, and the link always leads to the same chapter page, which is what search engines need to count it. If you choose **Use each visitor's own** instead, each reader gets their own language, but search engines are less likely to count the link.
 - **Keep the image's `alt` text.** Screen readers read it aloud, and search engines treat it as the link's words.
 - **Write a text link in your own words** where it fits in a sentence: "Read Romans 8 in Seed Bible".
 
 ### The badge images
 
-You can also use the images on their own. The black ones are for light backgrounds, and the white ones for dark backgrounds.
+You can also use the images on their own. These are the English ones; choose a language in the builder above to get the address of another. The black ones are for light backgrounds, and the white ones for dark backgrounds.
 
 | Badge              | Light background                                                                                   | Dark background                                                                                    | Size     |
 | ------------------ | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------- |

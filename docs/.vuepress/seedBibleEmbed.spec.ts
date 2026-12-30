@@ -5,7 +5,9 @@ import {
     BADGES_URL,
     buildHtml,
     buildScript,
+    ENGLISH,
     isExtensionComplete,
+    type EmbedWords,
     type HtmlOptions,
     type ScriptOptions,
 } from './seedBibleEmbed';
@@ -15,6 +17,18 @@ const EXTENSION = {
     set: 'https://example.org/extensions.json',
     id: 'example-commentary',
     state: '{"passage":"ROM.8"}',
+};
+
+const SPANISH: EmbedWords = {
+    open: 'Abrir en {{name}}',
+    add: 'Añadir a {{name}}',
+    readBible: 'Lee la Biblia',
+    readPassage: 'Lee este pasaje',
+    readNamedPassage: 'Lee {{passage}} en Seed Bible',
+    description: 'Una herramienta gratuita.',
+    addOurExtension: 'Añade nuestra extensión a Seed Bible',
+    rightToLeft: false,
+    badges: { folder: 'es/', openWidth: 200, addWidth: 210 },
 };
 
 const html = (options: Partial<HtmlOptions> = {}) =>
@@ -27,6 +41,7 @@ const html = (options: Partial<HtmlOptions> = {}) =>
         colour: 'black',
         lang: 'en',
         linkText: '',
+        words: ENGLISH,
         ...options,
     });
 
@@ -38,6 +53,7 @@ const script = (options: Partial<ScriptOptions> = {}) =>
         message: '',
         layout: 'widget',
         theme: '',
+        lang: '',
         ...options,
     });
 
@@ -52,7 +68,7 @@ describe('buildHtml', () => {
         expect(linkOf(code).href).toBe(
             'https://seedbible.org/?book=ROM&chapter=8&lang=en'
         );
-        expect(code).toContain('alt="Open Romans 8 in Seed Bible"');
+        expect(code).toContain('alt="Open in Seed Bible: Romans 8"');
         // A `rel` such as "nofollow" or "noreferrer" would stop it counting as
         // a link, or hide which site sent the visitor.
         expect(code).not.toContain('rel=');
@@ -102,6 +118,69 @@ describe('buildHtml', () => {
         expect(params.get('launch-example-commentary')).toBe(EXTENSION.state);
     });
 
+    describe("in the page's language", () => {
+        const spanish = (options: Partial<HtmlOptions> = {}) =>
+            html({
+                lang: 'es',
+                words: SPANISH,
+                bookName: 'Romanos',
+                ...options,
+            });
+
+        it('uses that language’s badge, words and book name', () => {
+            const code = spanish();
+
+            expect(code).toContain(
+                `src="${BADGES_URL}es/open-in-seed-bible-black.svg"`
+            );
+            expect(code).toContain('alt="Abrir en Seed Bible: Romanos 8"');
+            expect(code).toContain('width="200"');
+            expect(linkOf(code).searchParams.get('lang')).toBe('es');
+            expect(spanish({ layout: 'text' })).toContain(
+                '>Lee Romanos 8 en Seed Bible</a>'
+            );
+        });
+
+        it('offers an extension with that language’s badge', () => {
+            const code = spanish({ layout: 'card', extension: EXTENSION });
+
+            expect(code).toContain('es/add-to-seed-bible-black.svg');
+            expect(code).toContain('width="210"');
+            expect(code).toContain('>Añade nuestra extensión a Seed Bible<');
+        });
+
+        it('leaves the passage unnamed rather than name it in English', () => {
+            expect(spanish({ bookName: null })).toContain(
+                'alt="Abrir en Seed Bible"'
+            );
+            expect(spanish({ bookName: null, layout: 'text' })).toContain(
+                '>Abrir en Seed Bible</a>'
+            );
+            const card = spanish({ bookName: null, layout: 'card' });
+            expect(card).toContain('>Lee este pasaje<');
+        });
+
+        it('uses the icon every language shares, with a translated label', () => {
+            const code = spanish({ layout: 'icon' });
+
+            expect(code).toContain(`${BADGES_URL}seed-bible-icon-black.svg`);
+            expect(code).toContain('alt="Abrir en Seed Bible: Romanos 8"');
+        });
+
+        it('opens the front page in it too', () => {
+            expect(linkOf(spanish({ passage: null })).href).toBe(
+                'https://seedbible.org/?lang=es'
+            );
+        });
+
+        it('lays a card out right to left when the language is', () => {
+            const words = { ...SPANISH, rightToLeft: true };
+
+            expect(spanish({ layout: 'card', words })).toContain('dir="rtl"');
+            expect(spanish({ layout: 'card' })).not.toContain('dir=');
+        });
+    });
+
     it('names the passage in a text link, unless the site has its own words', () => {
         const passage = { ...ROMANS_8, verses: '1 - 4' };
 
@@ -146,6 +225,7 @@ describe('buildScript', () => {
             extension: EXTENSION,
             heading: 'Say "hi"',
             theme: 'dark',
+            lang: 'es',
         });
 
         expect(code).toContain('data-passage="ROM.8.1-4"');
@@ -156,6 +236,7 @@ describe('buildScript', () => {
         );
         expect(code).toContain('data-heading="Say &quot;hi&quot;"');
         expect(code).toContain('data-theme="dark"');
+        expect(code).toContain('data-lang="es"');
     });
 
     it('leaves out words the layout has no room for', () => {

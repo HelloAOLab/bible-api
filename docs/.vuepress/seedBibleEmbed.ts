@@ -41,11 +41,17 @@ export interface HtmlOptions extends Target {
     lang: string;
     /** The words of a text link, or empty for the usual ones. */
     linkText: string;
+    /** The usual words, in the page's language. */
+    words: EmbedWords;
+    /** The book's name in the page's language: see `passageName`. */
+    bookName?: string | null;
 }
 
 export interface ScriptOptions extends Target {
     layout: 'widget' | 'inline' | 'icon-widget' | 'icon-inline';
     theme: '' | 'light' | 'dark';
+    /** The language to use, or empty to match the page it's on. */
+    lang: string;
 }
 
 const SEED_BIBLE = 'https://seedbible.org/';
@@ -53,9 +59,9 @@ const SEED_BIBLE = 'https://seedbible.org/';
 export const BADGES_URL = 'https://bible.helloao.org/docs/badges/';
 
 const BADGES = {
-    open: { file: 'open-in-seed-bible', width: 194, height: 64 },
-    add: { file: 'add-to-seed-bible', width: 194, height: 64 },
-    icon: { file: 'seed-bible-icon', width: 48, height: 48 },
+    open: 'open-in-seed-bible',
+    add: 'add-to-seed-bible',
+    icon: 'seed-bible-icon',
 };
 
 export const BOOKS: readonly { id: string; name: string; chapters: number }[] =
@@ -128,30 +134,71 @@ export const BOOKS: readonly { id: string; name: string; chapters: number }[] =
         { id: 'REV', name: 'Revelation', chapters: 22 },
     ];
 
-/** The languages Seed Bible's own menus are in. */
-export const LANGUAGES: readonly { id: string; name: string }[] = [
-    { id: 'am', name: 'አማርኛ' },
-    { id: 'ar', name: 'العربية' },
-    { id: 'bn', name: 'বাংলা' },
-    { id: 'en', name: 'English' },
-    { id: 'es', name: 'Español' },
-    { id: 'fa', name: 'فارسی' },
-    { id: 'fr', name: 'Français' },
-    { id: 'hi', name: 'हिन्दी' },
-    { id: 'ind', name: 'Bahasa Indonesia' },
-    { id: 'ja', name: '日本語' },
-    { id: 'ko', name: '한국어' },
-    { id: 'ne', name: 'नेपाली' },
-    { id: 'pt', name: 'Português' },
-    { id: 'ru', name: 'Русский' },
-    { id: 'sw', name: 'Kiswahili' },
-    { id: 'tr', name: 'Türkçe' },
-    { id: 'ug', name: 'ئۇيغۇرچە' },
-    { id: 'uk', name: 'Українська' },
-    { id: 'ur', name: 'اردو' },
-    { id: 'vi', name: 'Tiếng Việt' },
-    { id: 'zh', name: '中文' },
-];
+/**
+ * What a link says in one language. `{{name}}` stands for "Seed Bible", and
+ * `{{passage}}` for the passage. Every language but English is written by
+ * seed-bible/generate-badges.mjs from Seed Bible's translation files.
+ */
+export interface EmbedWords {
+    open: string;
+    add: string;
+    readBible: string;
+    readPassage: string;
+    readNamedPassage: string;
+    description: string;
+    addOurExtension: string;
+    rightToLeft: boolean;
+    /** Where this language's badges are, in `BADGES_URL`. */
+    badges: { folder: string; openWidth: number; addWidth: number };
+}
+
+export interface EmbedLanguage {
+    /** Seed Bible's code for the language. */
+    id: string;
+    name: string;
+    /** Missing until Seed Bible's translation has all of them. */
+    words?: EmbedWords;
+}
+
+export const ENGLISH: EmbedWords = {
+    open: 'Open in {{name}}',
+    add: 'Add to {{name}}',
+    readBible: 'Read the Bible',
+    readPassage: 'Read this passage',
+    readNamedPassage: 'Read {{passage}} in Seed Bible',
+    description:
+        'Seed Bible is a free, open-source Bible reader and study tool.',
+    addOurExtension: 'Add our extension to Seed Bible',
+    rightToLeft: false,
+    badges: { folder: '', openWidth: 194, addWidth: 194 },
+};
+
+/**
+ * The Bible that Seed Bible opens by default in each language that has one
+ * (its managers/defaultTranslation.ts), for the names it gives the books.
+ */
+export const DEFAULT_BIBLES: Partial<Record<string, string>> = {
+    am: 'amh_amh',
+    ar: 'ARBNAV',
+    bn: 'ben_ocv',
+    es: 'spa_onbv',
+    fa: 'pes_opcb',
+    fr: 'fra_ncl',
+    hi: 'hin_cvb',
+    ind: 'ind_ayt',
+    ja: 'jpn_loc',
+    ko: 'kor_old',
+    ne: 'npi_ncb',
+    pt: 'por_onbv',
+    ru: 'rus_syn',
+    sw: 'swh_onmm',
+    tr: 'tur_ytc',
+    ug: 'uig_ara',
+    uk: 'ukr_ufb',
+    ur: 'urd_oucv',
+    vi: 'vie_vcb',
+    zh: 'cmn_cbt',
+};
 
 const escapeHtml = (text: string) =>
     text
@@ -173,24 +220,38 @@ export function isExtensionComplete({ set, id }: Extension): boolean {
     }
 }
 
-/** "Romans 8:1-4" */
-export function passageName({ book, chapter, verses }: Passage): string {
-    const name = BOOKS.find(({ id }) => id === book)?.name ?? book;
+/**
+ * "Romans 8:1-4", or null when the book has no name in the page's language.
+ * `bookName` is that name, or undefined for the English one.
+ */
+export function passageName(
+    { book, chapter, verses }: Passage,
+    bookName: string | null | undefined
+): string | null {
+    const name =
+        bookName === undefined
+            ? BOOKS.find(({ id }) => id === book)?.name
+            : bookName;
     const range = verses.replace(/\s+/g, '');
-    return `${name} ${chapter}${range && `:${range}`}`;
+    return name ? `${name} ${chapter}${range && `:${range}`}` : null;
 }
+
+const withName = (phrase: string) => phrase.replace('{{name}}', 'Seed Bible');
 
 /** The words of a text link, unless the site writes its own. */
 export function defaultLinkText({
     passage,
     extension,
-}: Pick<Target, 'passage' | 'extension'>): string {
+    words,
+    bookName,
+}: Pick<HtmlOptions, 'passage' | 'extension' | 'words' | 'bookName'>): string {
     if (extension) {
-        return 'Add our extension to Seed Bible';
+        return words.addOurExtension;
     }
-    return passage
-        ? `Read ${passageName(passage)} in Seed Bible`
-        : 'Read the Bible in Seed Bible';
+    const name = passage && passageName(passage, bookName);
+    return name
+        ? words.readNamedPassage.replace('{{passage}}', name)
+        : withName(words.open);
 }
 
 function buildLink({ passage, extension, lang }: HtmlOptions): string {
@@ -203,9 +264,10 @@ function buildLink({ passage, extension, lang }: HtmlOptions): string {
         if (verses) {
             params.set('verse', verses);
         }
-        if (lang) {
-            params.set('lang', lang);
-        }
+    }
+    // The front page is in English anyway.
+    if (lang && (passage || lang !== 'en')) {
+        params.set('lang', lang);
     }
     if (extension) {
         const id = extension.id.trim();
@@ -220,21 +282,26 @@ function buildLink({ passage, extension, lang }: HtmlOptions): string {
 
 /** A link in plain HTML, with any styles inline, that needs no script. */
 export function buildHtml(options: HtmlOptions): string {
-    const { passage, extension, layout, colour } = options;
+    const { passage, extension, layout, colour, words } = options;
     const href = escapeHtml(buildLink(options));
     if (layout === 'text') {
         const text = options.linkText.trim() || defaultLinkText(options);
         return `<a href="${href}">${escapeHtml(text)}</a>`;
     }
 
+    const { folder, openWidth, addWidth } = words.badges;
     const badge =
-        BADGES[layout === 'icon' ? 'icon' : extension ? 'add' : 'open'];
-    // Search engines read this as the link's words.
+        layout === 'icon'
+            ? { file: BADGES.icon, width: 48, height: 48 }
+            : extension
+              ? { file: folder + BADGES.add, width: addWidth, height: 64 }
+              : { file: folder + BADGES.open, width: openWidth, height: 64 };
+    const name = passage && passageName(passage, options.bookName);
+    // Search engines read this as the link's words. It starts with the
+    // badge's own, so people who use their voice to click can say those.
     const alt = extension
-        ? 'Add to Seed Bible'
-        : passage
-          ? `Open ${passageName(passage)} in Seed Bible`
-          : 'Open in Seed Bible';
+        ? withName(words.add)
+        : [withName(words.open), name].filter(Boolean).join(': ');
     const src = (ink: 'black' | 'white') =>
         `${BADGES_URL}${badge.file}-${ink}.svg`;
     const image = (ink: 'black' | 'white') =>
@@ -263,17 +330,13 @@ export function buildHtml(options: HtmlOptions): string {
     const heading =
         options.heading.trim() ||
         (extension
-            ? 'Study with us in Seed Bible'
+            ? words.addOurExtension
             : passage
-              ? `Read ${passageName(passage)}`
-              : 'Read the Bible');
-    const message =
-        options.message.trim() ||
-        (extension
-            ? 'Add our extension to Seed Bible, a free Bible reader and study tool.'
-            : 'Seed Bible is a free, open-source Bible reader and study tool.');
+              ? (name ?? words.readPassage)
+              : words.readBible);
+    const message = options.message.trim() || words.description;
     return [
-        `<div style="box-sizing: border-box; max-width: 360px; padding: 16px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, sans-serif">`,
+        `<div${words.rightToLeft ? ' dir="rtl"' : ''} style="box-sizing: border-box; max-width: 360px; padding: 16px; border: 1px solid ${border}; border-radius: 14px; background: ${background}; color: ${text}; font: 14px/1.4 system-ui, sans-serif">`,
         `  <div style="font-size: 16px; font-weight: 700">${escapeHtml(heading)}</div>`,
         `  <div style="margin: 4px 0 12px; color: ${muted}">${escapeHtml(message)}</div>`,
         ...link.map((line) => `  ${line}`),
@@ -306,6 +369,7 @@ export function buildScript(options: ScriptOptions): string {
         ['data-message', isCard && options.message.trim()],
         ['data-layout', !isCard && layout],
         ['data-theme', theme],
+        ['data-lang', options.lang],
     ];
     return [
         '<script',
