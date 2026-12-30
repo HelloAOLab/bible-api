@@ -185,7 +185,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/56fe5909613caffa1f1cd34316f278e72fb61b12/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/74c3fe440bc3efea493f786ba80d1cceb14d05ca/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
