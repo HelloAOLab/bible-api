@@ -68,24 +68,26 @@ In a Custom Branding, the button uses its name: **Open in Grace Church Bible** i
 
 The branding's logo takes the place of the Seed Bible icon, and its own colors are used, on every layout but the text link, for a light or dark background as you choose. A card also shows the playlist's or plan's cover, or the person's photo. Turn these off below the form to use Seed Bible's icon and black and white.
 
-You can write your own heading and message instead. The words are copied into your code, and so are the colors and the pictures' addresses, so if you change them in Seed Bible later, paste the link again and replace the code. The link itself keeps working.
+You can write your own heading and message instead. The words are copied into your code, and so is a cover or photo, so if you change them in Seed Bible later, paste the link again and replace the code. In plain HTML, the same goes for a branding's name, colors and logo. The script looks those up each time, so they're always current, which is why it's the usual choice for a Custom Branding. The link itself keeps working either way.
 
 A friend link is public once it's on your website: anyone who sees it can send you a friend request.
 
 ### Plain HTML or script?
 
-|                                                | Plain HTML                        | Script                                                                                             |
-| ---------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
-| **Runs our JavaScript on your page**           | No                                | Yes                                                                                                |
-| **Search engines can follow the link**         | Yes                               | Not reliably                                                                                       |
-| **Can float in a corner of the window**        | Yes                               | Yes                                                                                                |
-| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                                                                            |
-| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                                                                                     |
-| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language                                                                     |
-| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view                                                                       |
-| **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name |
+|                                                | Plain HTML                        | Script                                                                                                                                   |
+| ---------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Runs our JavaScript on your page**           | No                                | Yes                                                                                                                                      |
+| **Search engines can follow the link**         | Yes                               | Not reliably                                                                                                                             |
+| **Can float in a corner of the window**        | Yes                               | Yes                                                                                                                                      |
+| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                                                                                                                  |
+| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                                                                                                                           |
+| **Keeps up with your Custom Branding's look**  | No, you'd copy the code again     | Yes, by itself                                                                                                                           |
+| **Shows up**                                   | Right away, with your page        | A moment later, once it has loaded                                                                                                       |
+| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language                                                                                                           |
+| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view                                                                                                             |
+| **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name, and with a Custom Branding, its look |
 
-If you're not sure, use plain HTML. The script is the better choice for a corner card on every page of your site, or to show your extension's own name and icon.
+If you're not sure, use plain HTML. The script is the better choice for a Custom Branding, for a corner card on every page of your site, or to show your extension's own name and icon.
 
 **Animate it** makes the badge grow from the Seed Bible icon: the icon grows in a small box, then the box widens and the words appear. It plays once, ends as the usual badge, and never moves the rest of your page. Visitors who ask their device for less motion see the finished badge right away. In plain HTML it starts when the page loads, so it suits a badge near the top of a page best. The animated card needs its `<style>` block: a website editor that removes it leaves the finished card, without the animation.
 

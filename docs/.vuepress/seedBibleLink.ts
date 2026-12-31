@@ -53,6 +53,8 @@ export interface LinkedContent {
     branding: {
         /** Null on the branding's own domain. */
         locator: string | null;
+        /** The same, also on its own domain, for the script to look up. */
+        record: string | null;
         name: string | null;
         description: string | null;
     } | null;
@@ -422,6 +424,7 @@ export async function lookUpLink(
         colours: branding?.looks.colours ?? null,
         branding: branding && {
             locator: isOwnDomain ? null : locator,
+            record: locator,
             ...branding.words,
         },
     };

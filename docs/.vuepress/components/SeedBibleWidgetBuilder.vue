@@ -35,7 +35,15 @@ const LANGUAGES: EmbedLanguage[] = embedLanguages;
 // used on seed-bible/integrate/README.md, which, like the rest of the
 // Seed Bible section, is only in English.
 
-const kind = ref<'html' | 'script'>('html');
+type Kind = 'html' | 'script';
+const chosenKind = ref<Kind | null>(null);
+/** The script for a Custom Branding, since only that keeps up with its look. */
+const usualKind = ref<Kind>('html');
+const kind = computed<Kind>({
+    get: () => chosenKind.value ?? usualKind.value,
+    set: (value) => (chosenKind.value = value),
+});
+const isKindInfoOpen = ref(false);
 const htmlLayout = ref<HtmlOptions['layout']>('badge');
 const scriptLayout = ref<ScriptOptions['layout']>('widget');
 const colour = ref<Colour>('black');
@@ -82,7 +90,16 @@ const linked = ref<LinkedContent | null>(null);
 const usesLooks = ref(true);
 const shown = computed<LinkedContent | null>(() =>
     linked.value && !usesLooks.value
-        ? { ...linked.value, image: null, logo: null, colours: null }
+        ? {
+              ...linked.value,
+              image: null,
+              logo: null,
+              colours: null,
+              branding: linked.value.branding && {
+                  ...linked.value.branding,
+                  record: null,
+              },
+          }
         : linked.value
 );
 const isLookingUp = ref(false);
@@ -102,6 +119,8 @@ watch(pastedLink, (text) => {
     isLookingUp.value = text.trim() !== '';
     if (isLookingUp.value) {
         typing = setTimeout(() => readLink(text), 300);
+    } else {
+        usualKind.value = 'html';
     }
 });
 onBeforeUnmount(() => clearTimeout(typing));
@@ -137,7 +156,12 @@ async function readLink(text: string) {
                 logo: null,
                 colours: null,
                 branding: link.branding
-                    ? { locator: link.branding, name: null, description: null }
+                    ? {
+                          locator: link.branding,
+                          record: link.branding,
+                          name: null,
+                          description: null,
+                      }
                     : null,
             };
         }
@@ -153,6 +177,7 @@ async function readLink(text: string) {
         return;
     }
     linked.value = content;
+    usualKind.value = content?.branding ? 'script' : 'html';
     isPassageLink.value = !content;
     book.value = link.passage?.book ?? '';
     chapter.value = link.passage?.chapter ?? 1;
@@ -310,9 +335,10 @@ const bookName = computed(() =>
 const usualCardWords = computed(() =>
     defaultCardWords({
         passage: passage.value,
-        linked: linked.value,
+        linked: shown.value,
         extension: extension.value,
         words: chosenWords.value,
+        isScript: kind.value === 'script',
         bookName:
             kind.value === 'html'
                 ? bookName.value
@@ -375,7 +401,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/38691f569af833872997aa86307dbedc3fa09b78/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/e7f1d10e51780639cb13d6ac7fa579c561907cb1/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -479,8 +505,47 @@ onBeforeUnmount(() => clearTimeout(reset));
             }}
         </p>
 
-        <fieldset>
-            <legend>Kind of code</legend>
+        <fieldset aria-labelledby="widget-builder-kind">
+            <legend class="with-info">
+                <span id="widget-builder-kind">Kind of code</span>
+                <button
+                    type="button"
+                    class="info"
+                    aria-label="Compare plain HTML and the script"
+                    :aria-expanded="isKindInfoOpen"
+                    aria-controls="widget-builder-kind-info"
+                    @click="isKindInfoOpen = !isKindInfoOpen"
+                >
+                    <span aria-hidden="true">i</span>
+                </button>
+            </legend>
+            <div
+                v-show="isKindInfoOpen"
+                id="widget-builder-kind-info"
+                class="info-text"
+            >
+                <strong>Plain HTML</strong>
+                <ul>
+                    <li>Loads faster.</li>
+                    <li>
+                        Doesn’t update by itself. If your branding’s name,
+                        colors or logo change, you’ll need to copy the code
+                        again.
+                    </li>
+                </ul>
+                <strong>Script</strong>
+                <ul>
+                    <li>
+                        Updates by itself when your branding’s name, colors or
+                        logo change.
+                    </li>
+                    <li>
+                        Takes a little longer to appear, and some website
+                        editors don’t allow scripts.
+                    </li>
+                </ul>
+                <a href="#plain-html-or-script">See the full comparison</a>
+            </div>
             <label class="choice">
                 <input v-model="kind" type="radio" name="kind" value="html" />
                 <span>Plain HTML</span>
@@ -744,6 +809,48 @@ onBeforeUnmount(() => clearTimeout(reset));
         padding: 0;
         font-weight: 600;
     }
+    .with-info {
+        display: flex;
+        align-items: center;
+    }
+    // Bigger than it looks, so it's easy to tap.
+    .info {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        margin: -10px 0;
+        padding: 0;
+        border: none;
+        background: none;
+        color: var(--vp-c-text-mute);
+        cursor: pointer;
+    }
+    .info span {
+        width: 20px;
+        height: 20px;
+        border: 1.5px solid currentColor;
+        border-radius: 50%;
+        font:
+            700 13px/17px Georgia,
+            serif;
+        text-align: center;
+    }
+    .info:hover,
+    .info[aria-expanded='true'] {
+        color: var(--vp-c-accent);
+    }
+    .info-text {
+        flex-basis: 100%;
+        padding: 14px 16px;
+        border: 1px solid var(--vp-c-border);
+        border-radius: 8px;
+        font-size: 15px;
+    }
+    .info-text ul {
+        margin: 4px 0 12px;
+        padding-inline-start: 1.25rem;
+    }
     .choice {
         position: relative;
         cursor: pointer;
@@ -895,6 +1002,7 @@ onBeforeUnmount(() => clearTimeout(reset));
     }
 
     .choice input:focus-visible + span,
+    .info:focus-visible,
     .link input:focus-visible,
     .fields input:focus-visible,
     .fields select:focus-visible,

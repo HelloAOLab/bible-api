@@ -342,7 +342,8 @@ function shorten(text: string, maxLength: number): string {
  */
 function linkedWords(
     { linked, passage }: Pick<Target, 'linked' | 'passage'>,
-    words: EmbedWords
+    words: EmbedWords,
+    isScript = false
 ): { heading: string | null; message: string | null } {
     const { page, name, description, branding } = linked ?? {};
     let heading: string | null = null;
@@ -360,9 +361,12 @@ function linkedWords(
         heading = name ?? null;
         message = description ?? withName(words[page.kind], linked);
     } else if (branding) {
+        // The script looks up the branding's name, so a copy here would be
+        // out of date once it changes.
+        const name = isScript && branding.record ? null : branding.name;
         // The heading is the passage's, if there is one.
-        heading = passage ? null : branding.name;
-        message = passage ? branding.name : branding.description;
+        heading = passage ? null : name;
+        message = passage ? name : branding.description;
     }
     return {
         heading: heading && shorten(heading, MAX_HEADING_LENGTH),
@@ -375,16 +379,16 @@ export function defaultCardWords(
     options: Pick<
         HtmlOptions,
         'passage' | 'linked' | 'extension' | 'words' | 'bookName'
-    >
+    > & { isScript?: boolean }
 ): { heading: string; message: string } {
-    const { passage, linked, extension, words, bookName } = options;
+    const { passage, linked, extension, words, bookName, isScript } = options;
     if (extension) {
         return {
             heading: withName(words.addOurExtension, linked),
             message: withName(words.description, linked),
         };
     }
-    const { heading, message } = linkedWords(options, words);
+    const { heading, message } = linkedWords(options, words, isScript);
     return {
         heading:
             heading ??
@@ -953,7 +957,7 @@ export function buildScript(options: ScriptOptions): string {
     // card is about that.
     const { heading, message } = extension
         ? { heading: null, message: null }
-        : linkedWords(options, options.words);
+        : linkedWords(options, options.words, true);
     const cover = isCard && !extension ? linked?.image : null;
     const colours = linked?.colours;
     const paletteText = (palette: Palette) =>
@@ -989,6 +993,7 @@ export function buildScript(options: ScriptOptions): string {
         ['data-state', extension?.state],
         ['data-heading', isCard && (options.heading.trim() || heading || '')],
         ['data-message', isCard && (options.message.trim() || message || '')],
+        ['data-branding', linked?.branding?.record],
         ['data-name', linked?.branding?.name && brandName(linked)],
         ['data-logo', linked?.logo?.url],
         ['data-dark-logo', linked?.logo?.darkUrl],

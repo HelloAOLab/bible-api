@@ -203,6 +203,7 @@ describe('lookUpLink', () => {
 
         expect(content?.branding).toEqual({
             locator: 'old.customization_1',
+            record: 'old.customization_1',
             name: 'Grace Church',
             description: 'A church in Ohio.',
         });
@@ -227,7 +228,11 @@ describe('lookUpLink', () => {
             await lookUpLink(parse('https://bible.grace.org/'), fetchImpl)
         ).toMatchObject({
             origin: 'https://bible.grace.org',
-            branding: { locator: null, name: 'Grace Church' },
+            branding: {
+                locator: null,
+                record: 'studio.customization_1',
+                name: 'Grace Church',
+            },
         });
         for (const site of [
             'https://example.org/',

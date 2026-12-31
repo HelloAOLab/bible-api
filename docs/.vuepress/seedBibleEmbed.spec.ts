@@ -429,6 +429,7 @@ describe('what a pasted link opens', () => {
         description: null,
         branding: {
             locator: 'studio.customization_1',
+            record: 'studio.customization_1',
             name: 'Grace Church',
             description: 'A church in Ohio.',
         },
@@ -617,6 +618,8 @@ describe('what a pasted link opens', () => {
         it('gives them to the script, for light and dark visitors', () => {
             const code = script(linkTo(LOOKS));
 
+            // To look up the current ones, over these.
+            expect(code).toContain('data-branding="studio.customization_1"');
             expect(code).toContain(
                 'data-logo="https://example.org/logo.png?a=1&amp;b=2"'
             );
@@ -632,6 +635,20 @@ describe('what a pasted link opens', () => {
         });
     });
 
+    it('leaves the branding’s name for the script to look up', () => {
+        const bare = script(linkTo(BRANDING));
+        expect(bare).not.toContain('data-heading');
+        expect(bare).toContain('data-message="A church in Ohio."');
+
+        const passage = { book: 'JHN', chapter: 3, verses: '' };
+        expect(script(linkTo(BRANDING, { passage }))).not.toContain(
+            'data-message'
+        );
+        expect(html(linkTo(BRANDING, { passage, layout: 'card' }))).toContain(
+            'Grace Church'
+        );
+    });
+
     it('stays on a branding’s own domain', () => {
         const linked: LinkedContent = {
             ...BRANDING,
@@ -641,6 +658,9 @@ describe('what a pasted link opens', () => {
 
         expect(linkOf(html(linkTo(linked))).href).toBe(
             'https://bible.grace.org/?lang=en'
+        );
+        expect(script(linkTo(linked))).toContain(
+            'data-branding="studio.customization_1"'
         );
     });
 
