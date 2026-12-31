@@ -320,6 +320,12 @@ public class FreeUseBibleApi(
         )
 
     /**
+     * Resolves the recording without fetching it. Use the same endpoint override as the entry.
+     */
+    public fun getPronunciationUrl(sense: DatasetLexiconSense, endpoint: String? = null): String? =
+        sense.pronunciation?.let { buildUrl(it.audioLink, endpoint) }
+
+    /**
      * Gets every verse in a given dataset, with the categories that each verse belongs to, in canonical order.
      * Only available for datasets whose verses have categories, such as "verse-of-the-day".
      * @param dataset The ID of the dataset to get the verses for. For example, "verse-of-the-day".

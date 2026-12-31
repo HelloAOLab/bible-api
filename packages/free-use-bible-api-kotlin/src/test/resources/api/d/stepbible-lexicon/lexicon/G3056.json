@@ -30,7 +30,12 @@
         "transliteration": "tr",
         "partOfSpeech": "N-M",
         "gloss": "word",
-        "definition": "word\n\nreason"
+        "definition": "word\n\nreason",
+        "pronunciation": {
+          "audioLink": "/api/audio/lexicon/v1/G3056.mp3",
+          "source": "Greek Source Bible (CC0)",
+          "tradition": "imperialKoine"
+        }
       }
     ]
   },

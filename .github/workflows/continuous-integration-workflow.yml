@@ -28,6 +28,12 @@ jobs:
               env:
                   CI: true
 
+            - uses: astral-sh/setup-uv@v5
+            - name: Test pronunciation preparation and audio validation
+              run: |
+                  node --import tsx --test scripts/pronunciation/*.test.js
+                  uv run --no-project --python 3.12 --with-requirements scripts/pronunciation/requirements.txt python -B scripts/pronunciation/test_audio.py
+
     swift-linux:
         name: Swift SDK (Linux)
         runs-on: ubuntu-latest

@@ -2974,6 +2974,36 @@ export type DatasetLexiconSense = {
      * The definition of the sense as plain text. Paragraphs are separated by blank lines.
      */
     definition: string;
+    /**
+     * The dictionary pronunciation. Null when no recording is available and omitted in older exports.
+     */
+    pronunciation?: DatasetLexiconPronunciation | null;
+};
+
+/**
+ * A recording of the dictionary form of a lexicon sense.
+ */
+export type DatasetLexiconPronunciation = {
+    /**
+     * The link to the MP3 recording, relative to the API origin.
+     */
+    audioLink: string;
+    /**
+     * The recording provider or speech synthesizer.
+     */
+    source: string;
+    /**
+     * The pronunciation tradition used in the recording.
+     */
+    tradition: 'israeliHebrew' | 'biblicalAramaic' | 'imperialKoine';
+    /**
+     * The source to credit when presenting the recording.
+     */
+    attributionUrl?: string;
+    /**
+     * The license for this recording.
+     */
+    licenseUrl?: string;
 };
 
 /**

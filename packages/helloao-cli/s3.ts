@@ -2,6 +2,7 @@ import {
     S3Client,
     PutObjectCommand,
     HeadObjectCommand,
+    GetObjectCommand,
     DeleteObjectsCommand,
     NotFound,
 } from '@aws-sdk/client-s3';
@@ -10,6 +11,8 @@ import { SerializedFile, Uploader } from './files.js';
 import { AwsCredentialIdentity, Provider } from '@smithy/types';
 import { input, password } from '@inquirer/prompts';
 import { log } from '@helloao/tools';
+
+class ImmutableAssetError extends Error {}
 
 export class S3Uploader implements Uploader {
     private _client: S3Client;
@@ -55,6 +58,18 @@ export class S3Uploader implements Uploader {
         }
     }
 
+    async read(filePath: string): Promise<Buffer> {
+        const response = await this._client.send(
+            new GetObjectCommand({
+                Bucket: this._bucketName,
+                Key: this._getKey(filePath),
+            })
+        );
+        if (!response.Body)
+            throw new Error('Empty S3 response for ' + filePath);
+        return Buffer.from(await response.Body.transformToByteArray());
+    }
+
     async upload(file: SerializedFile, overwrite: boolean): Promise<boolean> {
         const logger = log.getLogger();
         let lastErr: unknown;
@@ -69,6 +84,7 @@ export class S3Uploader implements Uploader {
             try {
                 return await this._upload(file, overwrite);
             } catch (err) {
+                if (err instanceof ImmutableAssetError) throw err;
                 lastErr = err;
                 logger.error(
                     `[s3] Upload attempt ${attempt + 1} failed for file: ${file.path}`,
@@ -126,6 +142,13 @@ export class S3Uploader implements Uploader {
         if (hash || !overwrite) {
             try {
                 const existingFile = await this._client.send(head);
+                if (file.immutable) {
+                    if (hash && hash === existingFile.ChecksumSHA256)
+                        return false;
+                    throw new ImmutableAssetError(
+                        'Immutable asset changed: ' + key
+                    );
+                }
                 let matches = true;
                 if (hash && existingFile.ChecksumSHA256) {
                     if (
@@ -167,7 +190,13 @@ export class S3Uploader implements Uploader {
             Bucket: this._bucketName,
             Key: key,
             Body: file.content,
-            ContentType: 'application/json',
+            ContentType: file.path.endsWith('.mp3')
+                ? 'audio/mpeg'
+                : 'application/json',
+            ...(file.immutable && {
+                IfNoneMatch: '*',
+                CacheControl: 'public, max-age=31536000, immutable',
+            }),
             ChecksumSHA256: hash,
             ChecksumAlgorithm: 'SHA256',
         });

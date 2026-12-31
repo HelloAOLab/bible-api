@@ -141,6 +141,10 @@ async function getCodeHashes() {
         verseOfTheDay: await hashCode(['generation/verse-of-the-day.ts']),
         texts: await hashCode(['generation/texts.ts']),
         api: await hashCode(['generation/api.ts']),
+        pronunciations: await hashCode([
+            '../helloao-cli/pronunciations.ts',
+            'generation/pronunciation.ts',
+        ]),
     };
 }
 

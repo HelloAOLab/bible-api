@@ -1,4 +1,6 @@
+import { lexiconFingerprint } from './lexicon-fingerprint';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import {
     cpSync,
@@ -11,7 +13,17 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { log } from '@helloao/tools';
-import { getDb, upsertChapterAudioTiming } from './db';
+import {
+    getDb,
+    getPrismaDb,
+    importDatasetOutput,
+    upsertChapterAudioTiming,
+} from './db';
+import { syncDestination, SyncDestinationConfig } from './sync-upload';
+import {
+    parseLexicon,
+    STEPBIBLE_LEXICON_DATASET,
+} from '@helloao/tools/generation/interlinear.js';
 import {
     createIdFilter,
     LoadedSyncConfig,
@@ -265,6 +277,144 @@ describe('sync', () => {
         expect(existsSync(path.resolve(apiDir, 'api/BBB/GEN/1.json'))).toBe(
             true
         );
+    });
+
+    it('syncs changed recordings before the lexicon and retains published clips on removal', async () => {
+        const destination = {
+            url: 'api-out',
+            pronunciations: 'recordings',
+            generateOpenApiDocument: false,
+        };
+        const recordings = path.join(dir, 'recordings');
+        const indexes = path.join(recordings, 'indexes');
+        mkdirSync(indexes, { recursive: true });
+        mkdirSync(path.join(recordings, 'clips/v1'), { recursive: true });
+        for (const name of ['greek', 'generated', 'supplement']) {
+            writeFileSync(path.join(indexes, name + '.json'), '{}');
+        }
+        const senses = parseLexicon(
+            'H0001\tH0001\t-\tab\tab\tH:N\tfather\tdefinition'
+        );
+        function prepare(name: string) {
+            const clip = 'v1/' + name + '.mp3';
+            writeFileSync(path.join(recordings, 'clips', clip), name);
+            writeFileSync(
+                path.join(indexes, 'hebrew.json'),
+                JSON.stringify({ H0001: ['ab', name] })
+            );
+            writeFileSync(
+                path.join(recordings, 'baseline.json'),
+                JSON.stringify({
+                    files: {
+                        [clip]: createHash('sha256').update(name).digest('hex'),
+                    },
+                    lexiconSha256: lexiconFingerprint(senses),
+                    senses: { H0001: clip },
+                })
+            );
+            return 'api/audio/lexicon/' + clip;
+        }
+
+        const db = await getDb(dbPath);
+        const prisma = await getPrismaDb(dbPath);
+        const items = [
+            { kind: 'dataset' as const, id: STEPBIBLE_LEXICON_DATASET.id },
+        ];
+        const sync = (
+            target: SyncDestinationConfig = destination,
+            selected = items
+        ) =>
+            syncDestination(db, prisma, target, selected, dir, {
+                codeHashes,
+            });
+        const entry = 'api/d/stepbible-lexicon/lexicon/H0001.json';
+        const pronunciation = () =>
+            readApiFile(entry).entry.senses[0].pronunciation;
+        try {
+            importDatasetOutput(db, {
+                translations: [],
+                commentaries: [],
+                datasets: [
+                    {
+                        ...STEPBIBLE_LEXICON_DATASET,
+                        books: [],
+                        lexicon: [
+                            {
+                                id: 'H0001',
+                                language: 'hebrew',
+                                senses,
+                            },
+                        ],
+                    },
+                ],
+            });
+            const first = prepare('first');
+            expect((await sync()).errors).toEqual([]);
+            expect(pronunciation().audioLink).toBe('/' + first);
+            expect((await sync()).uploaded).toEqual([]);
+
+            const changedCode = {
+                codeHashes: { ...codeHashes, pronunciations: 'new-credits' },
+            };
+            expect(
+                (
+                    await syncDestination(
+                        db,
+                        prisma,
+                        destination,
+                        items,
+                        dir,
+                        changedCode
+                    )
+                ).uploaded
+            ).toEqual(items);
+            expect(
+                (
+                    await syncDestination(
+                        db,
+                        prisma,
+                        destination,
+                        items,
+                        dir,
+                        changedCode
+                    )
+                ).uploaded
+            ).toEqual([]);
+
+            const zip = { ...destination, url: 'recordings.zip' };
+            const archive = path.join(dir, zip.url);
+            expect((await sync(zip)).errors).toEqual([]);
+            const previous = readFileSync(archive);
+            prepare('broken');
+            writeFileSync(path.join(recordings, 'clips/v1/broken.mp3'), 'bad');
+            expect((await sync(zip)).errors.join()).toMatch(/checksum/);
+            expect(readFileSync(archive)).toEqual(previous);
+            prepare('broken');
+            expect((await sync(zip)).uploaded).toEqual(items);
+            expect(readFileSync(archive)).not.toEqual(previous);
+
+            const next = prepare('next');
+            const collision = path.join(apiDir, next);
+            writeFileSync(collision, 'different bytes');
+            expect((await sync()).errors.join()).toMatch(/Immutable asset/);
+            expect(pronunciation().audioLink).toBe('/' + first);
+            rmSync(collision);
+            expect((await sync()).errors).toEqual([]);
+            expect(pronunciation().audioLink).toBe('/' + next);
+            expect(readFileSync(path.join(apiDir, first), 'utf8')).toBe(
+                'first'
+            );
+
+            const textOnly = { ...destination, pronunciations: undefined };
+            expect((await sync(textOnly)).errors).toEqual([]);
+            expect(pronunciation()).toBeNull();
+            expect((await sync(destination, [])).errors).toEqual([]);
+            expect(existsSync(path.join(apiDir, entry))).toBe(false);
+            expect(readFileSync(collision, 'utf8')).toBe('next');
+        } finally {
+            await prisma.$disconnect();
+            db.close();
+        }
     });
 
     it('should do nothing when nothing has changed', async () => {

@@ -1,4 +1,7 @@
+import { STEPBIBLE_LEXICON_DATASET } from '@helloao/tools/generation/interlinear.js';
 import { loadDatasets, serializeDatasets, SerializedFile } from './db.js';
+import { resolvePronunciations } from './pronunciation-release.js';
+import { withPronunciations } from './pronunciations.js';
 import { defaultProviderForOptions, parseS3Url, S3Uploader } from './s3.js';
 import { extname } from 'path';
 import {
@@ -15,8 +18,7 @@ import { log } from '@helloao/tools';
 import { createFreeUseBibleApiOpenApiDocument } from './openapi.js';
 
 export interface UploadApiFromDatabaseOptions
-    extends UploadApiOptions,
-        GenerateApiOptions {
+    extends UploadApiOptions, GenerateApiOptions {
     /**
      * The number of files to upload in each batch.
      */
@@ -24,6 +26,7 @@ export interface UploadApiFromDatabaseOptions
 }
 
 export interface UploadApiOptions {
+    pronunciations?: string;
     /**
      * Whether to overwrite existing files.
      */
@@ -158,34 +161,33 @@ export async function uploadApiFilesFromDatabase(
     await serializeAndUploadDatasets(
         dest,
         loadDatasets(db, pageSize, options.translations),
-        options
+        {
+            ...options,
+            generateOpenApiDocument: options.generateOpenApiDocument !== false,
+        }
     );
-
-    if (options.generateOpenApiDocument !== false) {
-        await uploadOpenApiDocument(dest, options);
-    }
 }
 
 export async function uploadOpenApiDocument(
     dest: string,
     options: UploadApiFromDatabaseOptions
 ) {
-    async function* iterator(): AsyncGenerator<SerializedFile[]> {
-        const file = await serializeFile(
-            '/openapi.json',
-            createFreeUseBibleApiOpenApiDocument(),
-            {
-                pretty: true,
-            }
-        );
-        if (file) {
-            yield [file];
-        } else {
-            yield [];
-        }
-    }
+    await uploadFiles(dest, options, openApiFiles());
+}
 
-    await uploadFiles(dest, options, iterator());
+async function* openApiFiles(): AsyncGenerator<SerializedFile[]> {
+    const file = await serializeFile(
+        '/openapi.json',
+        createFreeUseBibleApiOpenApiDocument(),
+        {
+            pretty: true,
+        }
+    );
+    if (file) {
+        yield [file];
+    } else {
+        yield [];
+    }
 }
 
 /**
@@ -215,10 +217,19 @@ export async function serializeAndUploadDatasets(
         logger.log('Overwriting only merged files');
     }
 
-    let filePattern: RegExp | undefined;
-    if (!!options.filePattern) {
-        filePattern = new RegExp(options.filePattern, 'g');
-        logger.log('Using file pattern:', filePattern);
+    if (options.pronunciations && options.filePattern) {
+        throw new Error(
+            '--pronunciations requires a complete lexicon export. Remove --file-pattern.'
+        );
+    }
+    if (
+        options.pronunciations &&
+        options.translations &&
+        !options.translations.includes(STEPBIBLE_LEXICON_DATASET.id)
+    ) {
+        throw new Error(
+            `--pronunciations requires ${STEPBIBLE_LEXICON_DATASET.id} in --translations.`
+        );
     }
 
     if (options.translations) {
@@ -246,11 +257,18 @@ export async function serializeAndUploadDatasets(
         logger.log('Generating simplified chapter files');
     }
 
-    const files = serializeDatasets(datasets, {
-        ...options,
-    });
+    async function* files() {
+        const recordings = await resolvePronunciations(dest, options);
+        // Every batch is awaited before the next. Never advertise a failed upload.
+        if (recordings) yield* recordings.assets();
+        yield* serializeDatasets(
+            withPronunciations(datasets, recordings),
+            options
+        );
+        if (options.generateOpenApiDocument) yield* openApiFiles();
+    }
 
-    await uploadFiles(dest, options, files);
+    await uploadFiles(dest, options, files());
 }
 
 /**
@@ -266,16 +284,16 @@ export async function uploadFiles(
 ): Promise<void> {
     const logger = log.getLogger();
     const uploader = createUploader(dest, options);
+    let complete = false;
 
     try {
         await uploadFilesUsingUploader(uploader, options, serializedFiles);
+        complete = true;
     } catch (err) {
         logger.error('Error uploading files:', err);
         throw err;
     } finally {
-        if (uploader && uploader.dispose) {
-            await uploader.dispose();
-        }
+        await uploader.dispose?.(complete);
     }
 }
 
@@ -356,7 +374,7 @@ export async function uploadFilesUsingUploader(
 
     let filePattern: RegExp | undefined;
     if (!!options.filePattern) {
-        filePattern = new RegExp(options.filePattern, 'g');
+        filePattern = new RegExp(options.filePattern);
     }
 
     for await (let files of serializedFiles) {

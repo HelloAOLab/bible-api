@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import {
     FileHandle,
+    link,
     mkdir,
     open,
     readFile,
     readdir,
+    rename,
     rm,
     rmdir,
     writeFile,
@@ -24,7 +27,13 @@ import {
     CommentaryBookChapterSchema,
     CommentaryBookChapter,
 } from '@helloao/tools/generation/common-types.js';
-import { ZipWriter, Writer, TextReader, Reader } from '@zip.js/zip.js';
+import {
+    ZipWriter,
+    Writer,
+    TextReader,
+    Reader,
+    Uint8ArrayReader,
+} from '@zip.js/zip.js';
 import { Readable, Writable } from 'stream';
 import hash from 'hash.js';
 const { sha256 } = hash;
@@ -94,10 +103,8 @@ export interface Uploader {
      */
     delete?(paths: string[]): Promise<void>;
 
-    /**
-     * Disposes resources that the uploader uses.
-     */
-    dispose?(): Promise<void>;
+    /** Close the uploader. Discard staged output if publication failed. */
+    dispose?(publish?: boolean): Promise<void>;
 }
 
 /**
@@ -105,7 +112,8 @@ export interface Uploader {
  */
 export interface SerializedFile {
     path: string;
-    content: string | Readable;
+    content: string | Readable | Buffer;
+    immutable?: boolean;
 
     /**
      * Gets the base64-encoded SHA256 hash of the content of the file.
@@ -1153,6 +1161,25 @@ export class FilesUploader implements Uploader {
         const filePath = path.resolve(this._dir, makeRelativePath(file.path));
         await mkdir(path.dirname(filePath), { recursive: true });
 
+        if (file.immutable) {
+            // Publish complete bytes exclusively, even if another export is running.
+            const temporary = filePath + '.' + randomUUID() + '.tmp';
+            try {
+                await writeFile(temporary, file.content, { flag: 'wx' });
+                await link(temporary, filePath);
+                return true;
+            } catch (error: any) {
+                if (error.code !== 'EEXIST') throw error;
+                if (
+                    Buffer.isBuffer(file.content) &&
+                    file.content.equals(await readFile(filePath))
+                )
+                    return false;
+                throw new Error('Immutable asset changed: ' + file.path);
+            } finally {
+                await rm(temporary, { force: true });
+            }
+        }
         if (overwrite || !existsSync(filePath)) {
             await writeFile(filePath, file.content, 'utf-8');
             return true;
@@ -1186,21 +1213,18 @@ export class FilesUploader implements Uploader {
  * Defines an uploader that is able to upload files into a zip file.
  */
 export class ZipUploader implements Uploader {
-    private _path: string;
-    private _initPromise: Promise<ZipWriter<unknown>>;
-    private _fileHandle: FileHandle | null = null;
-    private _zip: ZipWriter<unknown> | null = null;
+    private readonly temporary: string;
+    private writer?: Promise<ZipWriter<unknown>>;
+    private handle?: FileHandle;
+    private disposed = false;
 
-    constructor(filePath: string) {
-        this._path = filePath;
-        this._initPromise = this._init();
+    constructor(private readonly filePath: string) {
+        this.temporary = path.resolve(filePath) + '.' + randomUUID() + '.tmp';
     }
 
-    private async _init(): Promise<ZipWriter<unknown>> {
-        this._fileHandle = await open(path.resolve(this._path), 'w');
-        const writableStream = this._fileHandle.createWriteStream();
-        this._zip = new ZipWriter(Writable.toWeb(writableStream));
-        return this._zip;
+    private async openArchive() {
+        this.handle = await open(this.temporary, 'wx');
+        return new ZipWriter(Writable.toWeb(this.handle.createWriteStream()));
     }
 
     get idealBatchSize(): number | null {
@@ -1208,11 +1232,13 @@ export class ZipUploader implements Uploader {
     }
 
     async upload(file: SerializedFile, _overwrite: boolean): Promise<boolean> {
-        const zip = await this._initPromise;
+        const zip = await (this.writer ??= this.openArchive());
 
         let reader: Reader<any> | ReadableStream;
         if (file.content instanceof Readable) {
             reader = Readable.toWeb(file.content) as any;
+        } else if (Buffer.isBuffer(file.content)) {
+            reader = new Uint8ArrayReader(file.content);
         } else if (typeof file.content === 'string') {
             reader = new TextReader(file.content);
         } else {
@@ -1223,12 +1249,21 @@ export class ZipUploader implements Uploader {
         return true;
     }
 
-    async dispose(): Promise<void> {
-        if (this._zip) {
-            await this._zip.close();
-        }
-        if (this._fileHandle) {
-            await this._fileHandle.close();
+    async dispose(publish = true): Promise<void> {
+        if (this.disposed) return;
+        this.disposed = true;
+        try {
+            if (publish) {
+                const zip = await (this.writer ??= this.openArchive());
+                await zip.close();
+                await this.handle?.close();
+                await rename(this.temporary, this.filePath);
+            }
+        } finally {
+            if (this.handle) {
+                await this.handle.close();
+                await rm(this.temporary, { force: true });
+            }
         }
     }
 }

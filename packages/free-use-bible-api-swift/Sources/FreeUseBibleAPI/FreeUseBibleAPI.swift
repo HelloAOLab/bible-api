@@ -63,6 +63,13 @@ public final class FreeUseBibleAPI: Sendable {
         }
     }
 
+    /// Resolves a dictionary recording without downloading it. Returns nil if the sense has no recording.
+    /// Pass the same endpoint override used to fetch the lexicon entry, if any.
+    public func getPronunciationURL(_ sense: DatasetLexiconSense, endpoint: URL? = nil) throws -> URL? {
+        guard let recording = sense.pronunciation else { return nil }
+        return try buildURL(recording.audioLink, endpoint: endpoint)
+    }
+
     private static func load(_ url: URL, transport: any FreeUseBibleAPITransport) async throws -> Data {
         let (data, response) = try await transport.data(from: url)
         guard (200..<300).contains(response.statusCode) else {

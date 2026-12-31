@@ -27,6 +27,13 @@
     "senses": [
       {
         "id": "H1254A",
+        "pronunciation": {
+          "audioLink": "/api/audio/lexicon/v1/H1254A.mp3",
+          "source": "Hinneh / Love Jesus Software",
+          "tradition": "israeliHebrew",
+          "attributionUrl": "https://hinneh.us/",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+        },
         "language": "hebrew",
         "lemma": "בָּרָא",
         "transliteration": "ba.ra",

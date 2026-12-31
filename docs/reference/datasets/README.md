@@ -2293,6 +2293,14 @@ export interface DatasetLexiconSense {
      * Paragraphs are separated by blank lines. Markup in the source is removed.
      */
     definition: string;
+
+    pronunciation: {
+        audioLink: string;
+        tradition: 'israeliHebrew' | 'biblicalAramaic' | 'imperialKoine';
+        source: string;
+        attributionUrl?: string;
+        licenseUrl?: string;
+    } | null;
 }
 ```
 
@@ -2317,6 +2325,13 @@ export interface DatasetLexiconSense {
                 "transliteration": "ba.ra",
                 "partOfSpeech": "V",
                 "gloss": "to create",
+                "pronunciation": {
+                    "audioLink": "/api/audio/lexicon/v1/H1254A.mp3",
+                    "tradition": "israeliHebrew",
+                    "source": "Hinneh / Love Jesus Software",
+                    "attributionUrl": "https://hinneh.us/",
+                    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+                },
                 "definition": "1) to create, shape, form\n\n1a) (Qal) to shape, fashion, create (always with God as subject)\n\n1b) (Niphal) to be created"
             },
             {
@@ -2326,6 +2341,13 @@ export interface DatasetLexiconSense {
                 "transliteration": "ba.ra",
                 "partOfSpeech": "V",
                 "gloss": "to fatten",
+                "pronunciation": {
+                    "audioLink": "/api/audio/lexicon/v1/H1254A.mp3",
+                    "tradition": "israeliHebrew",
+                    "source": "Hinneh / Love Jesus Software",
+                    "attributionUrl": "https://hinneh.us/",
+                    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+                },
                 "definition": "1) to be fat\n\n1a) (Hiphil) to make yourselves fat"
             }
         ]
@@ -2334,6 +2356,57 @@ export interface DatasetLexiconSense {
 }
 ```
 
+### Play a dictionary pronunciation
+
+Each sense has its own dictionary reading. H2530A and H2530B sound different, while the two H1254 senses share a clip. Treat a null or missing pronunciation as text-only. The recordings are synthetic and may differ from the inflected forms in a verse.
+
+Clients can use the entry ID as the Strong's number and key recordings by the extended sense ID. Resolve links against the API origin and keep the source, pronunciation tradition and credit links beside the playback control.
+
+```js
+async function wordStudy(strongs, origin = 'https://bible.helloao.org') {
+    const path = '/api/d/stepbible-lexicon/lexicon/' + encodeURIComponent(strongs) + '.json';
+    const response = await fetch(new URL(path, origin));
+    if (!response.ok) throw new Error('Lexicon HTTP ' + response.status);
+    const { entry, dataset } = await response.json();
+    const pronunciations = {};
+    for (const { id, pronunciation } of entry.senses) {
+        if (!pronunciation) continue;
+        pronunciations[id] = {
+            ...pronunciation,
+            url: new URL(pronunciation.audioLink, origin).href,
+        };
+    }
+    return { strongs: entry.id, senses: entry.senses, dataset, pronunciations };
+}
+
+const study = await wordStudy('H2530');
+const clip = study.pronunciations.H2530A;
+if (clip) {
+    const button = document.createElement('button');
+    button.textContent = 'Play חָמַד (' + clip.tradition + ')';
+    const player = new Audio();
+    button.onclick = async () => {
+        player.src = clip.url;
+        try {
+            await player.play();
+        } catch {
+            button.textContent = 'Retry חָמַד';
+        }
+    };
+    const source = document.createElement(clip.attributionUrl ? 'a' : 'span');
+    source.textContent = clip.source;
+    if (clip.attributionUrl) source.href = clip.attributionUrl;
+    document.body.append(button, ' ', source);
+    if (clip.licenseUrl) {
+        const license = document.createElement('a');
+        license.href = clip.licenseUrl;
+        license.textContent = 'Recording license';
+        document.body.append(' ', license);
+    }
+}
+```
+
+The example requests the MP3 only on activation. Continue rendering definitions if playback fails. Keep the dictionary credit in `dataset.licenseNotes` alongside the recording credits.
 
 ## Verse of the Day
 

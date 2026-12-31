@@ -1,3 +1,4 @@
+import { stepBibleRevision, verifyLexicon } from './stepbible.js';
 import path, { basename, extname } from 'node:path';
 import * as database from './db.js';
 import {
@@ -917,7 +918,7 @@ export async function loadTheographicDataset(
 }
 
 const STEPBIBLE_LEXICONS_URL =
-    'https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master';
+    `https://raw.githubusercontent.com/STEPBible/STEPBible-Data/${stepBibleRevision}`;
 
 /**
  * The interlinear source files that are downloaded by the fetch-interlinear command.
@@ -967,6 +968,9 @@ export async function fetchInterlinear(dir: string) {
                     throw new Error(
                         `Downloaded ${url} is only ${size} bytes, expected at least ${minBytes} (possibly an HTML error page).`
                     );
+                }
+                if (file.startsWith('stepbible/tbes')) {
+                    verifyLexicon(file, await readFile(partPath));
                 }
                 await rename(partPath, fullPath);
                 logger.log(`Saved ${file} (${(size / 1e6).toFixed(1)} MB)`);

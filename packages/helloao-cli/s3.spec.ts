@@ -1,4 +1,4 @@
-import { DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, NotFound } from '@aws-sdk/client-s3';
 import { getHttpUrl, parseS3Url, S3Uploader } from './s3';
 
 describe('parseS3Url()', () => {
@@ -37,19 +37,67 @@ describe('getHttpUrl()', () => {
 });
 
 describe('S3Uploader', () => {
-    describe('delete()', () => {
-        function createUploader(keyPrefix: string) {
-            const uploader = new S3Uploader(
-                'bucket',
-                keyPrefix,
-                { accessKeyId: 'id', secretAccessKey: 'secret' },
-                'us-east-1'
-            );
-            const send = jest.fn(async (_command: any) => ({}));
-            (uploader as any)._client = { send };
-            return { uploader, send };
-        }
+    function createUploader(keyPrefix: string) {
+        const uploader = new S3Uploader(
+            'bucket',
+            keyPrefix,
+            { accessKeyId: 'id', secretAccessKey: 'secret' },
+            'us-east-1'
+        );
+        const send = jest.fn(async (_command: any) => ({}));
+        (uploader as any)._client = { send };
+        return { uploader, send };
+    }
 
+    it('reads the playback manifest under the destination prefix', async () => {
+        const { uploader, send } = createUploader('prefix');
+        const bytes = Buffer.from('{}');
+        send.mockResolvedValueOnce({
+            Body: { transformToByteArray: async () => bytes },
+        });
+        const path = '/api/audio/lexicon/manifest/release.json';
+        expect(await uploader.read(path)).toEqual(bytes);
+        expect(send.mock.calls[0][0].input).toEqual({
+            Bucket: 'bucket',
+            Key: 'prefix' + path,
+        });
+    });
+
+    const clip = {
+        path: '/api/audio/lexicon/v1/H1961.mp3',
+        immutable: true,
+        sha256: () => 'digest',
+        content: Buffer.from('audio'),
+    };
+
+    it('uploads audio only to unused keys with immutable caching', async () => {
+        const { uploader, send } = createUploader('prefix');
+        send.mockRejectedValueOnce(
+            new NotFound({ $metadata: {}, message: 'missing' })
+        );
+        await uploader.upload(clip, true);
+        expect(send.mock.calls[1][0].input).toMatchObject({
+            Key: 'prefix/api/audio/lexicon/v1/H1961.mp3',
+            ContentType: 'audio/mpeg',
+            CacheControl: 'public, max-age=31536000, immutable',
+            IfNoneMatch: '*',
+            ChecksumSHA256: 'digest',
+        });
+    });
+
+    it('skips exact matches and rejects different bytes even with overwrite', async () => {
+        const { uploader, send } = createUploader('');
+        send.mockResolvedValueOnce({
+            ChecksumSHA256: 'digest',
+        }).mockResolvedValueOnce({ ChecksumSHA256: 'DIGEST' });
+        expect(await uploader.upload(clip, true)).toBe(false);
+        await expect(uploader.upload(clip, true)).rejects.toThrow(
+            /Immutable asset/
+        );
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    describe('delete()', () => {
         it('should delete the objects in batches of 1000 with the key prefix', async () => {
             const { uploader, send } = createUploader('prefix');
             const paths = Array.from(

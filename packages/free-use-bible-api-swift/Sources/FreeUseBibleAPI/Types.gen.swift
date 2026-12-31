@@ -4163,6 +4163,9 @@ public struct DatasetLexiconSense: Codable, Hashable, Sendable {
     /// The definition of the sense as plain text. Paragraphs are separated by blank lines.
     public var definition: String
 
+    /// The dictionary pronunciation. Null when no recording is available and omitted in older exports.
+    public var pronunciation: DatasetLexiconPronunciation?
+
     public init(
         id: String,
         language: OriginalLanguage,
@@ -4170,7 +4173,8 @@ public struct DatasetLexiconSense: Codable, Hashable, Sendable {
         transliteration: String? = nil,
         partOfSpeech: String? = nil,
         gloss: String? = nil,
-        definition: String
+        definition: String,
+        pronunciation: DatasetLexiconPronunciation? = nil
     ) {
         self.id = id
         self.language = language
@@ -4179,6 +4183,78 @@ public struct DatasetLexiconSense: Codable, Hashable, Sendable {
         self.partOfSpeech = partOfSpeech
         self.gloss = gloss
         self.definition = definition
+        self.pronunciation = pronunciation
+    }
+}
+
+/// A recording of the dictionary form of a lexicon sense.
+public struct DatasetLexiconPronunciation: Codable, Hashable, Sendable {
+    /// The link to the MP3 recording, relative to the API origin.
+    public var audioLink: String
+
+    /// The recording provider or speech synthesizer.
+    public var source: String
+
+    /// The pronunciation tradition used in the recording.
+    public var tradition: Tradition
+
+    /// The source to credit when presenting the recording.
+    public var attributionUrl: String?
+
+    /// The license for this recording.
+    public var licenseUrl: String?
+
+    public init(
+        audioLink: String,
+        source: String,
+        tradition: Tradition,
+        attributionUrl: String? = nil,
+        licenseUrl: String? = nil
+    ) {
+        self.audioLink = audioLink
+        self.source = source
+        self.tradition = tradition
+        self.attributionUrl = attributionUrl
+        self.licenseUrl = licenseUrl
+    }
+
+    /// The pronunciation tradition used in the recording.
+    ///
+    /// Values that this version of the SDK doesn't know about are preserved in `rawValue`.
+    public struct Tradition: RawRepresentable, Codable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+        public var rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        public init(stringLiteral value: String) {
+            self.rawValue = value
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.rawValue = try decoder.singleValueContainer().decode(String.self)
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+
+        public var description: String {
+            rawValue
+        }
+
+        public static let israeliHebrew = Tradition(rawValue: "israeliHebrew")
+        public static let biblicalAramaic = Tradition(rawValue: "biblicalAramaic")
+        public static let imperialKoine = Tradition(rawValue: "imperialKoine")
+
+        /// All of the values that this version of the SDK knows about.
+        public static let allKnownValues: [Tradition] = [
+            .israeliHebrew,
+            .biblicalAramaic,
+            .imperialKoine,
+        ]
     }
 }
 
