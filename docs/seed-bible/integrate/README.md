@@ -74,18 +74,18 @@ A friend link is public once it's on your website: anyone who sees it can send y
 
 ### Plain HTML or script?
 
-|                                                | Plain HTML                        | Script                                                                                                                                   |
-| ---------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Runs our JavaScript on your page**           | No                                | Yes                                                                                                                                      |
-| **Search engines can follow the link**         | Yes                               | Not reliably                                                                                                                             |
-| **Can float in a corner of the window**        | Yes                               | Yes                                                                                                                                      |
-| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                                                                                                                  |
-| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                                                                                                                           |
-| **Keeps up with your Custom Branding's look**  | No, you'd copy the code again     | Yes, by itself                                                                                                                           |
-| **Shows up**                                   | Right away, with your page        | A moment later, once it has loaded                                                                                                       |
-| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language                                                                                                           |
-| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view                                                                                                             |
-| **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name, and with a Custom Branding, its look |
+|                                                | Plain HTML                        | Script                                                                                             |
+| ---------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Runs our JavaScript on your page**           | No                                | Yes                                                                                                |
+| **Search engines can follow the link**         | Yes                               | Not reliably                                                                                       |
+| **Can float in a corner of the window**        | Yes                               | Yes                                                                                                |
+| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                                                                            |
+| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                                                                                     |
+| **Keeps up with your Custom Branding's look**  | No, you'd copy the code again     | Yes, by itself                                                                                     |
+| **Shows up**                                   | Right away, with your page        | A moment later, once it has loaded                                                                 |
+| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language                                                                     |
+| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view                                                                       |
+| **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name |
 
 If you're not sure, use plain HTML. The script is the better choice for a Custom Branding, for a corner card on every page of your site, or to show your extension's own name and icon.
 

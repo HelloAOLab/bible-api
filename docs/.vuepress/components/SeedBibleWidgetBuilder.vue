@@ -401,7 +401,7 @@ const code = computed(() => {
 // until then the preview falls back to this build of it. Remove it once
 // https://seedbible.org/widget.js is there.
 const UNRELEASED_WIDGET =
-    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/e7f1d10e51780639cb13d6ac7fa579c561907cb1/widget.js';
+    'https://alpha.seedbible.org/b/claude_vibrant-hopper-o5f9pb/664f5ababfaa0111383a3eb8e3b94d933a1bed12/widget.js';
 
 // Runs in the preview's frame, before the widget. Says why when the widget
 // can't be shown, which it otherwise only does in the browser's console.
@@ -418,13 +418,13 @@ console.warn = (...args) => {
 };
 addEventListener('error', ({ target }) => {
     if (target.localName !== 'script') return;
-    if (target.src === '${UNRELEASED_WIDGET}') {
+    if (target.src.startsWith('${UNRELEASED_WIDGET}')) {
         say("The preview couldn't load the widget. Check your connection, or whether something in your browser blocks scripts from seedbible.org.");
         return;
     }
     const retry = document.createElement('script');
     for (const { name, value } of target.attributes) retry.setAttribute(name, value);
-    retry.src = '${UNRELEASED_WIDGET}';
+    retry.src = '${UNRELEASED_WIDGET}' + new URL(target.src).search;
     target.replaceWith(retry);
 }, true);
 `;

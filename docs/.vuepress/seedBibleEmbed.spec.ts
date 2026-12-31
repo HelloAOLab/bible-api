@@ -618,8 +618,10 @@ describe('what a pasted link opens', () => {
         it('gives them to the script, for light and dark visitors', () => {
             const code = script(linkTo(LOOKS));
 
-            // To look up the current ones, over these.
-            expect(code).toContain('data-branding="studio.customization_1"');
+            // To get the current ones, over these.
+            expect(code).toContain(
+                'src="https://seedbible.org/widget.js?customization=studio.customization_1"'
+            );
             expect(code).toContain(
                 'data-logo="https://example.org/logo.png?a=1&amp;b=2"'
             );
@@ -660,7 +662,7 @@ describe('what a pasted link opens', () => {
             'https://bible.grace.org/?lang=en'
         );
         expect(script(linkTo(linked))).toContain(
-            'data-branding="studio.customization_1"'
+            'src="https://seedbible.org/widget.js?customization=studio.customization_1"'
         );
     });
 

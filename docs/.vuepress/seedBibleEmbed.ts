@@ -967,11 +967,16 @@ export function buildScript(options: ScriptOptions): string {
             palette.button,
             palette.buttonText,
         ].join(' ');
+    const record = linked?.branding?.record;
     const attributes: [
         name: string,
         value: string | false | null | undefined,
     ][] = [
-        ['src', `${SEED_BIBLE}widget.js`],
+        [
+            'src',
+            // Has the server put the branding's current look in the script.
+            `${SEED_BIBLE}widget.js${record ? `?${new URLSearchParams({ customization: record })}` : ''}`,
+        ],
         [
             'data-link',
             needsLink ? buildLink({ ...options, extension: null }) : undefined,
@@ -993,7 +998,6 @@ export function buildScript(options: ScriptOptions): string {
         ['data-state', extension?.state],
         ['data-heading', isCard && (options.heading.trim() || heading || '')],
         ['data-message', isCard && (options.message.trim() || message || '')],
-        ['data-branding', linked?.branding?.record],
         ['data-name', linked?.branding?.name && brandName(linked)],
         ['data-logo', linked?.logo?.url],
         ['data-dark-logo', linked?.logo?.darkUrl],
