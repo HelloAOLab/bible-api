@@ -36,6 +36,11 @@ export interface SwordModuleSource {
     path: string;
 
     /**
+     * The path of the .conf file, relative to the root of the library.
+     */
+    configPath: string;
+
+    /**
      * The config of the module.
      */
     config: SwordModuleConfig;
@@ -78,6 +83,7 @@ export async function findSwordCommentaryModules(
             }
             modules.push({
                 path: confPath,
+                configPath: path.posix.join('mods.d', conf),
                 config,
                 readFile: async (relativePath) => {
                     try {
@@ -133,7 +139,12 @@ async function readSwordZip(zipPath: string): Promise<SwordModuleSource[]> {
         if (!isSwordCommentaryModule(config)) {
             continue;
         }
-        modules.push({ path: zipPath, config, readFile: readEntry });
+        modules.push({
+            path: zipPath,
+            configPath: name,
+            config,
+            readFile: readEntry,
+        });
     }
     return modules;
 }
@@ -203,6 +214,35 @@ export async function loadSwordCommentaryFile(
             .update(`${SWORD_COMMENTARY_PARSER_VERSION}:${DATASET_VERSION}`)
             .digest('hex'),
     };
+}
+
+/**
+ * Reads all of the files that the given module consists of: its config, and the ones that it has of each testament.
+ * @param source The module.
+ * @returns The content of the files, by their paths relative to the root of the library.
+ */
+export async function readSwordModuleFiles({
+    config,
+    configPath,
+    readFile,
+}: SwordModuleSource): Promise<Map<string, Uint8Array>> {
+    const dataPath = getSwordConfigValue(config, 'DataPath') ?? '';
+    const names = Object.values(getSwordCommentaryFileNames(config)).flatMap(
+        ({ index, data, blocks }) => [index, data, blocks]
+    );
+    const files = new Map<string, Uint8Array>();
+    for (const name of [
+        configPath,
+        ...names
+            .filter((n) => n !== undefined)
+            .map((n) => path.posix.join(dataPath, n)),
+    ]) {
+        const content = await readFile(name);
+        if (content) {
+            files.set(name, content);
+        }
+    }
+    return files;
 }
 
 /**

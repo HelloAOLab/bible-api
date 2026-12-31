@@ -85,6 +85,13 @@ export interface Dataset {
     textDirection: 'ltr' | 'rtl';
 
     /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Files about a part of the dataset (single chapters, people, places, etc.) don't have it, so that they only change when their own content does.
+     */
+    sha256?: string;
+
+    /**
      * The API link for the list of available books for this dataset.
      */
     listOfBooksApiLink: string;
@@ -328,7 +335,6 @@ export interface Dataset {
 }
 ```
 
-
 ## List Books in a Dataset
 
 `GET https://bible.helloao.org/api/d/{dataset}/books.json`
@@ -388,6 +394,13 @@ interface DatasetBook {
      * The order of the book in the Bible.
      */
     order: number;
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * The files of single chapters don't have it, so that they only change when their own content does.
+     */
+    sha256?: string;
 
     /**
      * The number of the first chapter in the book.
@@ -453,7 +466,6 @@ interface DatasetBook {
     "books": [
         {
             "id": "GEN",
-            "datasetId": "open-cross-ref",
             "order": 1,
             "numberOfChapters": 50,
             "firstChapterNumber": 1,
@@ -465,7 +477,6 @@ interface DatasetBook {
         },
         {
             "id": "EXO",
-            "datasetId": "open-cross-ref",
             "order": 2,
             "numberOfChapters": 40,
             "firstChapterNumber": 1,
@@ -478,7 +489,6 @@ interface DatasetBook {
     ]
 }
 ```
-
 
 ## Get a Chapter from a Dataset
 
@@ -700,7 +710,6 @@ interface DatasetReference {
     },
     "book": {
         "id": "REV",
-        "datasetId": "open-cross-ref",
         "order": 66,
         "numberOfChapters": 22,
         "firstChapterNumber": 1,
@@ -760,7 +769,6 @@ interface DatasetReference {
     "numberOfReferences": 360
 }
 ```
-
 
 ## Entities
 
@@ -1932,7 +1940,6 @@ interface DatasetPeopleGroup {
 }
 ```
 
-
 ## Interlinear Datasets
 
 The Berean interlinear dataset (`bsb-interlinear`) lists the original-language (Hebrew, Aramaic, and Greek) words of every verse of the Bible, in the order they appear in the original text. Each word has its transliteration, grammatical parsing, [Strong's number](https://en.wikipedia.org/wiki/Strong%27s_Concordance), and the English phrase that the [Berean Standard Bible](https://berean.bible) uses for it.
@@ -2013,7 +2020,6 @@ interface InterlinearWord {
     },
     "book": {
         "id": "GEN",
-        "datasetId": "bsb-interlinear",
         "order": 1,
         "numberOfChapters": 50
         // ...
@@ -2073,7 +2079,6 @@ The numbering of the two sources does not always agree. For example, the KJV tag
 
 The Berean interlinear tables are in the public domain. The [lexicon](#lexicon) is licensed under CC BY 4.0 and requires attribution.
 
-
 ## Lexicon
 
 The STEPBible lexicon dataset (`stepbible-lexicon`) contains the Hebrew, Aramaic, and Greek brief lexicons (TBESH and TBESG) from [STEPBible.org](https://www.stepbible.org/) at Tyndale House, Cambridge. It has one entry for every base Strong's number, and every entry has one or more senses with the lemma, transliteration, part of speech, English gloss, and a definition.
@@ -2085,7 +2090,6 @@ Datasets that contain lexicon entries include `listOfLexiconApiLink` and `totalN
 ### Attribution
 
 The lexicon data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). If you use it, credit STEPBible.org / Tyndale House, Cambridge, and note any changes. The `licenseNotes` property of the dataset carries the credit.
-
 
 ## List Lexicon Entries in a Dataset
 
@@ -2183,7 +2187,6 @@ export interface DatasetLexiconEntrySummary {
     ]
 }
 ```
-
 
 ## Get a Lexicon Entry from a Dataset
 
@@ -2334,32 +2337,31 @@ export interface DatasetLexiconSense {
 }
 ```
 
-
 ## Verse of the Day
 
 The verse of the day dataset (`verse-of-the-day`) is a curated list of well-known verses and short passages (at most three verses) that make good candidates for a "verse of the day": more than 640 for every day of the year, and more than 100 for Christian holidays. Each one makes sense on its own.
 
 Every verse for every day has one to three categories, most relevant first, from this fixed set:
 
-| ID            | Description                                                 |
-| ------------- | ----------------------------------------------------------- |
-| `comfort`     | God's nearness and care in grief, trouble, and loneliness.  |
-| `courage`     | Standing firm and not being afraid.                         |
-| `faith`       | Trusting God and His promises.                              |
-| `forgiveness` | God's forgiveness of sin and forgiving others.              |
-| `gratitude`   | Giving thanks to God.                                       |
-| `guidance`    | God directing our steps, plans, and decisions.              |
-| `hope`        | Confidence in the future that God has promised.             |
-| `inspiration` | Encouragement to live out the faith and do good.            |
-| `joy`         | Rejoicing and gladness in God.                              |
-| `love`        | God's love for us and our love for God and others.          |
-| `peace`       | Rest, stillness, and freedom from anxiety.                  |
-| `praise`      | Worship and declarations of God's greatness.                |
-| `prayer`      | Calling on God and His promise to hear.                     |
-| `provision`   | God supplying what we need.                                 |
-| `salvation`   | Redemption, grace, and new life in Christ.                  |
-| `strength`    | God giving strength and endurance.                          |
-| `wisdom`      | Godly wisdom and practical instruction for life.            |
+| ID            | Description                                                |
+| ------------- | ---------------------------------------------------------- |
+| `comfort`     | God's nearness and care in grief, trouble, and loneliness. |
+| `courage`     | Standing firm and not being afraid.                        |
+| `faith`       | Trusting God and His promises.                             |
+| `forgiveness` | God's forgiveness of sin and forgiving others.             |
+| `gratitude`   | Giving thanks to God.                                      |
+| `guidance`    | God directing our steps, plans, and decisions.             |
+| `hope`        | Confidence in the future that God has promised.            |
+| `inspiration` | Encouragement to live out the faith and do good.           |
+| `joy`         | Rejoicing and gladness in God.                             |
+| `love`        | God's love for us and our love for God and others.         |
+| `peace`       | Rest, stillness, and freedom from anxiety.                 |
+| `praise`      | Worship and declarations of God's greatness.               |
+| `prayer`      | Calling on God and His promise to hear.                    |
+| `provision`   | God supplying what we need.                                |
+| `salvation`   | Redemption, grace, and new life in Christ.                 |
+| `strength`    | God giving strength and endurance.                         |
+| `wisdom`      | Godly wisdom and practical instruction for life.           |
 
 Holidays have categories of their own. On a holiday, the verse of the day is one of the holiday's verses, and those verses aren't used on other days. A holiday usually lasts one day; After Resurrection Sunday lasts the three days after Resurrection Sunday, so it lists all three dates. Each holiday category has a `holiday` with its dates: holidays on the same date every year have a `month` and `day`, and holidays whose date changes every year (because they depend on Resurrection Sunday or Advent) list their `dates` in the Gregorian calendar, precomputed for 2026 to 2125.
 
@@ -2428,7 +2430,6 @@ console.log(ref, verses);
 ### License
 
 The list was put together by AO Lab and is released under the [MIT License](https://github.com/HelloAOLab/bible-api/blob/main/LICENSE). The verse text comes from whichever translation you fetch it from.
-
 
 ## List Verses in a Dataset
 
@@ -2610,7 +2611,6 @@ export interface DatasetCategorizedVerse {
 }
 ```
 
-
 ## List Categories in a Dataset
 
 `GET https://bible.helloao.org/api/d/{dataset}/categories.json`
@@ -2719,7 +2719,6 @@ export interface DatasetCategorySummary {
     ]
 }
 ```
-
 
 ## Get a Category from a Dataset
 

@@ -7,6 +7,7 @@ import { DOMParser, Element, Node } from 'linkedom';
 import { z } from 'zod';
 import { log } from '@helloao/tools';
 import {
+    DatasetDataset,
     DatasetOutput,
     generateDataset,
 } from '@helloao/tools/generation/dataset.js';
@@ -42,6 +43,7 @@ import {
 } from './processor.js';
 import {
     DestinationSyncResult,
+    exportPublisherItems,
     SyncDestinationConfig,
     syncDestination,
 } from './sync-upload.js';
@@ -205,19 +207,41 @@ const syncConfigSchema = z.object({
                     apiKey: z.string().optional(),
                     translations: z.array(z.string()).optional(),
                 }),
-                z.object({
-                    type: z.literal('files').optional(),
-                    url: z.string(),
-                    profile: z.string().optional(),
-                    s3Region: z.string().optional(),
-                    pretty: z.boolean().optional(),
-                    useCommonName: z.boolean().optional(),
-                    generateAudioFiles: z.boolean().optional(),
-                    generateCompleteTranslationFiles: z.boolean().optional(),
-                    generateCompleteCommentaryFiles: z.boolean().optional(),
-                    generateSimpleChapterFiles: z.boolean().optional(),
-                    generateOpenApiDocument: z.boolean().optional(),
-                }),
+                z
+                    .object({
+                        type: z.literal('files').optional(),
+                        url: z.string(),
+                        profile: z.string().optional(),
+                        s3Region: z.string().optional(),
+                        pretty: z.boolean().optional(),
+                        useCommonName: z.boolean().optional(),
+                        generateAudioFiles: z.boolean().optional(),
+                        generateCompleteTranslationFiles: z
+                            .boolean()
+                            .optional(),
+                        generateCompleteCommentaryFiles: z.boolean().optional(),
+                        generateSimpleChapterFiles: z.boolean().optional(),
+                        generateOpenApiDocument: z.boolean().optional(),
+                        publisher: z
+                            .object({
+                                url: z.url({ protocol: /^https?$/ }),
+                                tokenEnv: z.string().optional(),
+                            })
+                            .optional(),
+                    })
+                    // The publisher builds the merged files with the default settings, for a whole bucket.
+                    .refine(
+                        (d) => !d.publisher || /^s3:\/\/[^/]+$/.test(d.url),
+                        {
+                            message:
+                                'Only a whole S3 bucket (s3://bucket) can be shared with a publisher.',
+                            path: ['url'],
+                        }
+                    )
+                    .refine((d) => !d.publisher || !d.pretty, {
+                        message: "The publisher's files are never pretty.",
+                        path: ['pretty'],
+                    }),
             ])
         )
         .optional(),
@@ -443,6 +467,40 @@ export async function syncWithConfig(
     }
 
     return result;
+}
+
+/**
+ * Records what the publishers in the config have uploaded, so that they can be removed from the config.
+ * @param configPath The path to the sync config file.
+ * @param options The options.
+ * @returns The items, by the URL of their destination.
+ */
+export async function exportPublisherFragments(
+    configPath: string,
+    options: Pick<SyncOptions, 'db'> = {}
+): Promise<Map<string, SyncItem[]>> {
+    const config = await loadSyncConfig(configPath);
+    const db = await database.getDb(
+        options.db ??
+            (config.db ? path.resolve(config.baseDir, config.db) : null)
+    );
+    try {
+        const result = new Map<string, SyncItem[]>();
+        for (let destination of config.destinations ?? []) {
+            if (destination.type !== 'typesense' && destination.publisher) {
+                result.set(
+                    destination.url,
+                    await exportPublisherItems(db, destination)
+                );
+            }
+        }
+        if (result.size <= 0) {
+            throw new Error('No destination in the config has a publisher.');
+        }
+        return result;
+    } finally {
+        db.close();
+    }
 }
 
 /**
@@ -1171,18 +1229,6 @@ async function processSource(
             parser as unknown as globalThis.DOMParser
         );
         return { output, files };
-    } else if (source.type === 'theographic') {
-        const dataset = await loadTheographicDataset(source.fullPath);
-        return {
-            output: { translations: [], commentaries: [], datasets: [dataset] },
-            files: [],
-        };
-    } else if (source.type === 'history-globe') {
-        const dataset = await loadHistoryGlobeDataset(source.fullPath);
-        return {
-            output: { translations: [], commentaries: [], datasets: [dataset] },
-            files: [],
-        };
     } else if (source.type === 'texts') {
         const { authors, warnings } = await loadAuthorTextsSource(
             source.fullPath
@@ -1193,15 +1239,6 @@ async function processSource(
         }
         return {
             output: { translations: [], commentaries: [], authors },
-            files: [],
-        };
-    } else if (source.type === 'verse-of-the-day') {
-        return {
-            output: {
-                translations: [],
-                commentaries: [],
-                datasets: [generateVerseOfTheDayDataset()],
-            },
             files: [],
         };
     } else if (source.type === 'api') {
@@ -1218,16 +1255,41 @@ async function processSource(
                 commentaries: await loadCommentariesFromDirectory(
                     source.fullPath
                 ),
-                datasets: await loadDatasetsFromDirectory(source.fullPath),
+                datasets: await loadSourceDatasets(source),
             },
             files: [],
         };
     } else {
-        const datasets = await loadInterlinearDatasets(source.fullPath);
         return {
-            output: { translations: [], commentaries: [], datasets },
+            output: {
+                translations: [],
+                commentaries: [],
+                datasets: await loadSourceDatasets(source),
+            },
             files: [],
         };
+    }
+}
+
+/**
+ * Loads the datasets of a source. Other kinds of sources have none.
+ */
+export async function loadSourceDatasets(
+    source: DiscoveredSource
+): Promise<DatasetDataset[]> {
+    switch (source.type) {
+        case 'theographic':
+            return [await loadTheographicDataset(source.fullPath)];
+        case 'history-globe':
+            return [await loadHistoryGlobeDataset(source.fullPath)];
+        case 'verse-of-the-day':
+            return [generateVerseOfTheDayDataset()];
+        case 'interlinear':
+            return await loadInterlinearDatasets(source.fullPath);
+        case 'api':
+            return await loadDatasetsFromDirectory(source.fullPath);
+        default:
+            return [];
     }
 }
 

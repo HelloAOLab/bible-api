@@ -840,6 +840,7 @@ export const FREE_USE_BIBLE_API_KOTLIN_MODEL_OPTIONS: KotlinModelOptions = {
         'longitude',
         'score',
         'ApiTranslationBookChapterAudioTimings.verses[]',
+        'ApiCommentaryBookChapterAudioTimings.verses[]',
         'TranslationBookChapterAudioTimings{}[]',
         'durationSeconds',
         'startTime',

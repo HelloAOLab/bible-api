@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import path, { extname } from 'path';
 import { mkdir, readFile, stat, writeFile } from 'fs/promises';
 import { exec } from 'child_process';
@@ -48,7 +48,12 @@ import {
 } from './actions.js';
 import { getPrismaDb } from './db.js';
 import { parseJavaMemorySize } from './conversion.js';
-import { sync } from './sync.js';
+import {
+    createLiveApi,
+    createWebApi,
+    importSources,
+} from './import-sources.js';
+import { exportPublisherFragments, sync } from './sync.js';
 import { sourceAllTranslationsFromConfig } from './source-config.js';
 import { BSB_USFM_ZIP_URL, fetchBsbTranslation } from './bsb.js';
 import {
@@ -1126,6 +1131,102 @@ async function start() {
 
             if (result.errors.length > 0) {
                 process.exitCode = 1;
+            }
+        });
+
+    const publisherCommand = program
+        .command('publisher')
+        .description(
+            'Commands for destinations that are shared with the publisher.'
+        );
+
+    publisherCommand
+        .command('import-sources <paths...>')
+        .description(
+            'Imports the sources of the translations, commentaries and datasets that are in the API into the publisher, and compares them with the API.\n' +
+                'Each path is a folder with translations, or a sync config, which can also have commentaries and datasets. No file of the API is changed. A version only counts as published if the API has the same content already.\n' +
+                'It can be stopped and run again. The environment variable PUBLISHER_TOKEN has to have an access token of an admin, with the scopes "read", "write" and "admin".'
+        )
+        .option(
+            '--destination <url...>',
+            'The buckets that have the APIs that the publisher publishes to. Give all of them at once.',
+            ['s3://ao-bible-api']
+        )
+        .option('--publisher <url>', 'The URL of the publisher.')
+        .addOption(
+            new Option(
+                '--updates <mode>',
+                'Connect the translations with the websites that they come from, which are checked every night. ' +
+                    'With "review", someone has to publish each update. With "publish", small ones are published automatically. "none" connects nothing.'
+            )
+                .choices(['review', 'publish', 'none'])
+                .default('review')
+        )
+        .option(
+            '--group <group>',
+            'The slug or ID of the group that gets everything. Defaults to "helloao-core", which is made for the user of the token.'
+        )
+        .option(
+            '--dry-run',
+            'Only compare the sources with the API. Needs no publisher.'
+        )
+        .option(
+            '--api <url...>',
+            'For --dry-run: read the APIs from these websites instead of the buckets, such as https://bible.helloao.org. Needs no AWS credentials, but can be a day behind.'
+        )
+        .option(
+            '--report <file>',
+            'Where to save the results.',
+            './import-sources.json'
+        )
+        .option('--profile <profile>', 'The AWS profile to use for S3.')
+        .option('--s3-region <region>', 'The AWS region of the bucket.')
+        .action(async (paths: string[], options: any) => {
+            if (options.api && !options.dryRun) {
+                throw new Error('--api only works with --dry-run.');
+            }
+            if (!options.publisher && !options.dryRun) {
+                throw new Error('Use --publisher or --dry-run.');
+            }
+            const report = await importSources(paths, {
+                apis: options.api
+                    ? options.api.map((url: string) => ({
+                          destination: url,
+                          live: createWebApi(url),
+                      }))
+                    : options.destination.map((url: string) => ({
+                          destination: url,
+                          live: createLiveApi(url, options),
+                      })),
+                publisher: options.publisher && { url: options.publisher },
+                group: options.group,
+                updates:
+                    options.updates === 'none' ? undefined : options.updates,
+                dryRun: options.dryRun,
+                report: options.report,
+            });
+            if (
+                Object.values(report.translations).some(
+                    (t) => t.status === 'failed'
+                )
+            ) {
+                process.exitCode = 1;
+            }
+        });
+
+    publisherCommand
+        .command('export-fragments [config]')
+        .description(
+            'Records everything that the publisher has uploaded to the destinations in the given sync config.\n' +
+                'Afterwards, the publisher can be removed from the config, and the sync keeps the items of the publisher in available_translations.json and the other lists.'
+        )
+        .action(async (config: string | undefined) => {
+            const result = await exportPublisherFragments(
+                config ?? './sync.config.json',
+                { db: program.opts().db }
+            );
+            for (let [url, items] of result) {
+                console.log(`${url}: recorded ${items.length} items`);
             }
         });
 

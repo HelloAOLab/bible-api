@@ -68,6 +68,12 @@ export interface Commentary {
     licenseNotes?: string | null;
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     * Omitted if the commentary doesn't have a notice.
+     */
+    licenseNotice?: string | null;
+
+    /**
      * The english name for the commentary.
      */
     englishName: string;
@@ -83,6 +89,13 @@ export interface Commentary {
      * "rtl" indicates that the text is written from the right side of the page to the left.
      */
     textDirection: 'ltr' | 'rtl';
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * Files about a part of the commentary (single chapters or profiles) don't have it, so that they only change when their own content does.
+     */
+    sha256?: string;
 
     /**
      * The API link for the list of available books for this translation.
@@ -171,14 +184,13 @@ export interface Commentary {
 }
 ```
 
-
 ## List Books in a Commentary
 
 `GET https://bible.helloao.org/api/c/{commentary}/books.json`
 
 Gets the list of books that are available for the given commentary.
 
--   `commentary` the ID of the commentary (e.g. `adam-clarke`).
+- `commentary` the ID of the commentary (e.g. `adam-clarke`).
 
 ### Code Example
 
@@ -249,6 +261,13 @@ interface CommentaryBook {
     order: number;
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     * The files of single chapters don't have it, so that they only change when their own content does.
+     */
+    sha256?: string;
+
+    /**
      * The number of the first chapter in the book.
      *
      * Null if the comentary book has no chapters.
@@ -313,7 +332,6 @@ interface CommentaryBook {
     "books": [
         {
             "id": "GEN",
-            "commentaryId": "adam-clarke",
             "name": "Genesis",
             "commonName": "Genesis",
             "introduction": "Preface to the Book of Genesis, Every believer in Divine revelation finds himself amply justified in taking for granted that the Pentateuch is the work of Moses. For more than 3000 years this has been the invariable opinion of those who were best qualified to form a correct judgment on this subject. The Jewish Church, from its most remote antiquity, has ascribed the work to no other hand; and the Christian Church, from its foundation, has attributed it to the Jewish lawgiver alone. The most respectable heathens have concurred in this testimony, and Jesus Christ and his apostles have completed the evidence, and have put the question beyond the possibility of being doubted by those who profess to believe the Divine authenticity of the New Testament. As to those who, in opposition to all these proofs, obstinately persist in their unbelief, they are worthy of little regard, as argument is lost on their unprincipled prejudices, and demonstration on their minds, because ever willfully closed against the light. When they have proved that Moses is not the author of this work, the advocates of Divine revelation will reconsider the grounds of their faith. That there are a few things in the Pentateuch which seem to have been added by a later hand there can be little doubt; among these some have reckoned, perhaps without reason, the following passage, Gen 12:6 : \"And the Canaanite was then in the land\"; but see the note on Gen 12:6. Num 21:14, \"In the book of the wars of the Lord,\" was probably a marginal note, which in process of time got into the text; see the note on Num 21:14. To these may be added DeuteronomyDeu 1:1-5; Deu 2:12; and the eight concluding verses of the last chapter, in which we have an account of the death of Moses. These last words could not have been added by Moses himself, but are very probably the work of Ezra, by whom, according to uninterrupted tradition among the Jews, the various books which constitute the canon of the Old Testament were collected and arranged, and such expository notes added as were essential to connect the different parts; but as he acted under Divine inspiration, the additions may be considered of equal authority with the text. A few other places might be added, but they are of little importance, and are mentioned in the notes. The book of Genesis, Γενεσις, has its name from the title it bears in the Septuagint, βιβλος Γενεσεως, (Gen 2:4), which signifies the book of the Generation; but it is called in Hebrew בראשית Bereshith, \"In the beginning,\" from its initial word. It is the most ancient history in the world; and, from the great variety of its singular details and most interesting accounts, is as far superior in its value and importance to all others, as it is in its antiquity. This book contains an account of the creation of the world, and its first inhabitants; the original innocence and fall of man; the rise of religion; the invention of arts; the general corruption and degeneracy of mankind; the universal deluge; the repeopling and division of the earth; the origin of nations and kingdoms; and a particular history of the patriarchs from Adam down to the death of Joseph; including a space, at the lowest computation, of 2369 years. It may be asked how a detail so circumstantial and minute could have been preserved when there was no writing of any kind, and when the earth, whose history is here given, had already existed more than 2000 years. To this inquiry a very satisfactory answer may be given. There are only three ways in which these important records could have been preserved and brought down to the time of Moses: viz., writing, tradition, and Divine revelation. In the antediluvian world, when the life of man was so protracted, there was comparatively little need for writing of any kind, and perhaps no alphabetical writing then existed. Tradition answered every purpose to which writing in any kind of characters could be subservient; and the necessity of erecting monuments to perpetuate public events could scarcely have suggested itself, as during those times there could be little danger apprehended of any important fact becoming obsolete, as its history had to pass through very few hands, and all these friends and relatives in the most proper sense of the terms; for they lived in an insulated state under a patriarchal government. Thus it was easy for Moses to be satisfied of the truth of all he relates in the book of Genesis, as the accounts came to him through the medium of very few persons. From Adam to Noah there was but one man necessary to the correct transmission of the history of this period of 1656 years. Now this history was, without doubt, perfectly known to Methuselah, who lived to see them both. In like manner Shem connected Noah and Abraham, having lived to converse with both; as Isaac did with Abraham and Joseph, from whom these things might be easily conveyed to Moses by Amram, who was contemporary with Joseph. Supposing, then, all the curious facts recorded in the book of Genesis had no other authority than the tradition already referred to, they would stand upon a foundation of credibility superior to any that the most reputable of the ancient Greek and Latin historians can boast. Yet to preclude all possibility of mistake, the unerring Spirit of God directed Moses in the selection of his facts and the ascertaining of his dates. Indeed, the narrative is so simple, so much like truth, so consistent everywhere with itself, so correct in its dates, so impartial in its biography, so accurate in its philosophical details, so pure in its morality, and so benevolent in its design, as amply to demonstrate that it never could have had an earthly origin. In this case, also, Moses constructed every thing according to the pattern which God showed him in the mount.",
@@ -329,16 +347,15 @@ interface CommentaryBook {
 }
 ```
 
-
 ## Get a Chapter from a Commentary
 
 `GET https://bible.helloao.org/api/c/{commentary}/{book}/{chapter}.json`
 
 Gets the content of a single chapter for a given book and commentary.
 
--   `commentary` the ID of the commentary (e.g. `adam-clarke`).
--   `book` is the ID of the book (e.g. `GEN` for Genesis).
--   `chapter` is the numerical chapter number (e.g. `1` for the first chapter).
+- `commentary` the ID of the commentary (e.g. `adam-clarke`).
+- `book` is the ID of the book (e.g. `GEN` for Genesis).
+- `chapter` is the numerical chapter number (e.g. `1` for the first chapter).
 
 A simplified version of this endpoint is available at `https://bible.helloao.org/api/c/{commentary}/{book}/{chapter}.simple.json`. It works the same way as [the simplified chapter endpoint for translations](../translations/simplified.md#get-a-simplified-chapter-from-a-translation): the content of each verse is a single string, and the chapter keeps its optional `introduction`. Every regular commentary chapter includes a `simpleChapterApiLink` that points at it.
 
@@ -401,6 +418,30 @@ export interface CommentaryBookChapter {
     previousChapterApiLink: string | null;
 
     /**
+     * The links to recordings of the chapter, by the ID of the reader.
+     * Omitted if the chapter has no audio, like the other fields for audio.
+     */
+    thisChapterAudioLinks?: { [reader: string]: string };
+
+    /**
+     * The API links to the audio timings of the chapter, by the ID of the reader.
+     * See "Get the Audio Timings for a Chapter" below.
+     */
+    thisChapterAudioTimings?: { [reader: string]: string };
+
+    /**
+     * The same for the next chapter.
+     */
+    nextChapterAudioLinks?: { [reader: string]: string };
+    nextChapterAudioTimings?: { [reader: string]: string };
+
+    /**
+     * The same for the previous chapter.
+     */
+    previousChapterAudioLinks?: { [reader: string]: string };
+    previousChapterAudioTimings?: { [reader: string]: string };
+
+    /**
      * The number of verses that the chapter contains.
      */
     numberOfVerses: number;
@@ -455,7 +496,6 @@ interface CommentaryChapterData {
     },
     "book": {
         "id": "GEN",
-        "commentaryId": "adam-clarke",
         "name": "Genesis",
         "commonName": "Genesis",
         "introduction": "Preface to the Book of Genesis, Every believer in Divine revelation finds himself amply justified in taking for granted that the Pentateuch is the work of Moses. For more than 3000 years this has been the invariable opinion of those who were best qualified to form a correct judgment on this subject. The Jewish Church, from its most remote antiquity, has ascribed the work to no other hand; and the Christian Church, from its foundation, has attributed it to the Jewish lawgiver alone. The most respectable heathens have concurred in this testimony, and Jesus Christ and his apostles have completed the evidence, and have put the question beyond the possibility of being doubted by those who profess to believe the Divine authenticity of the New Testament. As to those who, in opposition to all these proofs, obstinately persist in their unbelief, they are worthy of little regard, as argument is lost on their unprincipled prejudices, and demonstration on their minds, because ever willfully closed against the light. When they have proved that Moses is not the author of this work, the advocates of Divine revelation will reconsider the grounds of their faith. That there are a few things in the Pentateuch which seem to have been added by a later hand there can be little doubt; among these some have reckoned, perhaps without reason, the following passage, Gen 12:6 : \"And the Canaanite was then in the land\"; but see the note on Gen 12:6. Num 21:14, \"In the book of the wars of the Lord,\" was probably a marginal note, which in process of time got into the text; see the note on Num 21:14. To these may be added DeuteronomyDeu 1:1-5; Deu 2:12; and the eight concluding verses of the last chapter, in which we have an account of the death of Moses. These last words could not have been added by Moses himself, but are very probably the work of Ezra, by whom, according to uninterrupted tradition among the Jews, the various books which constitute the canon of the Old Testament were collected and arranged, and such expository notes added as were essential to connect the different parts; but as he acted under Divine inspiration, the additions may be considered of equal authority with the text. A few other places might be added, but they are of little importance, and are mentioned in the notes. The book of Genesis, Γενεσις, has its name from the title it bears in the Septuagint, βιβλος Γενεσεως, (Gen 2:4), which signifies the book of the Generation; but it is called in Hebrew בראשית Bereshith, \"In the beginning,\" from its initial word. It is the most ancient history in the world; and, from the great variety of its singular details and most interesting accounts, is as far superior in its value and importance to all others, as it is in its antiquity. This book contains an account of the creation of the world, and its first inhabitants; the original innocence and fall of man; the rise of religion; the invention of arts; the general corruption and degeneracy of mankind; the universal deluge; the repeopling and division of the earth; the origin of nations and kingdoms; and a particular history of the patriarchs from Adam down to the death of Joseph; including a space, at the lowest computation, of 2369 years. It may be asked how a detail so circumstantial and minute could have been preserved when there was no writing of any kind, and when the earth, whose history is here given, had already existed more than 2000 years. To this inquiry a very satisfactory answer may be given. There are only three ways in which these important records could have been preserved and brought down to the time of Moses: viz., writing, tradition, and Divine revelation. In the antediluvian world, when the life of man was so protracted, there was comparatively little need for writing of any kind, and perhaps no alphabetical writing then existed. Tradition answered every purpose to which writing in any kind of characters could be subservient; and the necessity of erecting monuments to perpetuate public events could scarcely have suggested itself, as during those times there could be little danger apprehended of any important fact becoming obsolete, as its history had to pass through very few hands, and all these friends and relatives in the most proper sense of the terms; for they lived in an insulated state under a patriarchal government. Thus it was easy for Moses to be satisfied of the truth of all he relates in the book of Genesis, as the accounts came to him through the medium of very few persons. From Adam to Noah there was but one man necessary to the correct transmission of the history of this period of 1656 years. Now this history was, without doubt, perfectly known to Methuselah, who lived to see them both. In like manner Shem connected Noah and Abraham, having lived to converse with both; as Isaac did with Abraham and Joseph, from whom these things might be easily conveyed to Moses by Amram, who was contemporary with Joseph. Supposing, then, all the curious facts recorded in the book of Genesis had no other authority than the tradition already referred to, they would stand upon a foundation of credibility superior to any that the most reputable of the ancient Greek and Latin historians can boast. Yet to preclude all possibility of mistake, the unerring Spirit of God directed Moses in the selection of his facts and the ascertaining of his dates. Indeed, the narrative is so simple, so much like truth, so consistent everywhere with itself, so correct in its dates, so impartial in its biography, so accurate in its philosophical details, so pure in its morality, and so benevolent in its design, as amply to demonstrate that it never could have had an earthly origin. In this case, also, Moses constructed every thing according to the pattern which God showed him in the mount.",
@@ -482,6 +522,18 @@ interface CommentaryChapterData {
 }
 ```
 
+## Get the Audio Timings for a Chapter
+
+`GET https://bible.helloao.org/api/c/{commentary}/{book}/{chapter}.{reader}.audioTimings.json`
+
+Gets when the comments on each verse start in one reader's recording of a chapter. It works the same way as [the audio timings of translations](../translations/standard.md#get-the-audio-timings-for-a-chapter), with a `commentary` in place of the `translation`.
+
+Most commentaries have no audio. A chapter that has timings links to them in its `thisChapterAudioTimings`.
+
+- `commentary` the ID of the commentary.
+- `book` is the ID of the book (e.g. `GEN` for Genesis).
+- `chapter` is the numerical chapter number (e.g. `1` for the first chapter).
+- `reader` is the ID of the reader.
 
 ## List Profiles in a Commentary
 
@@ -493,7 +545,7 @@ Profiles are overviews of people or people groups.
 
 Currently, only `tyndale` has any profiles.
 
--   `commentary` the ID of the commentary (e.g. `tyndale`).
+- `commentary` the ID of the commentary (e.g. `tyndale`).
 
 ### Code Example
 
@@ -605,7 +657,6 @@ interface CommentaryProfile {
         "englishName": "Tyndale Open Study Notes",
         "language": "eng",
         "textDirection": "rtl",
-        "sha256": "62fa003ca326f8ab22a04accb2a49d2b5865ce2cecd74284228e1be08edd5e10",
         "availableFormats": [
             "json"
         ],
@@ -647,15 +698,14 @@ interface CommentaryProfile {
 }
 ```
 
-
 ## Get a Profile in a Commentary
 
 `GET https://bible.helloao.org/api/c/{commentary}/profiles/{profile}.json`
 
 Gets a profile from a commentary.
 
--   `commentary` the ID of the commentary (e.g. `tyndale`).
--   `profile` the ID of the profile (e.g. `aaron`).
+- `commentary` the ID of the commentary (e.g. `tyndale`).
+- `profile` the ID of the profile (e.g. `aaron`).
 
 ### Code Example
 
@@ -717,7 +767,6 @@ export interface CommentaryProfileContent {
         "englishName": "Tyndale Open Study Notes",
         "language": "eng",
         "textDirection": "rtl",
-        "sha256": "62fa003ca326f8ab22a04accb2a49d2b5865ce2cecd74284228e1be08edd5e10",
         "availableFormats": [
             "json"
         ],
@@ -754,7 +803,7 @@ export interface CommentaryProfileContent {
 
 Gets the content of an entire commentary in one file: every book, every chapter, and every profile.
 
--   `commentary` is the ID of the commentary (e.g. `tyndale`).
+- `commentary` is the ID of the commentary (e.g. `tyndale`).
 
 A version that uses the simplified chapter format is available at `https://bible.helloao.org/api/c/{commentary}/complete.simple.json`. Its chapters are the same as the ones from [the simplified chapter endpoint](#get-a-chapter-from-a-commentary).
 
@@ -857,6 +906,12 @@ export interface CommentaryCompleteBook {
     totalNumberOfVerses: number;
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256?: string;
+
+    /**
      * The complete list of chapters with all content.
      */
     chapters: CommentaryCompleteChapter[];
@@ -876,6 +931,18 @@ export interface CommentaryCompleteChapter {
      * In complete.simple.json, this uses the simplified chapter format.
      */
     chapter: CommentaryChapterData;
+
+    /**
+     * The links to recordings of the chapter, by the ID of the reader.
+     * Omitted if the chapter has no audio.
+     */
+    thisChapterAudioLinks?: { [reader: string]: string };
+
+    /**
+     * When the comments on each verse start (in seconds), by the ID of the reader.
+     * These are the timings themselves instead of links. Omitted if the chapter has none.
+     */
+    thisChapterAudioTimings?: { [reader: string]: number[] };
 }
 
 /**

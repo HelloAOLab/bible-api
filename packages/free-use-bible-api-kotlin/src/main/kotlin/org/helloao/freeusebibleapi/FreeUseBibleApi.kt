@@ -593,6 +593,29 @@ public class FreeUseBibleApi(
         )
 
     /**
+     * Gets the audio timings for a specific chapter of a commentary, read by a specific reader.
+     *
+     * Only some chapters have audio timings. Available readers are the keys of the chapter's [ApiCommentaryBookChapter.thisChapterAudioTimings] property.
+     * @param commentary The ID of the commentary to get the audio timings for.
+     * @param book The ID of the book to get the audio timings for.
+     * @param chapter The chapter number to get the audio timings for.
+     * @param reader The ID of the reader to get the audio timings for.
+     * @param endpoint The API endpoint to use for the request. If not provided, the default endpoint will be used.
+     */
+    public suspend fun getCommentaryBookChapterAudioTimings(
+        commentary: String,
+        book: String,
+        chapter: Int,
+        reader: String,
+        endpoint: String? = null,
+    ): ApiCommentaryBookChapterAudioTimings =
+        getJson(
+            ApiCommentaryBookChapterAudioTimings.serializer(),
+            "api/c/${encode(commentary)}/${encode(book)}/$chapter.${encode(reader)}.audioTimings.json",
+            endpoint,
+        )
+
+    /**
      * Gets the content of a specific chapter of a specific book for a specific dataset.
      *
      * For cross reference datasets, this is the list of cross references for each verse

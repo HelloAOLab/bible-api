@@ -1,0 +1,57 @@
+\id PSA Made for usfm-to-usx.spec.ts
+\usfm 3.0
+\ide UTF-8
+\rem A remark
+\h Psalms
+\toc1 The Psalms
+\toc2 Psalms
+\toc3 Ps
+\mt2 The book of
+\mt1 Psalms
+\imt1 Introduction
+\ip An introduction with \bk a title\bk*.
+\iot Outline
+\io1 First part \ior 1–2\ior*
+\ie
+\c 1
+\ms1 BOOK 1
+\mr Psalms 1–41
+\s1 The Two Ways
+\r (Jeremiah 17:5–8)
+\d A psalm of David.\f + \fr 1:0 \ft Or \fq for\ft  David\f*
+\q1
+\v 1 Blessed is the man
+\q2 who doesn’t walk
+\q2 in the counsel of the wicked;\f + \fr 1:1 \ft Or \+it bad\+it* people\f*
+\b
+\q1
+\v 2 but \nd Yahweh\nd*’s law\x - \xo 1:2 \xt Joshua 1:8\x* is his delight. \qs Selah\qs*
+\p
+\v 3 A line that \wj “Jesus said, \+w word|strong="G3056" lemma="λόγος"\+w* and more”\wj* ends.
+\p It goes on \add here\add*~there.
+\s1 A heading inside of a verse
+\p And on.
+\v 4 One sentence.
+\m \v 5-6 Two verses
+\li1 a list
+\li1 more of it
+\pc
+\v 7
+\c 2
+\s Second
+\p
+\v 1 \w In|strong="H7225"\w* \w the|H0430\w* beginning, 5 < 6 & 7 > 6.
+\p
+\v 2 A picture.
+\v 3 The end.
+\b
+\qa Aleph
+\q1
+\v 4 An acrostic
+\nb
+\v 5a Half
+\v 6 the rest \zunknown with text.
+\c 3
+\p
+\v 1 \wj For God so loved the world that He gave \add His\add* one and only\f + \fr 3:1 \ft Or \add his\add* only\f* Son.\wj*
+\p \wj \v 2 “My teaching is not My own,”\wj* He replied. \wj “It comes from Him who sent Me. \v 3 If anyone \add desires\add* to do His will. \v 4 Why?”\wj* They left.

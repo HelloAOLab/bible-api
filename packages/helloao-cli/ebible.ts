@@ -4,15 +4,16 @@ import { EBibleSource } from './prisma-gen/client.js';
 import { DateTime } from 'luxon';
 import hash from 'hash.js';
 const { sha256 } = hash;
-import { getTranslationId } from '@helloao/tools/utils.js';
+import {
+    EBIBLE_CATALOG_URL,
+    getEBibleTranslationId,
+} from '@helloao/tools/sourcing/ebible.js';
 
 /**
  * Fetches eBible translation metadata and returns EBibleSource objects.
  */
 export async function fetchEBibleMetadata(): Promise<EBibleSource[]> {
-    const translationsResponse = await fetch(
-        'https://ebible.org/Scriptures/translations.csv'
-    );
+    const translationsResponse = await fetch(EBIBLE_CATALOG_URL);
     const translationsCsv = await translationsResponse.text();
     const ebibleTranslations = parse<{
         languageCode: string;
@@ -58,9 +59,7 @@ export async function fetchEBibleMetadata(): Promise<EBibleSource[]> {
 
         const source: EBibleSource = {
             id: translation.translationId,
-            translationId: getTranslationId(
-                `${languageCode.toLowerCase()}_${fcbhid.slice(3).toLowerCase()}`
-            ),
+            translationId: getEBibleTranslationId(languageCode, fcbhid),
             title: translation.title.trim(),
             shortTitle: translation.shortTitle.trim(),
             textDirection: translation.textDirection.trim(),

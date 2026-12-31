@@ -13,11 +13,7 @@ import Typesense, {
 import { Book, Prisma, PrismaClient } from './prisma-gen/client.js';
 import { DOMParser, Element, Node } from 'linkedom';
 import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import {
-    getBookId,
-    getFirstNonEmpty,
-    normalizeLanguage,
-} from '@helloao/tools/utils.js';
+import { getBookId } from '@helloao/tools/utils.js';
 import {
     bookOrder,
     dataset,
@@ -126,6 +122,7 @@ import {
     mapConcurrent,
     matchesFetchBibleTranslation,
 } from './fetch-bible.js';
+import { createEBibleMetadata } from '@helloao/tools/sourcing/ebible.js';
 import { detectEBibleLicense, ebibleIdFromUrl } from './ebible-license.js';
 import { importDatasetOutput } from './db.js';
 import {
@@ -462,59 +459,10 @@ async function createMetadataJson(
     let metadata = await loadMetadataOverride(source.translationId);
 
     if (!metadata) {
-        const language = normalizeLanguage(source.languageCode);
-        const englishName = getFirstNonEmpty(
-            source.shortTitle
-                ?.normalize('NFKC')
-                ?.replace(/\p{Diacritic}/gu, '')!,
-            source.title
+        metadata = createEBibleMetadata(
+            source,
+            await detectEBibleLicense(source)
         );
-
-        let shortName: string | null = null;
-        if (language === 'eng') {
-            // for english translations,
-            // use the uppercase letters of the title
-            // or translationId
-            shortName = source.title
-                .replace(/[^A-Z]/g, '')
-                .toUpperCase()
-                .slice(0, 5);
-
-            if (shortName.length <= 2) {
-                // If the short name is too short, fallback to the default short name
-                shortName = null;
-            }
-        }
-
-        if (!shortName) {
-            // Skip the language code prefix (e.g., "eng_", "arb_") and use the rest for the short name
-            shortName = source.translationId
-                .toUpperCase()
-                .replace(/[^A-Z0-9]/g, '')
-                .slice(3);
-        }
-
-        metadata = {
-            id: source.translationId,
-            name: getFirstNonEmpty(
-                source.title,
-                source.shortTitle!,
-                source.translationId
-            ),
-            direction: /rtl/gi.test(source.textDirection ?? 'ltr')
-                ? 'rtl'
-                : 'ltr',
-            englishName: englishName,
-            language: language,
-            licenseUrl: `https://ebible.org/Scriptures/details.php?id=${source.id}`,
-            shortName: shortName,
-            website: `https://ebible.org/Scriptures/details.php?id=${source.id}`,
-        };
-
-        const license = await detectEBibleLicense(source);
-        if (license) {
-            metadata.license = license;
-        }
     }
 
     await writeFile(metadataPath, JSON.stringify(metadata, null, 2));

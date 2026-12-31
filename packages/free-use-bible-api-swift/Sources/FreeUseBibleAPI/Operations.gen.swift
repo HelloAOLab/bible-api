@@ -164,6 +164,20 @@ extension FreeUseBibleAPI {
         try await getJSON("api/c/\(encodePathComponent(commentary))/\(encodePathComponent(book.rawValue))/\(encodePathComponent(String(chapter))).simple.json", endpoint: endpoint)
     }
 
+    /// Get the audio timings (the start times of the comments on each verse, in seconds) for a specific chapter of a specific book for a specific commentary and reader.
+    ///
+    /// `GET /api/c/{commentary}/{book}/{chapter}.{reader}.audioTimings.json`
+    ///
+    /// - Parameters:
+    ///   - commentary: The commentary ID of the commentary to get the books or chapter content for.
+    ///   - book: IDs for books. Follows the USFM standard (https://ubsicap.github.io/usfm/identification/books.html)
+    ///   - chapter: The chapter number to get the content for. This should be a positive integer.
+    ///   - reader: The ID of the reader to get the audio timings for. For example, "hays" for the Hays reading of the Berean Standard Bible.
+    ///   - endpoint: The API endpoint to use for the request. If not provided, the endpoint of the client is used.
+    public func getCommentaryBookChapterAudioTimings(commentary: String, book: BookId, chapter: Int, reader: String, endpoint: URL? = nil) async throws -> ApiCommentaryBookChapterAudioTimings {
+        try await getJSON("api/c/\(encodePathComponent(commentary))/\(encodePathComponent(book.rawValue))/\(encodePathComponent(String(chapter))).\(encodePathComponent(reader)).audioTimings.json", endpoint: endpoint)
+    }
+
     /// Get the complete content of a specific commentary, including every book, chapter, and profile.
     ///
     /// The results of this endpoint are very large, so the response is not cached.

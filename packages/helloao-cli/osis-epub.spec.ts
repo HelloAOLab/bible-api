@@ -160,6 +160,34 @@ describe('convertOsisEpub()', () => {
     const convert = (...docs: [string, string][]) =>
         convertOsisEpub(readEpubFiles(epubFiles(docs)));
 
+    it('should find notes that are in another document, however many there are', () => {
+        const chapters = Array.from({ length: 12 }, (_, i) => i + 1);
+        const { books, warnings } = convert(
+            ...chapters.map((c): [string, string] => [
+                `GEN${c}.xhtml`,
+                `<div title="toclevel-3">${c}</div><p><span id="Gen.${c}.1"></span>Text ${c}${noteref('notes.xhtml', `n${c}`, '*')}</p>`,
+            ]),
+            [
+                'notes.xhtml',
+                chapters
+                    .map(
+                        (c) =>
+                            `<div epub:type="footnote" id="n${c}">Note ${c}</div>`
+                    )
+                    .join(''),
+            ]
+        );
+        expect(warnings).toEqual([]);
+        expect(books).toHaveLength(1);
+        for (const c of chapters) {
+            expect(books[0].usx).toMatch(
+                new RegExp(
+                    `sid="GEN ${c}:1" />Text ${c}<note[^>]*><char[^>]*>Note ${c}</char></note>`
+                )
+            );
+        }
+    });
+
     it('should convert the books into USX', () => {
         const result = convert(
             ['intro.xhtml', intro],

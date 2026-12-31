@@ -2011,6 +2011,113 @@ describe('generateApiForDataset', () => {
         // });
     });
 
+    it('should support commentary chapters that have audio', () => {
+        const chapter = (number: number, audio: object = {}) => ({
+            chapter: {
+                number,
+                content: [
+                    { type: 'verse' as const, number: 1, content: ['Text'] },
+                ],
+            },
+            ...audio,
+        });
+        const files = fileTree(
+            generateFilesForApi(
+                generateApiForDataset(
+                    {
+                        translations: [],
+                        commentaries: [
+                            {
+                                id: 'comment',
+                                name: 'Commentary',
+                                englishName: 'Commentary',
+                                language: 'eng',
+                                textDirection: 'ltr',
+                                licenseUrl: 'https://example.com/terms.htm',
+                                website: 'https://example.com',
+                                profiles: [],
+                                books: [
+                                    {
+                                        id: 'GEN',
+                                        order: 1,
+                                        name: 'Genesis',
+                                        commonName: 'Genesis',
+                                        chapters: [
+                                            chapter(1),
+                                            chapter(2, {
+                                                thisChapterAudioLinks: {
+                                                    hays: 'https://example.com/2.mp3',
+                                                },
+                                                thisChapterAudioTimings: {
+                                                    hays: [1.5],
+                                                },
+                                            }),
+                                            chapter(3),
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        generateSimpleChapterFiles: true,
+                        generateCompleteCommentaryFiles: true,
+                    }
+                )
+            )
+        ) as Record<string, any>;
+
+        const links = { hays: 'https://example.com/2.mp3' };
+        const timings = { hays: '/api/c/comment/GEN/2.hays.audioTimings.json' };
+        for (const extension of ['json', 'simple.json']) {
+            const [first, second, third] = [1, 2, 3].map(
+                (n) => files[`/api/c/comment/GEN/${n}.${extension}`]
+            );
+            expect(second).toMatchObject({
+                thisChapterAudioLinks: links,
+                thisChapterAudioTimings: timings,
+            });
+            expect(first).toMatchObject({
+                nextChapterAudioLinks: links,
+                nextChapterAudioTimings: timings,
+            });
+            expect(third).toMatchObject({
+                previousChapterAudioLinks: links,
+                previousChapterAudioTimings: timings,
+            });
+            // Nothing says anything about audio where there is none.
+            expect(Object.keys(first).filter((k) => /Audio/.test(k))).toEqual([
+                'nextChapterAudioLinks',
+                'nextChapterAudioTimings',
+            ]);
+        }
+        expect(files[timings.hays]).toEqual({
+            commentaryId: 'comment',
+            bookId: 'GEN',
+            chapterNumber: 2,
+            reader: 'hays',
+            audioLink: links.hays,
+            thisChapterLink: '/api/c/comment/GEN/2.json',
+            nextChapterLink: '/api/c/comment/GEN/3.json',
+            previousChapterLink: '/api/c/comment/GEN/1.json',
+            thisChapterAudioTimingsLink: timings.hays,
+            nextChapterAudioTimingsLink: null,
+            previousChapterAudioTimingsLink: null,
+            verses: [1.5],
+        });
+        for (const name of ['complete.json', 'complete.simple.json']) {
+            const { chapters } = files[`/api/c/comment/${name}`].books[0];
+            expect(chapters[1]).toMatchObject({
+                thisChapterAudioLinks: links,
+                thisChapterAudioTimings: { hays: [1.5] },
+            });
+            expect(Object.keys(chapters[0])).toEqual([
+                'numberOfVerses',
+                'chapter',
+            ]);
+        }
+    });
+
     it('should support commentary books that have no chapters', () => {
         let comment1: InputCommentaryMetadata = {
             id: 'comment',

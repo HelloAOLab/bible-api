@@ -711,6 +711,12 @@ export interface AuthorTextSourceDirectory {
      * The parsed word timings of each part, keyed by part number and then audio ID.
      */
     timings: Record<number, Record<string, unknown>>;
+
+    /**
+     * The URLs of recordings that came with the text, keyed by part number and then audio ID.
+     * They don't have to be declared in the text.json, and take the place of the ones that are.
+     */
+    recordings?: Record<number, Record<string, string>>;
 }
 
 export interface BuildAuthorTextsOptions {
@@ -743,11 +749,49 @@ export class AuthorTextsSourceError extends Error {
     }
 }
 
-function formatZodIssues(prefix: string, error: z.ZodError): string[] {
-    return error.issues.map((issue) => {
-        const field = issue.path.length > 0 ? issue.path.join('.') : '';
-        return `${prefix}${field ? ` (${field})` : ''}: ${issue.message}`;
-    });
+/**
+ * Something that is wrong with a texts source, or that may be.
+ */
+export interface AuthorTextProblem {
+    /**
+     * The path of the file or directory that it is about.
+     */
+    path: string;
+
+    /**
+     * The field of the JSON file that it is about.
+     */
+    field?: string;
+
+    message: string;
+}
+
+/**
+ * Collects problems.
+ */
+class Problems {
+    readonly list: AuthorTextProblem[] = [];
+
+    add(path: string, message: string, field?: string) {
+        this.list.push({ path, ...(field ? { field } : {}), message });
+    }
+
+    addZodIssues(path: string, error: z.ZodError) {
+        for (let issue of error.issues) {
+            this.add(path, issue.message, issue.path.join('.'));
+        }
+    }
+}
+
+/**
+ * Describes a problem in one line, with the path and the field in front.
+ */
+export function formatAuthorTextProblem({
+    path,
+    field,
+    message,
+}: AuthorTextProblem): string {
+    return `${path}${field ? ` (${field})` : ''}: ${message}`;
 }
 
 /**
@@ -760,10 +804,9 @@ export function buildAuthorTexts(
     source: AuthorTextsSource,
     options: BuildAuthorTextsOptions = {}
 ): BuildAuthorTextsResult {
-    const isKnownLanguage =
-        options.isKnownLanguage ?? ((code: string) => /^[a-z]{3}$/.test(code));
-    const problems: string[] = [];
-    const warnings: string[] = [];
+    const { isKnownLanguage } = options;
+    const problems = new Problems();
+    const warnings: AuthorTextProblem[] = [];
 
     // Authors first, so that credits can be checked.
     const authorNames = new Map<string, string>();
@@ -773,20 +816,19 @@ export function buildAuthorTexts(
     >();
     for (let author of source.authors) {
         if (!AUTHOR_TEXT_ID_PATTERN.test(author.id)) {
-            problems.push(
-                `${author.path}: the author ID "${author.id}" must match ^[a-z0-9][a-z0-9_-]*$ (lowercase letters, digits, "-" and "_").`
+            problems.add(
+                author.path,
+                `the author ID "${author.id}" must match ^[a-z0-9][a-z0-9_-]*$ (lowercase letters, digits, "-" and "_").`
             );
             continue;
         }
         if (author.metadata === undefined) {
-            problems.push(`${author.path}/author.json: the file is missing.`);
+            problems.add(`${author.path}/author.json`, 'the file is missing.');
             continue;
         }
         const parsed = AuthorSourceSchema.safeParse(author.metadata);
         if (!parsed.success) {
-            problems.push(
-                ...formatZodIssues(`${author.path}/author.json`, parsed.error)
-            );
+            problems.addZodIssues(`${author.path}/author.json`, parsed.error);
             continue;
         }
         authorNames.set(author.id, parsed.data.name);
@@ -805,14 +847,13 @@ export function buildAuthorTexts(
             continue;
         }
         for (let textSource of author.texts) {
-            const built = buildText(
-                author.id,
-                textSource,
-                authorNames,
+            const result = buildAuthorText(author.id, textSource, {
                 isKnownLanguage,
-                problems,
-                warnings
-            );
+                getAuthorName: (id) => authorNames.get(id),
+            });
+            problems.list.push(...result.problems);
+            warnings.push(...result.warnings);
+            const built = result.text;
             if (built) {
                 builtTexts.push({
                     authorId: author.id,
@@ -833,28 +874,20 @@ export function buildAuthorTexts(
             continue;
         }
         const original = textsByKey.get(`${link.authorId}/${link.id}`);
+        const problem = checkAuthorTextTranslation(
+            toTranslationCheck(built.text),
+            link,
+            original && toTranslationCheck(original.text)
+        );
+        if (problem) {
+            problems.add(
+                `${built.path}${problem.field ? '/text.json' : ''}`,
+                problem.message,
+                problem.field
+            );
+            continue;
+        }
         if (!original) {
-            problems.push(
-                `${built.path}/text.json (translationOf): the text ${link.authorId}/${link.id} does not exist.`
-            );
-            continue;
-        }
-        if (original.text.translationOf) {
-            problems.push(
-                `${built.path}/text.json (translationOf): ${link.authorId}/${link.id} is itself a translation. Link to the original, ${original.text.translationOf.authorId}/${original.text.translationOf.id}.`
-            );
-            continue;
-        }
-        if (original.text.language === built.text.language) {
-            problems.push(
-                `${built.path}/text.json (translationOf): the translation has the same language (${built.text.language}) as ${link.authorId}/${link.id}.`
-            );
-            continue;
-        }
-        if (original.text.parts.length !== built.text.parts.length) {
-            problems.push(
-                `${built.path}: the translation has ${built.text.parts.length} parts, but ${link.authorId}/${link.id} has ${original.text.parts.length}. A translation must have the same number of parts as the original.`
-            );
             continue;
         }
         original.text.translations.push({
@@ -865,12 +898,14 @@ export function buildAuthorTexts(
         });
     }
 
-    if (problems.length > 0) {
-        throw new AuthorTextsSourceError(problems);
+    if (problems.list.length > 0) {
+        throw new AuthorTextsSourceError(
+            problems.list.map(formatAuthorTextProblem)
+        );
     }
 
     for (let built of builtTexts) {
-        built.text.translations.sort(compareTranslations);
+        built.text.translations.sort(compareAuthorTextTranslations);
     }
 
     const authors: DatasetAuthor[] = [...authorMetadata.entries()]
@@ -897,7 +932,7 @@ export function buildAuthorTexts(
                         title: t.text.title,
                         date: t.text.date,
                     }))
-                    .sort(compareTextSummaries),
+                    .sort(compareTexts),
             };
             if (metadata.website !== undefined) {
                 author.website = metadata.website;
@@ -911,7 +946,102 @@ export function buildAuthorTexts(
             return author;
         });
 
-    return { authors, warnings };
+    return { authors, warnings: warnings.map(formatAuthorTextProblem) };
+}
+
+/**
+ * What the rules for translations of texts are about.
+ */
+export interface AuthorTextTranslationCheck {
+    language: string;
+    numberOfParts: number;
+    translationOf: { authorId: string; id: string } | null;
+}
+
+const toTranslationCheck = (
+    text: DatasetAuthorText
+): AuthorTextTranslationCheck => ({
+    language: text.language,
+    numberOfParts: text.parts.length,
+    translationOf: text.translationOf,
+});
+
+/**
+ * Checks whether a text can be the translation of another one. Returns what is wrong, or null if it can.
+ * @param translation The translation.
+ * @param link The original that it links to.
+ * @param original The original, or undefined if there is no such text.
+ */
+export function checkAuthorTextTranslation(
+    translation: AuthorTextTranslationCheck,
+    link: { authorId: string; id: string },
+    original: AuthorTextTranslationCheck | undefined
+): Omit<AuthorTextProblem, 'path'> | null {
+    const name = `${link.authorId}/${link.id}`;
+    if (!original) {
+        return {
+            field: 'translationOf',
+            message: `the text ${name} does not exist.`,
+        };
+    }
+    if (original.translationOf) {
+        return {
+            field: 'translationOf',
+            message: `${name} is itself a translation. Link to the original, ${original.translationOf.authorId}/${original.translationOf.id}.`,
+        };
+    }
+    if (original.language === translation.language) {
+        return {
+            field: 'translationOf',
+            message: `the translation has the same language (${translation.language}) as ${name}.`,
+        };
+    }
+    if (original.numberOfParts !== translation.numberOfParts) {
+        return {
+            message: `the translation has ${translation.numberOfParts} parts, but ${name} has ${original.numberOfParts}. A translation must have the same number of parts as the original.`,
+        };
+    }
+    return null;
+}
+
+export interface BuildAuthorTextOptions extends BuildAuthorTextsOptions {
+    /**
+     * Gets the name of a credited author, or undefined if there is no such author.
+     */
+    getAuthorName: (id: string) => string | undefined;
+}
+
+export interface BuildAuthorTextResult {
+    /**
+     * The text, or null if there are problems. Its list of translations is empty.
+     */
+    text: DatasetAuthorText | null;
+    problems: AuthorTextProblem[];
+    warnings: AuthorTextProblem[];
+}
+
+const isThreeLetters = (code: string) => /^[a-z]{3}$/.test(code);
+
+/**
+ * How many missing parts are reported for a text. A wrong number could otherwise mean millions of them.
+ */
+const MAX_MISSING_PARTS = 20;
+
+/**
+ * Builds a single text from its source directory, checking everything that doesn't depend on other texts.
+ * @param authorId The ID of the author that owns the text.
+ * @param source The source of the text.
+ * @param options The options.
+ */
+export function buildAuthorText(
+    authorId: string,
+    source: AuthorTextSourceDirectory,
+    options: BuildAuthorTextOptions
+): BuildAuthorTextResult {
+    const problems = new Problems();
+    const warnings = new Problems();
+    const text = buildText(authorId, source, options, problems, warnings);
+    return { text, problems: problems.list, warnings: warnings.list };
 }
 
 /**
@@ -921,53 +1051,58 @@ export function buildAuthorTexts(
 function buildText(
     authorId: string,
     source: AuthorTextSourceDirectory,
-    authorNames: Map<string, string>,
-    isKnownLanguage: (code: string) => boolean,
-    problems: string[],
-    warnings: string[]
+    { getAuthorName, isKnownLanguage = isThreeLetters }: BuildAuthorTextOptions,
+    problems: Problems,
+    warnings: Problems
 ): DatasetAuthorText | null {
-    const start = problems.length;
+    const file = `${source.path}/text.json`;
     if (!AUTHOR_TEXT_ID_PATTERN.test(source.id)) {
-        problems.push(
-            `${source.path}: the text ID "${source.id}" must match ^[a-z0-9][a-z0-9_-]*$ (lowercase letters, digits, "-" and "_").`
+        problems.add(
+            source.path,
+            `the text ID "${source.id}" must match ^[a-z0-9][a-z0-9_-]*$ (lowercase letters, digits, "-" and "_").`
         );
         return null;
     }
     if (source.metadata === undefined) {
-        problems.push(`${source.path}/text.json: the file is missing.`);
+        problems.add(file, 'the file is missing.');
         return null;
     }
     const parsed = AuthorTextSourceSchema.safeParse(source.metadata);
     if (!parsed.success) {
-        problems.push(
-            ...formatZodIssues(`${source.path}/text.json`, parsed.error)
-        );
+        problems.addZodIssues(file, parsed.error);
         return null;
     }
     const metadata = parsed.data;
-    const file = `${source.path}/text.json`;
 
     // Languages
     if (!isKnownLanguage(metadata.language)) {
-        problems.push(
-            `${file} (language): "${metadata.language}" is not a known ISO 639-3 code.`
+        problems.add(
+            file,
+            `"${metadata.language}" is not a known ISO 639-3 code.`,
+            'language'
         );
     }
     const additionalLanguages = metadata.additionalLanguages ?? [];
     const seenLanguages = new Set<string>();
     for (let code of additionalLanguages) {
         if (!isKnownLanguage(code)) {
-            problems.push(
-                `${file} (additionalLanguages): "${code}" is not a known ISO 639-3 code.`
+            problems.add(
+                file,
+                `"${code}" is not a known ISO 639-3 code.`,
+                'additionalLanguages'
             );
         }
         if (code === metadata.language) {
-            problems.push(
-                `${file} (additionalLanguages): "${code}" is the primary language. List only the other languages.`
+            problems.add(
+                file,
+                `"${code}" is the primary language. List only the other languages.`,
+                'additionalLanguages'
             );
         } else if (seenLanguages.has(code)) {
-            problems.push(
-                `${file} (additionalLanguages): "${code}" is listed more than once.`
+            problems.add(
+                file,
+                `"${code}" is listed more than once.`,
+                'additionalLanguages'
             );
         }
         seenLanguages.add(code);
@@ -978,8 +1113,10 @@ function buildText(
     let transcriptSources = 0;
     for (let [audioId, audio] of Object.entries(metadata.audio ?? {})) {
         if (audio.language !== undefined && !isKnownLanguage(audio.language)) {
-            problems.push(
-                `${file} (audio.${audioId}.language): "${audio.language}" is not a known ISO 639-3 code.`
+            problems.add(
+                file,
+                `"${audio.language}" is not a known ISO 639-3 code.`,
+                `audio.${audioId}.language`
             );
         }
         if (audio.isTranscriptSource) {
@@ -989,8 +1126,10 @@ function buildText(
         if (audio.type === 'url') {
             for (let [key, url] of Object.entries(audio.urls)) {
                 if (!/^[1-9]\d*$/.test(key)) {
-                    problems.push(
-                        `${file} (audio.${audioId}.urls.${key}): must be a part number.`
+                    problems.add(
+                        file,
+                        'must be a part number.',
+                        `audio.${audioId}.urls.${key}`
                     );
                     continue;
                 }
@@ -1011,16 +1150,30 @@ function buildText(
         }
         for (let key of Object.keys(audio.durations ?? {})) {
             if (!/^[1-9]\d*$/.test(key) || !urls.has(Number(key))) {
-                problems.push(
-                    `${file} (audio.${audioId}.durations.${key}): the audio has no part ${key}.`
+                problems.add(
+                    file,
+                    `the audio has no part ${key}.`,
+                    `audio.${audioId}.durations.${key}`
                 );
             }
         }
         audioParts.set(audioId, urls);
     }
+    for (let [n, recordings] of Object.entries(source.recordings ?? {})) {
+        for (let [audioId, url] of Object.entries(recordings)) {
+            let urls = audioParts.get(audioId);
+            if (!urls) {
+                urls = new Map();
+                audioParts.set(audioId, urls);
+            }
+            urls.set(Number(n), url);
+        }
+    }
     if (transcriptSources > 1) {
-        problems.push(
-            `${file} (audio): only one audio can be the transcript source (isTranscriptSource).`
+        problems.add(
+            file,
+            'only one audio can be the transcript source (isTranscriptSource).',
+            'audio'
         );
     }
 
@@ -1036,22 +1189,32 @@ function buildText(
     }
     for (let n of Object.keys(metadata.parts ?? {})) {
         if (!numbers.has(Number(n))) {
-            problems.push(
-                `${file} (parts.${n}): part ${n} has neither a ${n}.txt file nor audio.`
+            problems.add(
+                file,
+                `part ${n} has neither a ${n}.txt file nor audio.`,
+                `parts.${n}`
             );
         }
     }
     if (numbers.size === 0) {
-        problems.push(
-            `${source.path}: the text has no parts. Add a 1.txt file or audio for part 1.`
+        problems.add(
+            source.path,
+            'the text has no parts. Add a 1.txt file or audio for part 1.'
         );
         return null;
     }
     const numberOfParts = Math.max(...numbers);
-    for (let n = 1; n <= numberOfParts; n++) {
+    let missingParts = 0;
+    for (
+        let n = 1;
+        n <= numberOfParts && missingParts < MAX_MISSING_PARTS;
+        n++
+    ) {
         if (!numbers.has(n)) {
-            problems.push(
-                `${source.path}: part ${n} is missing. Parts must be numbered from 1 with no gaps, and each needs a ${n}.txt file or audio.`
+            missingParts++;
+            problems.add(
+                source.path,
+                `part ${n} is missing. Parts must be numbered from 1 with no gaps, and each needs a ${n}.txt file or audio.`
             );
         }
     }
@@ -1064,16 +1227,20 @@ function buildText(
         const seen = new Set<string>();
         const result: AuthorCredit[] = [];
         for (let credit of list) {
-            const name = authorNames.get(credit.id);
+            const name = getAuthorName(credit.id);
             if (name === undefined) {
-                problems.push(
-                    `${file} (${field}): the author "${credit.id}" does not exist. Add ${credit.id}/author.json.`
+                problems.add(
+                    file,
+                    `the author "${credit.id}" does not exist. Add ${credit.id}/author.json.`,
+                    field
                 );
                 continue;
             }
             if (seen.has(credit.id)) {
-                problems.push(
-                    `${file} (${field}): the author "${credit.id}" is credited more than once.`
+                problems.add(
+                    file,
+                    `the author "${credit.id}" is credited more than once.`,
+                    field
                 );
                 continue;
             }
@@ -1092,10 +1259,7 @@ function buildText(
         null) as AuthorTextLocation | null;
     const parts: DatasetAuthorTextPart[] = [];
 
-    for (let n = 1; n <= numberOfParts; n++) {
-        if (!numbers.has(n)) {
-            continue;
-        }
+    for (let n of [...numbers].sort((a, b) => a - b)) {
         const partMetadata = metadata.parts?.[String(n)];
         const raw = source.parts[n];
         const content = raw === undefined ? [] : plainTextToContent(raw);
@@ -1106,24 +1270,25 @@ function buildText(
             if (url === undefined) {
                 continue;
             }
-            const audioSource = metadata.audio![audioId];
+            const audioSource = metadata.audio?.[audioId];
             const entry: DatasetAuthorTextPartAudio = { url };
-            if (audioSource.language !== undefined) {
+            if (audioSource?.language !== undefined) {
                 entry.language = audioSource.language;
             }
-            const duration = audioSource.durations?.[String(n)];
+            const duration = audioSource?.durations?.[String(n)];
             if (duration !== undefined) {
                 entry.durationSeconds = duration;
             }
-            if (audioSource.isTranscriptSource && content.length > 0) {
+            if (audioSource?.isTranscriptSource && content.length > 0) {
                 entry.isTranscriptSource = true;
             }
             audio[audioId] = entry;
         }
 
         if (content.length === 0 && Object.keys(audio).length === 0) {
-            problems.push(
-                `${source.path}/${n}.txt: part ${n} has no text and no audio.`
+            problems.add(
+                `${source.path}/${n}.txt`,
+                `part ${n} has no text and no audio.`
             );
             continue;
         }
@@ -1134,14 +1299,16 @@ function buildText(
         )) {
             const timingsFile = `${source.path}/${n}.${audioId}.timings.json`;
             if (content.length === 0) {
-                problems.push(
-                    `${timingsFile}: part ${n} has no text, so there are no words to time.`
+                problems.add(
+                    timingsFile,
+                    `part ${n} has no text, so there are no words to time.`
                 );
                 continue;
             }
             if (!audio[audioId]) {
-                problems.push(
-                    `${timingsFile}: part ${n} has no audio "${audioId}". Declare it under "audio" in text.json.`
+                problems.add(
+                    timingsFile,
+                    `part ${n} has no audio "${audioId}". Declare it under "audio" in text.json.`
                 );
                 continue;
             }
@@ -1149,12 +1316,13 @@ function buildText(
                 const result = resolveWordTimings(content, timingsSource);
                 timings[audioId] = result.words;
                 if (result.untimedWords > 0) {
-                    warnings.push(
-                        `${timingsFile}: ${result.untimedWords} of ${result.totalWords} words have no timing.`
+                    warnings.add(
+                        timingsFile,
+                        `${result.untimedWords} of ${result.totalWords} words have no timing.`
                     );
                 }
             } catch (err) {
-                problems.push(`${timingsFile}: ${(err as Error).message}`);
+                problems.add(timingsFile, (err as Error).message);
             }
         }
 
@@ -1180,7 +1348,7 @@ function buildText(
         parts.push(part);
     }
 
-    if (problems.length > start) {
+    if (problems.list.length > 0) {
         return null;
     }
 
@@ -1240,14 +1408,10 @@ export function compareTexts(
     );
 }
 
-function compareTextSummaries(
-    a: { authorId: string; id: string; date: string | null },
-    b: { authorId: string; id: string; date: string | null }
-): number {
-    return compareTexts(a, b);
-}
-
-function compareTranslations(
+/**
+ * Sorts the translations of a text.
+ */
+export function compareAuthorTextTranslations(
     a: { authorId: string; id: string; language: string },
     b: { authorId: string; id: string; language: string }
 ): number {

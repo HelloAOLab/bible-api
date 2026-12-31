@@ -2,6 +2,7 @@ import {
     ApiAvailableCommentariesSchema,
     ApiAvailableDatasetsSchema,
     ApiAvailableTranslationsSchema,
+    ApiCommentaryBookChapterAudioTimingsSchema,
     ApiCommentaryBookChapterSchema,
     ApiCommentaryBooksSchema,
     ApiDatasetBookChapterSchema,
@@ -292,36 +293,35 @@ export function createFreeUseBibleApiOpenApiDocument(): any {
                     },
                 },
             },
-            '/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json':
-                {
-                    get: {
-                        operationId: 'getTranslationBookChapterAudioTimings',
-                        description:
-                            'Get the audio timings (per-verse start times, in seconds) for a specific chapter of a specific book for a specific translation and reader.',
-                        requestParams: {
-                            path: z.object({
-                                translation,
-                                book,
-                                chapter,
-                                reader,
-                            }),
-                        },
-                        responses: {
-                            '200': {
-                                description: '200 OK',
-                                content: {
-                                    'application/json': {
-                                        schema: ApiTranslationBookChapterAudioTimingsSchema,
-                                    },
+            '/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json': {
+                get: {
+                    operationId: 'getTranslationBookChapterAudioTimings',
+                    description:
+                        'Get the audio timings (per-verse start times, in seconds) for a specific chapter of a specific book for a specific translation and reader.',
+                    requestParams: {
+                        path: z.object({
+                            translation,
+                            book,
+                            chapter,
+                            reader,
+                        }),
+                    },
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: ApiTranslationBookChapterAudioTimingsSchema,
                                 },
                             },
-                            '404': {
-                                description:
-                                    '404 Not Found - The specified translation, book, chapter, or reader was not found.',
-                            },
+                        },
+                        '404': {
+                            description:
+                                '404 Not Found - The specified translation, book, chapter, or reader was not found.',
                         },
                     },
                 },
+            },
             '/api/{translation}/{book}/{chapter}.words.json': {
                 get: {
                     operationId: 'getTranslationBookChapterWords',
@@ -524,6 +524,35 @@ export function createFreeUseBibleApiOpenApiDocument(): any {
                         '404': {
                             description:
                                 '404 Not Found - The specified commentary, book, or chapter was not found.',
+                        },
+                    },
+                },
+            },
+            '/api/c/{commentary}/{book}/{chapter}.{reader}.audioTimings.json': {
+                get: {
+                    operationId: 'getCommentaryBookChapterAudioTimings',
+                    description:
+                        'Get the audio timings (the start times of the comments on each verse, in seconds) for a specific chapter of a specific book for a specific commentary and reader.',
+                    requestParams: {
+                        path: z.object({
+                            commentary,
+                            book,
+                            chapter,
+                            reader,
+                        }),
+                    },
+                    responses: {
+                        '200': {
+                            description: '200 OK',
+                            content: {
+                                'application/json': {
+                                    schema: ApiCommentaryBookChapterAudioTimingsSchema,
+                                },
+                            },
+                        },
+                        '404': {
+                            description:
+                                '404 Not Found - The specified commentary, book, chapter, or reader was not found.',
                         },
                     },
                 },

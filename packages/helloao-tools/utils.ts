@@ -213,8 +213,8 @@ export function parseVerseReference(text: string): VerseRef | null {
     const [reference, book, chapterStr, verseStr, endChapterStr, endVerseStr] =
         match;
 
-    const chapter = parseInt(chapterStr);
-    const verse = parseInt(verseStr);
+    const chapter = parseInt(chapterStr!);
+    const verse = parseInt(verseStr!);
 
     let endChapter = endChapterStr ? parseInt(endChapterStr) : undefined;
     let endVerse = endVerseStr ? parseInt(endVerseStr) : undefined;
@@ -230,7 +230,7 @@ export function parseVerseReference(text: string): VerseRef | null {
 
     if (reference.length !== text.length) {
         return {
-            book: getBookId(book) ?? book as BookId,
+            book: getBookId(book!) ?? book as BookId,
             chapter,
             verse,
             content: text.substring(reference.length).trim(),
@@ -240,7 +240,7 @@ export function parseVerseReference(text: string): VerseRef | null {
     }
 
     return {
-        book: getBookId(book) ?? book as BookId,
+        book: getBookId(book!) ?? book as BookId,
         chapter,
         verse,
         endChapter,

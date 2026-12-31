@@ -17,6 +17,8 @@
 - [OpenAPI 3.1 Specification](https://bible.helloao.org/openapi.json): Complete machine-readable endpoint and response schema specification.
 - [Getting Started](https://bible.helloao.org/docs/guide/getting-started/): Architecture overview, endpoint summary, and programmatic license filtering.
 - [Making Requests](https://bible.helloao.org/docs/guide/making-requests/): Walkthrough of `fetch` calls for translations, books, and chapters.
+- [Publish a translation](https://bible.helloao.org/docs/guide/publishing/): Add a translation to the API and keep it up to date from a browser (USFM, USX, or Codex). Being tested.
+- [Publish with an agent](https://bible.helloao.org/docs/guide/publishing-mcp/): Connect Claude or another MCP client to the publisher, with a sign-in page or a personal access token. Being tested.
 - [API Reference](https://bible.helloao.org/docs/reference/): Detailed schemas for [standard chapters](https://bible.helloao.org/docs/reference/translations/standard/), [simplified chapters](https://bible.helloao.org/docs/reference/translations/simplified/), [commentaries](https://bible.helloao.org/docs/reference/commentaries/), and [datasets](https://bible.helloao.org/docs/reference/datasets/).
 - [Verse of the Day Convention](https://bible.helloao.org/docs/reference/datasets/verse-of-the-day-convention/): Deterministic daily selection algorithm across 750 passages and 14 Christian holidays.
 

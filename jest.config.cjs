@@ -30,9 +30,17 @@ module.exports = {
         '^@prisma/client/runtime/(.*)\\.mjs$': '@prisma/client/runtime/$1.js',
         '^(\\.{1,2}/.*)\\.js$': '$1',
         '^@helloao/tools/(.*)\\.js$': '<rootDir>/packages/helloao-tools/$1',
+        '^@helloao/publisher-client$':
+            '<rootDir>/packages/publisher-client/index.ts',
         '@helloao/tools': '<rootDir>/packages/helloao-tools',
     },
     resolver: '<rootDir>/tools/jestResolver.cjs',
-    testPathIgnorePatterns: ['/node_modules/', '/build/'],
+    // The publisher's tests run in the Workers runtime with Vitest instead.
+    testPathIgnorePatterns: [
+        '/node_modules/',
+        '/build/',
+        '/packages/publisher/',
+        '/packages/publisher-dashboard/',
+    ],
     roots: ['<rootDir>/packages', '<rootDir>/docs'],
 };

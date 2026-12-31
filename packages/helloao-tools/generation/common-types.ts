@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BookIdSchema, VerseRef, VerseRefSchema } from '../utils.js';
+import { BookIdSchema, VerseRefSchema } from '../utils.js';
 
 /**
  * Defines an interface that contains information about a input file.
@@ -97,50 +97,53 @@ export interface MetadataBase {
 /**
  * Defines a Zod schema for the structured license terms of a translation.
  */
-export const LicenseSchema = z.object({
-    /**
-     * Whether attribution to the original source is required when using the translation.
-     */
-    attribution: z.enum(['required', 'not-required']).meta({
-        description:
-            'Whether attribution to the original source is required when using the translation.',
-    }),
+export const LicenseSchema = z
+    .object({
+        /**
+         * Whether attribution to the original source is required when using the translation.
+         */
+        attribution: z.enum(['required', 'not-required']).meta({
+            description:
+                'Whether attribution to the original source is required when using the translation.',
+        }),
 
-    /**
-     * Whether commercial use of the translation is allowed.
-     */
-    commercialUse: z.enum(['allowed', 'not-allowed']).meta({
-        description: 'Whether commercial use of the translation is allowed.',
-    }),
+        /**
+         * Whether commercial use of the translation is allowed.
+         */
+        commercialUse: z.enum(['allowed', 'not-allowed']).meta({
+            description:
+                'Whether commercial use of the translation is allowed.',
+        }),
 
-    /**
-     * Whether creating and distributing derivative works of the translation is allowed.
-     */
-    derivatives: z.enum(['allowed', 'not-allowed']).meta({
-        description:
-            'Whether creating and distributing derivative works of the translation is allowed.',
-    }),
+        /**
+         * Whether creating and distributing derivative works of the translation is allowed.
+         */
+        derivatives: z.enum(['allowed', 'not-allowed']).meta({
+            description:
+                'Whether creating and distributing derivative works of the translation is allowed.',
+        }),
 
-    /**
-     * Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).
-     */
-    copyleft: z.boolean().meta({
-        description:
-            'Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).',
-    }),
+        /**
+         * Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).
+         */
+        copyleft: z.boolean().meta({
+            description:
+                'Whether derivative works must be distributed under the same license (i.e. a "share-alike" requirement).',
+        }),
 
-    /**
-     * Whether the translation has been dedicated to the public domain.
-     */
-    publicDomain: z.boolean().meta({
+        /**
+         * Whether the translation has been dedicated to the public domain.
+         */
+        publicDomain: z.boolean().meta({
+            description:
+                'Whether the translation has been dedicated to the public domain.',
+        }),
+    })
+    .meta({
+        id: 'License',
         description:
-            'Whether the translation has been dedicated to the public domain.',
-    }),
-}).meta({
-    id: 'License',
-    description:
-        'Defines the structured license terms that were detected for a translation.',
-});
+            'Defines the structured license terms that were detected for a translation.',
+    });
 
 export type License = z.infer<typeof LicenseSchema>;
 
@@ -256,6 +259,15 @@ export const TranslationSchema = z.object({
         description:
             'The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.',
     }),
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
+    }),
 });
 
 export type Translation = z.infer<typeof TranslationSchema>;
@@ -301,6 +313,14 @@ export const CommentarySchema = z.object({
     }),
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    licenseNotice: z.string().nullable().optional().meta({
+        description:
+            'The notice that should be displayed when displaying content from the commentary.',
+    }),
+
+    /**
      * The english name for the commentary.
      */
     englishName: z.string().meta({
@@ -323,6 +343,15 @@ export const CommentarySchema = z.object({
     textDirection: z.enum(['ltr', 'rtl']).meta({
         description:
             'The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.',
+    }),
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
     }),
 });
 
@@ -385,6 +414,15 @@ export const DatasetSchema = z.object({
     textDirection: z.enum(['ltr', 'rtl']).meta({
         description: 'The direction that the language is written in.',
     }),
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it.
+     * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    sha256: z.string().optional().meta({
+        description:
+            'The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
+    }),
 });
 
 export type Dataset = z.infer<typeof DatasetSchema>;
@@ -444,6 +482,15 @@ export const TranslationBookSchema = z
          */
         isApocryphal: z.boolean().optional().meta({
             description: 'Whether the book is an apocryphal book.',
+        }),
+
+        /**
+         * The SHA-256 hash (lowercase hex) of the book and everything in it.
+         * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+         */
+        sha256: z.string().optional().meta({
+            description:
+                'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
         }),
     })
     .meta({
@@ -511,6 +558,15 @@ export const CommentaryBookSchema = z
         order: z.number().meta({
             description: 'The order of the book in the Bible.',
         }),
+
+        /**
+         * The SHA-256 hash (lowercase hex) of the book and everything in it.
+         * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+         */
+        sha256: z.string().optional().meta({
+            description:
+                'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
+        }),
     })
     .meta({
         id: 'CommentaryBook',
@@ -535,6 +591,15 @@ export const DatasetBookSchema = z
          */
         order: z.number().meta({
             description: 'The order of the book in the Bible.',
+        }),
+
+        /**
+         * The SHA-256 hash (lowercase hex) of the book and everything in it.
+         * Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+         */
+        sha256: z.string().optional().meta({
+            description:
+                'The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.',
         }),
     })
     .meta({
@@ -1698,6 +1763,30 @@ export const CommentaryBookChapterSchema = z
             .lazy(() => CommentaryChapterDataSchema)
             .meta({
                 description: 'The information for the chapter.',
+            }),
+
+        /**
+         * The links to different audio versions for the chapter.
+         * Omitted if the chapter doesn't have any audio.
+         */
+        thisChapterAudioLinks: z
+            .lazy(() => TranslationBookChapterAudioLinksSchema)
+            .optional()
+            .meta({
+                description:
+                    "The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.",
+            }),
+
+        /**
+         * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter.
+         * Omitted if the chapter doesn't have any audio timings.
+         */
+        thisChapterAudioTimings: z
+            .lazy(() => TranslationBookChapterAudioTimingsSchema)
+            .optional()
+            .meta({
+                description:
+                    "The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.",
             }),
     })
     .meta({

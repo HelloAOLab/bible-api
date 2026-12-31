@@ -52,3 +52,6 @@ openapi.json
 .build
 .swiftpm
 Package.resolved
+
+# Can have the names of private buckets
+import-sources*.json

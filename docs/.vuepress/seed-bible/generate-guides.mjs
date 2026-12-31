@@ -53,13 +53,39 @@ const { version } = require('seed-bible/package.json');
 const tag = `v${version}`;
 const cacheDir = path.join(here, '..', '.cache', 'seed-bible-guides', tag);
 
+const ATTEMPTS = 5;
+
+/** GitHub is sometimes busy for a moment, which shouldn't fail the build. */
+async function fetchWithRetries(url) {
+    for (let attempt = 1; ; attempt++) {
+        let problem;
+        try {
+            const response = await fetch(url);
+            const isTemporary =
+                response.status === 429 || response.status >= 500;
+            if (!isTemporary || attempt === ATTEMPTS) {
+                return response;
+            }
+            problem = `HTTP ${response.status}`;
+        } catch (error) {
+            if (attempt === ATTEMPTS) {
+                throw error;
+            }
+            problem = error.message;
+        }
+        const seconds = 2 ** attempt;
+        console.warn(`${url}: ${problem}. Trying again in ${seconds} s.`);
+        await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
+}
+
 async function download(file, optional) {
     const cached = path.join(cacheDir, file);
     if (existsSync(cached)) {
         return readFile(cached, 'utf8');
     }
     const url = `https://raw.githubusercontent.com/${REPO}/${tag}/docs/${file}`;
-    const response = await fetch(url);
+    const response = await fetchWithRetries(url);
     if (optional && response.status === 404) {
         return null;
     }

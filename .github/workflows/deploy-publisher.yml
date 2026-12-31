@@ -1,0 +1,87 @@
+name: Deploy Publisher (staging)
+
+# Applies the database migrations of the publisher (packages/publisher), and deploys it with its dashboard
+# (packages/publisher-dashboard) to Cloudflare Workers.
+# See packages/publisher/README.md for the setup. Until that is done, nothing is deployed.
+#
+# Requires these repository secrets:
+#   - CLOUDFLARE_API_TOKEN:  API token that can edit Workers and Workers KV, and use Hyperdrive and R2
+#   - CLOUDFLARE_ACCOUNT_ID: the Cloudflare account to deploy to
+#   - PUBLISHER_STAGING_DATABASE_URL: the connection string of the Supabase project's postgres user
+
+on:
+    push:
+        # The second one is only for testing on staging before it's merged. Remove it, here and below, when it is.
+        branches: [main, claude/great-mayer-b6rd21]
+        paths:
+            - 'packages/publisher/**'
+            - 'packages/publisher-client/**'
+            - 'packages/publisher-dashboard/**'
+            - 'packages/helloao-tools/**'
+            - 'pnpm-lock.yaml'
+            - 'tools/code-hashes.ts'
+            - 'tools/publisher-wrangler.ts'
+            - '.github/workflows/deploy-publisher.yml'
+    workflow_dispatch:
+
+concurrency:
+    group: deploy-publisher-staging
+
+jobs:
+    deploy:
+        name: Deploy staging
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/great-mayer-b6rd21'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        environment: publisher-staging
+        env:
+            CI: true
+        defaults:
+            run:
+                working-directory: packages/publisher
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Check whether staging is set up
+              id: setup
+              run: |
+                  if grep -qE 'REPLACE-WITH|"id": "0{32}"' wrangler.jsonc; then
+                      echo "::notice::Not deployed: wrangler.jsonc still has placeholders (see packages/publisher/README.md)"
+                      echo "ready=false" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "ready=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Install pnpm
+              if: steps.setup.outputs.ready == 'true'
+              uses: pnpm/action-setup@v4
+
+            - name: Use Node.js 22.x
+              if: steps.setup.outputs.ready == 'true'
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22.x
+                  cache: pnpm
+
+            - name: Install dependencies
+              if: steps.setup.outputs.ready == 'true'
+              run: pnpm install --frozen-lockfile --ignore-scripts
+
+            # Before the deploy, so migrations have to work with the version of the Worker that is still running.
+            - name: Apply migrations
+              if: steps.setup.outputs.ready == 'true'
+              env:
+                  DATABASE_URL: ${{ secrets.PUBLISHER_STAGING_DATABASE_URL }}
+              run: pnpm db:migrate
+
+            - name: Deploy
+              if: steps.setup.outputs.ready == 'true'
+              env:
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.json
+              run: |
+                  pnpm deploy:staging
+                  url=$(jq -r 'select(.type == "deploy") | .targets[]? | select(startswith("http"))' "$WRANGLER_OUTPUT_FILE_PATH" | head -n 1)
+                  curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors "$url/healthz"

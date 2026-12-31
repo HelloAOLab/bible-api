@@ -121,6 +121,11 @@ public data class ApiTranslation(
     public val textDirection: String,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The API link for the list of books for this translation. Relative to the API origin.
      */
     public val listOfBooksApiLink: String,
@@ -264,6 +269,11 @@ public data class ApiTranslationBook(
      * Whether the book is an apocryphal book.
      */
     public val isApocryphal: Boolean? = null,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The number of the first chapter in the book.
@@ -1272,6 +1282,11 @@ public data class ApiTranslationCompleteBook(
     public val isApocryphal: Boolean? = null,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -1380,6 +1395,11 @@ public data class ApiSimpleTranslationCompleteBook(
     public val isApocryphal: Boolean? = null,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -1468,6 +1488,11 @@ public data class ApiCommentary(
     public val licenseNotes: String? = null,
 
     /**
+     * The notice that should be displayed when displaying content from the commentary.
+     */
+    public val licenseNotice: String? = null,
+
+    /**
      * The English name for the commentary.
      */
     public val englishName: String,
@@ -1481,6 +1506,11 @@ public data class ApiCommentary(
      * The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left.
      */
     public val textDirection: String,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the commentary and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole commentary (books.json, complete.json and available_commentaries.json). Files about a part of it, such as a chapter or a profile, leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The API link for the list of books for this commentary. Relative to the API origin.
@@ -1587,6 +1617,11 @@ public data class ApiCommentaryBook(
     public val order: Int,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of the first chapter in the book. Null if the comentary book has no chapters.
      */
     public val firstChapterNumber: Int? = null,
@@ -1659,6 +1694,16 @@ public data class ApiCommentaryBookChapter(
     public val chapter: CommentaryChapterData,
 
     /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+     */
+    public val thisChapterAudioTimings: Map<String, String>? = null,
+
+    /**
      * The commentary information for the book chapter.
      */
     public val commentary: ApiCommentary,
@@ -1707,6 +1752,26 @@ public data class ApiCommentaryBookChapter(
      * The API link to the simplified version of this chapter. Relative to the API origin. Omitted if simplified chapters are not available.
      */
     public val simpleChapterApiLink: String? = null,
+
+    /**
+     * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+     */
+    public val nextChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+     */
+    public val nextChapterAudioTimings: Map<String, String>? = null,
+
+    /**
+     * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+     */
+    public val previousChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+     */
+    public val previousChapterAudioTimings: Map<String, String>? = null,
 )
 
 /**
@@ -1714,6 +1779,16 @@ public data class ApiCommentaryBookChapter(
  */
 @Serializable
 public data class ApiSimpleCommentaryBookChapter(
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The links to the audio timings for different audio versions for the chapter. Relative to the API origin. Omitted if the chapter doesn't have any.
+     */
+    public val thisChapterAudioTimings: Map<String, String>? = null,
+
     /**
      * The commentary information for the book chapter.
      */
@@ -1760,6 +1835,26 @@ public data class ApiSimpleCommentaryBookChapter(
     public val numberOfVerses: Int,
 
     /**
+     * The links to the audio versions for the next chapter. Omitted if there is no next chapter, or if it doesn't have any audio.
+     */
+    public val nextChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the next chapter. Relative to the API origin. Omitted if there is no next chapter, or if it doesn't have any.
+     */
+    public val nextChapterAudioTimings: Map<String, String>? = null,
+
+    /**
+     * The links to the audio versions for the previous chapter. Omitted if there is no previous chapter, or if it doesn't have any audio.
+     */
+    public val previousChapterAudioLinks: Map<String, String>? = null,
+
+    /**
+     * The links to the audio timings for the previous chapter. Relative to the API origin. Omitted if there is no previous chapter, or if it doesn't have any.
+     */
+    public val previousChapterAudioTimings: Map<String, String>? = null,
+
+    /**
      * The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
      */
     public val chapter: SimpleCommentaryChapterData,
@@ -1789,6 +1884,72 @@ public data class SimpleCommentaryChapterData(
      * The content of the chapter.
      */
     public val content: List<SimpleChapterVerse>,
+)
+
+/**
+ * Defines a schema that contains the audio timings for a chapter of a commentary, for a specific reader.
+ */
+@Serializable
+public data class ApiCommentaryBookChapterAudioTimings(
+    /**
+     * The ID of the commentary.
+     */
+    public val commentaryId: String,
+
+    /**
+     * The ID of the book.
+     */
+    public val bookId: String,
+
+    /**
+     * The number of the chapter.
+     */
+    public val chapterNumber: Int,
+
+    /**
+     * The reader for the chapter.
+     */
+    public val reader: String,
+
+    /**
+     * The link to the audio for these timings.
+     */
+    public val audioLink: String,
+
+    /**
+     * The link to the information for this chapter.
+     */
+    public val thisChapterLink: String,
+
+    /**
+     * The link to the information for the next chapter. Null if this is the last chapter in the commentary.
+     */
+    public val nextChapterLink: String? = null,
+
+    /**
+     * The link to the information for the previous chapter. Null if this is the first chapter in the commentary.
+     */
+    public val previousChapterLink: String? = null,
+
+    /**
+     * The link to this audio timings file.
+     */
+    public val thisChapterAudioTimingsLink: String,
+
+    /**
+     * The link to the timings for the next chapter. Null if it has none by this reader.
+     */
+    public val nextChapterAudioTimingsLink: String? = null,
+
+    /**
+     * The link to the timings for the previous chapter. Null if it has none by this reader.
+     */
+    public val previousChapterAudioTimingsLink: String? = null,
+
+    /**
+     * The times in seconds at which the comments on each verse start, in the order of the verses in the chapter.
+     */
+    public val verses: List<Double>,
 )
 
 /**
@@ -1848,6 +2009,11 @@ public data class ApiCommentaryCompleteBook(
     public val order: Int,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -1872,6 +2038,16 @@ public data class CommentaryCompleteChapter(
      * The information for the chapter.
      */
     public val chapter: CommentaryChapterData,
+
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+     */
+    public val thisChapterAudioTimings: TranslationBookChapterAudioTimings? = null,
 
     /**
      * The number of verses that the chapter contains.
@@ -1998,6 +2174,11 @@ public data class ApiSimpleCommentaryCompleteBook(
     public val order: Int,
 
     /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date.
+     */
+    public val sha256: String? = null,
+
+    /**
      * The number of chapters in the book.
      */
     public val numberOfChapters: Int,
@@ -2022,6 +2203,16 @@ public data class SimpleCommentaryCompleteChapter(
      * The simplified information for the chapter. Each verse contains a single text string, and the footnotes and formatting are represented by offsets into that string.
      */
     public val chapter: SimpleCommentaryChapterData,
+
+    /**
+     * The links to different audio versions for the chapter. Omitted if the chapter doesn't have any audio.
+     */
+    public val thisChapterAudioLinks: TranslationBookChapterAudioLinks? = null,
+
+    /**
+     * The audio timings (the start times of the comments on each verse, in seconds) for different audio versions for the chapter. Omitted if the chapter doesn't have any audio timings.
+     */
+    public val thisChapterAudioTimings: TranslationBookChapterAudioTimings? = null,
 
     /**
      * The number of verses that the chapter contains.
@@ -2084,6 +2275,11 @@ public data class ApiDataset(
      * The direction that the language is written in.
      */
     public val textDirection: String,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The API link for the list of books for this dataset. Relative to the API origin.
@@ -2223,6 +2419,11 @@ public data class ApiDatasetBook(
      * The order of the book in the Bible.
      */
     public val order: Int,
+
+    /**
+     * The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.
+     */
+    public val sha256: String? = null,
 
     /**
      * The number of the first chapter in the book.

@@ -2,6 +2,7 @@ import { inflateSync } from 'zlib';
 import {
     getSwordCommentaryFileNames,
     getSwordConfigValue,
+    listSwordCommentaryBooks,
     isSwordCommentaryModule,
     parseSwordConfig,
     readSwordCommentaryEntries,
@@ -162,6 +163,45 @@ describe('readSwordCommentaryEntries()', () => {
         );
         expect(result).toEqual(expected);
     });
+
+    it.each([
+        ['zCom', true],
+        ['RawCom', false],
+    ] as const)(
+        'should read single books of %s modules',
+        (driver, compressed) => {
+            const config = parseSwordConfig(
+                `[Test]\nModDrv=${driver}\nEncoding=UTF-8`
+            );
+            const files = {
+                ot: buildSwordTestament('ot', entries, { compressed }),
+                nt: buildSwordTestament('nt', ntEntries, { compressed }),
+            };
+            expect(listSwordCommentaryBooks(config, files)).toEqual([
+                'GEN',
+                'EXO',
+                'MAL',
+                'MAT',
+                'JHN',
+                'REV',
+            ]);
+            expect(
+                readSwordCommentaryEntries(
+                    config,
+                    files,
+                    inflate,
+                    new Set(['EXO', 'JHN'])
+                )
+            ).toEqual(
+                expected.filter((e) => e.book === 'EXO' || e.book === 'JHN')
+            );
+            // The books can be listed without reading the text.
+            if (compressed) {
+                files.ot.data = new Uint8Array();
+                expect(listSwordCommentaryBooks(config, files)).toHaveLength(6);
+            }
+        }
+    );
 
     it('should support modules that only have one testament', () => {
         const config = parseSwordConfig('[Test]\nModDrv=zCom\nEncoding=UTF-8');

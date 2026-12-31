@@ -39,6 +39,8 @@ const operationMethods = {
     GetCommentaryBooks: 'getCommentaryBooks',
     GetCommentaryBookChapter: 'getCommentaryBookChapter',
     GetSimpleCommentaryBookChapter: 'getSimpleCommentaryBookChapter',
+    GetCommentaryBookChapterAudioTimings:
+        'getCommentaryBookChapterAudioTimings',
     GetAvailableDatasets: 'getAvailableDatasets',
     GetDatasetBooks: 'getDatasetBooks',
     GetDatasetBookChapter: 'getDatasetBookChapter',
