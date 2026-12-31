@@ -348,22 +348,27 @@ function linkedWords(
     const { page, name, description, branding } = linked ?? {};
     let heading: string | null = null;
     let message: string | null = null;
+    // The script brings the branding's current name with it, so words of ours
+    // with a copy of it would be out of date once it changes.
+    const isNameLive = isScript && Boolean(branding?.record);
     if (page?.kind === 'friend') {
         if (name) {
             const brand = brandName(linked);
             heading = words.addFriend.replace('{{name}}', () => name);
-            message = words.friendDescription.replace(
-                /{{(name|brand)}}/g,
-                (_, key) => (key === 'name' ? name : brand)
-            );
+            message = isNameLive
+                ? null
+                : words.friendDescription.replace(
+                      /{{(name|brand)}}/g,
+                      (_, key) => (key === 'name' ? name : brand)
+                  );
         }
     } else if (page) {
         heading = name ?? null;
-        message = description ?? withName(words[page.kind], linked);
+        message =
+            description ??
+            (isNameLive ? null : withName(words[page.kind], linked));
     } else if (branding) {
-        // The script looks up the branding's name, so a copy here would be
-        // out of date once it changes.
-        const name = isScript && branding.record ? null : branding.name;
+        const name = isNameLive ? null : branding.name;
         // The heading is the passage's, if there is one.
         heading = passage ? null : name;
         message = passage ? name : branding.description;
@@ -740,8 +745,8 @@ function buildCard(options: HtmlOptions, href: string): string {
         ...top.map((line) => `    ${line}`),
         '    <div style="min-width: 0; overflow-wrap: anywhere">',
         // A link too, because search engines go by a link's own words.
-        `      <a href="${href}" style="color: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; text-decoration: none">${escapeHtml(heading)}</a>`,
-        `      <div${named('message')} style="margin-top: 4px; color: ${muted}">${escapeHtml(message)}</div>`,
+        `      <a href="${href}" dir="auto" style="color: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; text-decoration: none">${escapeHtml(heading)}</a>`,
+        `      <div${named('message')} dir="auto" style="margin-top: 4px; color: ${muted}">${escapeHtml(message)}</div>`,
         // For the slim bar, whose button is too small for the name.
         // "Grace Church" needs no "Grace Church Bible" below it.
         ...(inCorner && !brandName(linked).startsWith(heading)

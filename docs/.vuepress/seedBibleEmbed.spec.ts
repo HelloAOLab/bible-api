@@ -240,7 +240,7 @@ describe('buildHtml', () => {
             const words = { ...SPANISH, rightToLeft: true };
 
             expect(spanish({ layout: 'card', words })).toContain('dir="rtl"');
-            expect(spanish({ layout: 'card' })).not.toContain('dir=');
+            expect(spanish({ layout: 'card' })).not.toContain('dir="rtl"');
         });
     });
 
@@ -649,6 +649,37 @@ describe('what a pasted link opens', () => {
         expect(html(linkTo(BRANDING, { passage, layout: 'card' }))).toContain(
             'Grace Church'
         );
+    });
+
+    it.each([
+        ['a playlist without a description', PLAYLIST],
+        ['a friend', FRIEND],
+    ])(
+        'puts no copy of the branding’s name in the script for %s',
+        (_, page) => {
+            const linked: LinkedContent = {
+                ...page,
+                description: null,
+                branding: BRANDING.branding,
+            };
+
+            expect(script(linkTo(linked))).not.toContain('data-message');
+            expect(html(linkTo(linked, { layout: 'card' }))).toContain(
+                'Grace Church Bible'
+            );
+        }
+    );
+
+    it('lets the card’s own words set their direction', () => {
+        const code = html(
+            linkTo(
+                { ...PLAYLIST, name: 'رجاء', description: 'سبع قراءات.' },
+                { layout: 'card' }
+            )
+        );
+
+        expect(code).toMatch(/<a [^>]*dir="auto"[^>]*>رجاء<\/a>/);
+        expect(code).toMatch(/<div [^>]*dir="auto"[^>]*>سبع قراءات\.<\/div>/);
     });
 
     it('stays on a branding’s own domain', () => {
