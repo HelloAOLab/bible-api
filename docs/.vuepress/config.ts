@@ -276,6 +276,7 @@ const seedBibleSidebar = (labels: Labels): SidebarOptions[string] => [
                     file: 'integration-reference',
                     text: 'Integration reference',
                 },
+                { file: 'website-widget', text: 'Website widget' },
             ]),
         ],
     },

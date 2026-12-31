@@ -26,14 +26,15 @@ The Seed Bible section is organized by what the reader wants to do. Its hand-wri
 
 The sidebar in `.vuepress/config.ts` (`seedBibleSidebar`) files the generated guides under the track they belong to. `seed-bible/ai-assistant.md` only forwards the page's old address to `ai/custom-bible.html`.
 
-The section also has two generated parts, both for the [`seed-bible`](https://www.npmjs.com/package/seed-bible) version in `package.json`:
+The section also has three generated parts, all for the [`seed-bible`](https://www.npmjs.com/package/seed-bible) version in `package.json`:
 
 - `seed-bible/reference/`: the API reference, generated from the npm package's type declarations by `.vuepress/seed-bible/generate-reference.mjs`, which says which of the package's entry points are documented.
 - `seed-bible/guide/`: the developer guide, extension API guide, security model and integration reference, downloaded from `docs/` in the seed-bible repository at that version's release tag by `.vuepress/seed-bible/generate-guides.mjs`. Downloads are cached in `.vuepress/.cache`. Edit the guides in the seed-bible repository. The generator also links them to the API reference: inline code that names something documented there (`SandboxNote`, `sb.notes.create`, or `create` in the `sb.notes` section) links to it, and headings that name something documented get a **Reference:** line. So the reference is generated first.
+- `.vuepress/public/badges/<language>/` and `.vuepress/seed-bible/embed-languages.json`: the "Open in Seed Bible" badges and the widget builder's words in other languages, made by `.vuepress/seed-bible/generate-badges.mjs` from the `widget-*` keys of Seed Bible's translation files at that release tag. A language appears once all of its keys are translated. To try translations that aren't released, set `SEED_BIBLE_I18N` to a folder of translation files. The English badges in `.vuepress/public/badges/` are committed, and are the pattern for the rest. Every badge also gets an `-animated` copy, made by `animateBadge.mjs`.
 
 Types inside the Seed Bible pages' TypeScript code blocks link to the reference too, in both the guides and the reference itself. Markdown can't put links in code, so `.vuepress/seed-bible/referenceCodeLinks.mjs`, a VuePress plugin, adds them to the highlighted HTML when the site is built.
 
-`pnpm dev` and `pnpm build` generate both first; `pnpm generate:seed-bible` (run in this directory) does it on its own. They're git ignored, so don't edit them: to document a newer Seed Bible release, update the `seed-bible` version in `package.json`. Don't move them into the track directories: the guides link to each other and to the reference by relative path.
+`pnpm dev` and `pnpm build` generate them first; `pnpm generate:seed-bible` (run in this directory) does it on its own. They're git ignored, so don't edit them: to document a newer Seed Bible release, update the `seed-bible` version in `package.json`. Don't move them into the track directories: the guides link to each other and to the reference by relative path.
 
 The Seed Bible section is English only, so `pnpm translate:docs` skips it.
 

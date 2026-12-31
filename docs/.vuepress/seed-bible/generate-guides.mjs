@@ -1,7 +1,7 @@
 /**
  * Brings Seed Bible's guides (the developer guide, the extension API guide,
- * the security model and the integration reference) into the docs site,
- * under docs/seed-bible/guide/.
+ * the security model, the integration reference and the website widget) into
+ * the docs site, under docs/seed-bible/guide/.
  *
  * They're written in the seed-bible repository, in docs/. They're taken from
  * the release tag of the `seed-bible` version in docs/package.json, the same
@@ -46,6 +46,7 @@ const GUIDE_FILES = [
     { file: 'extension-api.md' },
     { file: 'extension-security.md' },
     { file: 'integration-reference.md', optional: true },
+    { file: 'website-widget.md', optional: true },
 ];
 
 const require = createRequire(import.meta.url);

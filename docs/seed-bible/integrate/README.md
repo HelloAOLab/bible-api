@@ -1,6 +1,6 @@
 ---
 title: Link to and embed Seed Bible
-description: 'Link every Bible reference to Seed Bible, embed a compact reader on your website, print QR codes, have a chatbot hand out reading links, and give your ministry its own Bible. No code or account needed.'
+description: 'Link every Bible reference to Seed Bible, add an "Open in Seed Bible" badge, embed a compact reader on your website, print QR codes, have a chatbot hand out reading links, and give your ministry its own Bible. No code or account needed.'
 ---
 
 # Link to and embed Seed Bible
@@ -46,17 +46,95 @@ A Seed Bible link is `https://seedbible.org/?` followed by parameters:
 
 Use three-letter book codes (`GEN`, `PSA`, `MAT`, `JHN`). Leave out `translation` to let each reader's language decide, or add `translation=` with an ID from [`available_translations.json`](https://bible.helloao.org/api/available_translations.json), or `lang=` to choose a language. Display options such as `app.fontSize=XXL` for readers who need larger text, or `app.keepScreenAwake=true` for a group reading from phones, are in the [link parameters](../guide/integration-reference.md#part-1-links-and-url-parameters).
 
+## Add a badge or widget to your website
+
+Add an **Open in Seed Bible** badge, card or link to your website. Paste a link from Seed Bible or choose a passage, pick how it looks, then copy the code into your page.
+
+<SeedBibleWidgetBuilder />
+
+### What you can link to
+
+Copy a link from Seed Bible's share button, or from your browser's address bar, and paste it into the builder. It looks up what the link opens and fills in the words:
+
+| Link                  | What the card says                                                               |
+| --------------------- | -------------------------------------------------------------------------------- |
+| **A passage**         | "Read 1 Kings 10". It keeps the verses and translation in the link.              |
+| **A playlist**        | The playlist's title and description                                             |
+| **A reading plan**    | The plan's title and description                                                 |
+| **A Custom Branding** | The branding's name and description. It also works with a branding's own domain. |
+| **A friend link**     | "Add Ruth as a friend"                                                           |
+
+In a Custom Branding, the button uses its name: **Open in Grace Church Bible** instead of **Open in Seed Bible**.
+
+The branding's logo takes the place of the Seed Bible icon, and its own colors are used, on every layout but the text link, for a light or dark background as you choose. A card also shows the playlist's or plan's cover, or the person's photo. Turn these off below the form to use Seed Bible's icon and black and white.
+
+You can write your own heading and message instead. The words are copied into your code, and so is a cover or photo, so if you change them in Seed Bible later, paste the link again and replace the code. In plain HTML, the same goes for a branding's name, colors and logo. The script looks those up each time, so they're always current, which is why it's the usual choice for a Custom Branding. The link itself keeps working either way.
+
+A friend link is public once it's on your website: anyone who sees it can send you a friend request.
+
+### Plain HTML or script?
+
+|                                                | Plain HTML                        | Script                                                                                             |
+| ---------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Runs our JavaScript on your page**           | No                                | Yes                                                                                                |
+| **Search engines can follow the link**         | Yes                               | Not reliably                                                                                       |
+| **Can float in a corner of the window**        | Yes                               | Yes                                                                                                |
+| **Remembers when a visitor closes the card**   | No, it's back on the next page    | Yes, on your whole site                                                                            |
+| **Changes when we improve it**                 | No, you'd copy the code again     | Yes, by itself                                                                                     |
+| **Keeps up with your Custom Branding's look**  | No, you'd copy the code again     | Yes, by itself                                                                                     |
+| **Shows up**                                   | Right away, with your page        | A moment later, once it has loaded                                                                 |
+| **Shows your extension's own name and icon**   | No, only the words you write      | Yes, in the visitor's language                                                                     |
+| **Can be animated**                            | Yes, as the page loads            | Yes, when it comes into view                                                                       |
+| **What Seed Bible learns about your visitors** | Only what any link or image sends | The same, plus an anonymous view count. Outside English, the card also looks up the passage’s name |
+
+If you're not sure, use plain HTML. The script is the better choice for a Custom Branding, for a corner card on every page of your site, or to show your extension's own name and icon.
+
+**Animate it** makes the badge grow from the Seed Bible icon: the icon grows in a small box, then the box widens and the words appear. It plays once, ends as the usual badge, and never moves the rest of your page. Visitors who ask their device for less motion see the finished badge right away. In plain HTML it starts when the page loads, so it suits a badge near the top of a page best. The animated card needs its `<style>` block: a website editor that removes it leaves the finished card, without the animation.
+
+### Add it to your site
+
+1. Build your badge above and choose **Copy code**.
+2. In your website's editor, add a block for your own HTML where you want it to show. In WordPress it's the **Custom HTML** block; in Squarespace, the **Code** block; in Wix, **Embed HTML**. If you write your pages by hand, paste it into the page.
+3. Publish the page and try the link.
+
+Some website editors remove `<script>` tags, or only allow them on paid plans. If the script doesn't show, use plain HTML.
+
+If a **Corner card** or **Corner icon** shows in the page rather than in the corner, paste it as near the end of the page as you can, such as in the footer. If it still does, your editor removes the code that places it, so use another layout. Like anything in a corner, check that it doesn't cover something on your page, especially on phones.
+
+### Get the most from a plain HTML link
+
+- **Link to the passage your page is about.** A page on Romans 8 that opens Romans 8 is more useful to your readers than one that opens the front page.
+- **Choose your page's language.** The badge and its words are then in that language, where we have them, and the link always leads to the same chapter page, which is what search engines need to count it. If you choose **Use each visitor's own** instead, each reader gets their own language, but search engines are less likely to count the link.
+- **Keep the image's `alt` text.** Screen readers read it aloud, and search engines treat it as the link's words.
+- **Write a text link in your own words** where it fits in a sentence: "Read Romans 8 in Seed Bible".
+
+### The badge images
+
+You can also use the images on their own. These are the English ones; choose a language in the builder above to get the address of another. The black ones are for light backgrounds, and the white ones for dark backgrounds.
+
+| Badge              | Light background                                                                                   | Dark background                                                                                    | Size     |
+| ------------------ | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------- |
+| Open in Seed Bible | [open-in-seed-bible-black.svg](https://bible.helloao.org/docs/badges/open-in-seed-bible-black.svg) | [open-in-seed-bible-white.svg](https://bible.helloao.org/docs/badges/open-in-seed-bible-white.svg) | 194 × 64 |
+| Add to Seed Bible  | [add-to-seed-bible-black.svg](https://bible.helloao.org/docs/badges/add-to-seed-bible-black.svg)   | [add-to-seed-bible-white.svg](https://bible.helloao.org/docs/badges/add-to-seed-bible-white.svg)   | 194 × 64 |
+| Icon               | [seed-bible-icon-black.svg](https://bible.helloao.org/docs/badges/seed-bible-icon-black.svg)       | [seed-bible-icon-white.svg](https://bible.helloao.org/docs/badges/seed-bible-icon-white.svg)       | 48 × 48  |
+
+### Offer your extension
+
+If your site has a [Seed Bible extension](../extensions/README.md), choose **Offer my Seed Bible extension** and fill in the URL of its extension set and its ID. The badge then says **Add to Seed Bible**, and clicking it opens Seed Bible and offers to install your extension.
+
+The script's settings, and how to pass state to your extension, are covered in full in the [website widget guide](https://github.com/HelloAOLab/seed-bible/blob/main/docs/website-widget.md).
+
 ## Embed a reader on your website
 
 Add `embed=minimal` to a passage link and put it in an `<iframe>`. Visitors read it in place, and can open the full app in a new tab.
 
 ```html
 <iframe
-  src="https://seedbible.org/?book=PSA&chapter=23&embed=minimal&app.themeId=light"
-  title="Psalm 23 on Seed Bible"
-  width="100%"
-  height="600"
-  style="border: 0"
+    src="https://seedbible.org/?book=PSA&chapter=23&embed=minimal&app.themeId=light"
+    title="Psalm 23 on Seed Bible"
+    width="100%"
+    height="600"
+    style="border: 0"
 ></iframe>
 ```
 

@@ -1,4 +1,4 @@
-import { watchEffect } from 'vue';
+import { defineAsyncComponent, watchEffect } from 'vue';
 import {
     defineClientConfig,
     resolvers,
@@ -71,6 +71,13 @@ export default defineClientConfig({
         app.component('AgentBootstrap', AgentBootstrap);
         app.component('AppTabs', AppTabs);
         app.component('AppTab', AppTab);
+        // Only on one page, and it brings its words in every language.
+        app.component(
+            'SeedBibleWidgetBuilder',
+            defineAsyncComponent(
+                () => import('./components/SeedBibleWidgetBuilder.vue')
+            )
+        );
 
         if (__VUEPRESS_SSR__) {
             return;
