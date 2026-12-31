@@ -8,6 +8,7 @@ import {
     getTranslationId,
     normalizeLanguage,
 } from '../utils.js';
+import { getShortNameFromId } from './short-name.js';
 
 /** eBible's list of the translations that it has, as CSV. */
 export const EBIBLE_CATALOG_URL =
@@ -69,11 +70,7 @@ export function createEBibleMetadata(
     }
 
     if (!shortName) {
-        // Skip the language code prefix (e.g., "eng_", "arb_") and use the rest for the short name
-        shortName = source.translationId
-            .toUpperCase()
-            .replace(/[^A-Z0-9]/g, '')
-            .slice(3);
+        shortName = getShortNameFromId(source.translationId);
     }
 
     const metadata: InputTranslationMetadata = {

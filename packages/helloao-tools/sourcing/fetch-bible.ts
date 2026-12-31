@@ -3,6 +3,7 @@ import type {
     License,
 } from '../generation/common-types.js';
 import { getTranslationId } from '../utils.js';
+import { getShortNameFromId } from './short-name.js';
 import { ccLicenseFromCode, ccLicenseFromUrl } from './licenses.js';
 
 /**
@@ -195,11 +196,7 @@ export function createFetchBibleMetadata(entry: {
 
     let shortName = source.abbreviation?.trim();
     if (!shortName) {
-        // Skip the language code prefix (e.g., "eng_", "arb_") and use the rest for the short name
-        shortName = source.translationId
-            .toUpperCase()
-            .replace(/[^A-Z0-9]/g, '')
-            .slice(3);
+        shortName = getShortNameFromId(source.translationId);
     }
 
     const website =
